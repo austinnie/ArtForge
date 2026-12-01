@@ -11,6 +11,7 @@ PromptForge GitHub 日报 - CLI 薄包装
     python scripts/github_daily_task.py --no-publish
     python scripts/github_daily_task.py --model qwen2.5:14b --theme terracotta
     python scripts/github_daily_task.py --no-illustration
+    python scripts/github_daily_task.py --exclude-recent-days 14 --blocklist nginx/nginx,mvanhorn/last30days-skill
 """
 
 from __future__ import annotations
@@ -60,6 +61,16 @@ def main() -> int:
     parser.add_argument("--output-dir", type=Path, default=None,
                         help="输出根目录（默认 output/github_repo_daily）")
 
+    # ---- v1.4.0 去重参数 ----
+    parser.add_argument("--exclude-recent-days", type=int, default=None,
+                        metavar="N",
+                        help="最近 N 天内推荐过的仓库尽量不重复（默认 7）")
+    parser.add_argument("--max-title-retry", type=int, default=None,
+                        metavar="N",
+                        help="标题与历史重复时，换仓库重试的最大次数（默认 1）")
+    parser.add_argument("--blocklist", default=None,
+                        help='永久排除的仓库，逗号分隔，如 "nginx/nginx,mvanhorn/last30days-skill"')
+
     # ---- 调试 ----
     parser.add_argument("--log-level", default="INFO",
                         choices=["DEBUG", "INFO", "WARNING", "ERROR"])
@@ -91,6 +102,12 @@ def main() -> int:
         config["wechat_publish"] = False
     if args.output_dir:
         config["output_dir"] = str(args.output_dir)
+    if args.exclude_recent_days is not None:
+        config["exclude_recent_days"] = args.exclude_recent_days
+    if args.max_title_retry is not None:
+        config["max_title_retry"] = args.max_title_retry
+    if args.blocklist:
+        config["manual_blocklist"] = [b.strip() for b in args.blocklist.split(",") if b.strip()]
 
     skill = GitHubRepoDaily(config)
 
@@ -99,7 +116,7 @@ def main() -> int:
     result = skill.execute()
     elapsed = time.time() - t0
 
-    if result.get("status") != "success":
+    if result.get("status") not in ("success", "partial_success"):
         print(f"\n❌ 失败: {result.get('error')}")
         print(f"⏱️  耗时: {elapsed:.1f}s")
         return 1
@@ -110,12 +127,13 @@ def main() -> int:
     print("=" * 62)
     print(f"🐙 仓库      : {r.get('repo', '')}")
     print(f"🔗 链接      : {r.get('repo_url', '')}")
+    print(f"🏷️  类型      : {r.get('repo_kind', '-')}")
+    print(f"🎨 主题      : {r.get('theme', '-')}")
     print(f"📄 文章      : {r.get('article_path', '')}")
 
     if r.get("illustrations"):
         print(f"🖼️  配图      : {len(r['illustrations'])} 张")
 
-    # 分渠道推送状态
     published = r.get("published")
     if args.no_publish:
         print("📤 推送      : ⏭️  已跳过（--no-publish）")

@@ -8,6 +8,14 @@ setlocal enabledelayedexpansion
 
 cd /d "%~dp0.."
 
+REM ---- v1.4.0：项目根目录校验，防止 CWD 漂移导致 history 写错位置 ----
+if not exist "skills\github_repo_daily\skill.py" (
+    echo ❌ 项目根目录识别失败: %CD%
+    echo    请确认 run_github_daily.bat 位于 scripts\ 目录下
+    exit /b 1
+)
+echo [%date% %time%] 项目根目录: %CD%
+
 REM ---- 日志目录 ----
 set "LOG_DIR=output\github_repo_daily\logs"
 if not exist "%LOG_DIR%" mkdir "%LOG_DIR%"
@@ -29,7 +37,11 @@ if exist "venv\Scripts\activate.bat" (
 )
 
 REM ---- 执行 GitHub 日报 ----
-REM 默认：随机仓库 + 3 张配图 + newspaper 排版 + 推草稿箱
+REM 默认：Search API 主源 + 随机仓库 + 3 张配图 + newspaper 排版 + 推草稿箱
+REM 去重参数（v1.4.0）：
+REM   --exclude-recent-days 7    最近 7 天推荐过的仓库尽量不重复
+REM   --max-title-retry 1        标题与历史重复时换仓库重试 1 次
+REM   --blocklist a/b,c/d        永久排除的仓库（逗号分隔）
 REM 想关掉推送：在末尾加 --no-publish
 REM 想关掉配图：在末尾加 --illustration-count 0
 python scripts\github_daily_task.py >> "%LOG_FILE%" 2>&1

@@ -1,20 +1,32 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
 """
 github_repo_daily - 每天推荐一个 GitHub 仓库并生成文章发布到微信公众号
 
+v1.4.0 改造要点（解决重复推荐问题）：
+  1. 【P0】主数据源改为 GitHub Search API，Trending HTML 降为辅助源。
+     原 Trending HTML 正则一旦失效就静默归零，导致长期落在 5 个 fallback
+     仓库里轮转，这就是"连续几天推荐同一个"的根因。
+  2. 【P0】history 升级为 v3 格式：
+     {repo: {"last_date": "YYYY-MM-DD", "titles": ["...", "..."]}}
+     同时记录仓库和已发文章标题，兼容老的 List[str] / Dict[str, str]。
+  3. 【P0】pick_repo 分级选择：从未推荐 > 超过 N 天未推荐 > 随机，
+     并支持 exclude 参数用于重试时排除已试过的仓库。
+  4. 【P0】execute 中增加标题级重复检测：若新文章标题与同仓库历史
+     标题相似，换仓库重试（最多 max_title_retry 次）。
+  5. 【P1】fallback 内置池从 5 个扩到 30 个，避免池子小导致撞车。
+  6. 【P1】新增 manual_blocklist 配置，永久排除某些仓库。
+  7. 【P1】fetch_trending_repos 打印候选源诊断日志。
+
 v1.3.0 改造要点：
-  1. 【P0】强制文章第一行输出 `# H1`，并做标题黑名单校验，避免标题变成「痛点」
-  2. 【P0】`_insert_illustrations` 依赖 H1，配合 v1.3.0 输出格式自动生效
-  3. 【P1】先 `_classify_repo` 判断仓库类型（devtool/infra/app/library/tutorial），
-     再按类型选场景模板 + 配图风格 + 排版主题
-  4. 【P1】`_extract_scenario` 强制要求 role/pain 里的数字必须有 README 依据，
-     找不到场景时返回空 JSON，由 `_generate_intro_article` 兜底
-  5. 【P1】`generate_article` 的 scenario 为空时不再用 placeholder 硬拼，
-     直接回退介绍文模式
-  6. 【P2】封面优先级：本地高清图 > GitHub OG 图 > 第一张插图
-  7. 【P2】主题按仓库类型映射（devtool/infra/library → github；app → magazine；
-     tutorial → newspaper）
-  8. 【P2】article.md 归档到 output/github_repo_daily/archive/YYYYMMDD/，
-     不再只留在被清理的 tmp 里
+  1. 强制文章第一行输出 `# H1`，并做标题黑名单校验
+  2. `_insert_illustrations` 依赖 H1
+  3. 先 `_classify_repo` 判断仓库类型，再选场景模板 + 配图风格 + 排版主题
+  4. `_extract_scenario` 强制要求数字必须有 README 依据
+  5. `generate_article` 的 scenario 为空时回退介绍文
+  6. 封面优先级：本地高清图 > GitHub OG 图 > 第一张插图
+  7. 主题按仓库类型映射
+  8. article.md 归档到 archive/YYYYMMDD/
 """
 
 import os
@@ -26,8 +38,9 @@ import random
 import shutil
 import logging
 import requests
+from difflib import SequenceMatcher
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Dict, Any, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -49,7 +62,7 @@ THEME_BY_KIND = {
 
 class GitHubRepoDaily:
     name = "github_repo_daily"
-    version = "1.3.0"
+    version = "1.4.0"
 
     def __init__(self, config: Dict[str, Any] = None):
         self.config = config or {}
@@ -68,11 +81,15 @@ class GitHubRepoDaily:
             "output_dir": str(PROJECT_ROOT / "output" / "github_repo_daily"),
             "history_file": "history.json",
             "github_token": os.environ.get("GITHUB_TOKEN", ""),
-            # 若显式传入 wechat_theme，则不做类型映射
-            "wechat_theme": None,
+            "wechat_theme": None,          # 若显式传入，则不做类型映射
             "wechat_publish": True,
             "max_trending": 25,
             "log_level": "INFO",
+
+            # ---- v1.4.0 去重相关 ----
+            "exclude_recent_days": 7,      # 最近 N 天内推荐过的仓库尽量不重复
+            "max_title_retry": 1,          # 标题重复时，换仓库重试的最大次数
+            "manual_blocklist": [],        # 人工黑名单，元素为 "owner/repo"
 
             # 插图与文末二维码
             "illustration_count": 0,
@@ -85,6 +102,7 @@ class GitHubRepoDaily:
         for k, v in defaults.items():
             self.config.setdefault(k, v)
         Path(self.config["output_dir"]).mkdir(parents=True, exist_ok=True)
+        logger.info(f"📁 output_dir = {self.config['output_dir']}")
 
     # ---------- LLM 统一入口 ----------
     def _get_llm_backends(self) -> Optional[List[str]]:
@@ -124,19 +142,52 @@ class GitHubRepoDaily:
             logger.error("❌ 所有 LLM 后端均失败")
         return text
 
-    # ---------- 历史记录 ----------
-    def _load_history(self) -> List[str]:
-        hist_file = Path(self.config["output_dir"]) / self.config["history_file"]
-        if hist_file.exists():
-            try:
-                return json.loads(hist_file.read_text(encoding="utf-8"))
-            except Exception:
-                return []
-        return []
+    # ---------- 历史记录（v3 格式，带标题） ----------
 
-    def _save_history(self, history: List[str]):
+    def _load_history(self) -> Dict[str, Dict[str, Any]]:
+        """返回 {repo_full_name: {"last_date": "YYYY-MM-DD", "titles": [str, ...]}}"""
+        hist_file = Path(self.config["output_dir"]) / self.config["history_file"]
+        if not hist_file.exists():
+            return {}
+        try:
+            data = json.loads(hist_file.read_text(encoding="utf-8"))
+        except Exception as e:
+            logger.warning(f"⚠️ 读取 history 失败，视为空: {e}")
+            return {}
+
+        # v1 格式：List[str]
+        if isinstance(data, list):
+            out = {str(r): {"last_date": "1970-01-01", "titles": []} for r in data if isinstance(r, str)}
+            logger.info(f"📦 history 已从 v1 迁移（{len(out)} 条）")
+            return out
+
+        # v2 或 v3 格式
+        if isinstance(data, dict):
+            out: Dict[str, Dict[str, Any]] = {}
+            for k, v in data.items():
+                key = str(k)
+                if isinstance(v, str):        # v2
+                    out[key] = {"last_date": v, "titles": []}
+                elif isinstance(v, dict):     # v3
+                    out[key] = {
+                        "last_date": v.get("last_date", "1970-01-01"),
+                        "titles": list(v.get("titles") or []),
+                    }
+            return out
+
+        return {}
+
+    def _save_history(self, history: Dict[str, Dict[str, Any]]):
         hist_file = Path(self.config["output_dir"]) / self.config["history_file"]
         hist_file.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    @staticmethod
+    def _title_similar(a: str, b: str, threshold: float = 0.7) -> bool:
+        """字符级相似度，挡住"同一个仓库换角度重写"的重复。"""
+        a, b = (a or "").strip(), (b or "").strip()
+        if not a or not b:
+            return False
+        return SequenceMatcher(None, a, b).ratio() >= threshold
 
     # ---------- GitHub 相关 ----------
     def _github_headers(self):
@@ -146,7 +197,50 @@ class GitHubRepoDaily:
             headers["Authorization"] = f"token {token}"
         return headers
 
-    def fetch_trending_repos(self) -> List[Dict[str, str]]:
+    # ---- 主源：GitHub Search API ----
+    def _fetch_candidates_via_search(self) -> List[Dict[str, str]]:
+        """
+        主数据源：GitHub Search API。
+        两条查询口径：
+          - 最近 30 天创建、star 增长快的"新项目"
+          - 最近 7 天有更新、star 高的"活跃项目"
+        """
+        today = datetime.now()
+        queries = [
+            f"created:>={(today - timedelta(days=30)).strftime('%Y-%m-%d')} stars:>50",
+            f"pushed:>={(today - timedelta(days=7)).strftime('%Y-%m-%d')} stars:>5000",
+        ]
+
+        out: List[Dict[str, str]] = []
+        seen = set()
+        for q in queries:
+            try:
+                resp = requests.get(
+                    "https://api.github.com/search/repositories",
+                    headers=self._github_headers(),
+                    params={"q": q, "sort": "stars", "order": "desc", "per_page": 30},
+                    timeout=15,
+                )
+                resp.raise_for_status()
+                items = resp.json().get("items", [])
+                added = 0
+                for it in items:
+                    full_name = it.get("full_name", "")
+                    if "/" not in full_name or full_name in seen:
+                        continue
+                    seen.add(full_name)
+                    owner, repo = full_name.split("/", 1)
+                    out.append({"owner": owner, "repo": repo, "url": it.get("html_url")})
+                    added += 1
+                logger.info(f"Search API [{q[:40]}...] 新增 {added} 条")
+            except Exception as e:
+                logger.warning(f"Search API 查询失败（{q[:40]}...）: {e}")
+
+        return out
+
+    # ---- 辅源：Trending HTML ----
+    def _fetch_trending_html(self) -> List[Dict[str, str]]:
+        """原 Trending HTML 解析逻辑，失败时返回空列表，不再走 fallback。"""
         url = "https://github.com/trending?since=daily"
         headers = {
             "User-Agent": (
@@ -157,43 +251,42 @@ class GitHubRepoDaily:
             "Accept-Language": "en-US,en;q=0.9",
         }
 
-        html = ""
         try:
             resp = requests.get(url, headers=headers, timeout=20)
             resp.raise_for_status()
             html = resp.text
             logger.info(f"Trending 页面大小: {len(html)} 字符")
         except Exception as e:
-            logger.error(f"抓取 trending 页面失败: {e}")
+            logger.warning(f"抓取 trending 页面失败: {e}")
+            return []
 
         repos: List[Dict[str, str]] = []
         seen = set()
 
-        if html:
-            blocks = re.findall(
-                r'<article[^>]*class="[^"]*Box-row[^"]*"[^>]*>(.*?)</article>',
-                html,
-                re.DOTALL,
-            )
-            logger.info(f"匹配到 {len(blocks)} 个 Box-row 块")
+        blocks = re.findall(
+            r'<article[^>]*class="[^"]*Box-row[^"]*"[^>]*>(.*?)</article>',
+            html,
+            re.DOTALL,
+        )
+        logger.info(f"匹配到 {len(blocks)} 个 Box-row 块")
 
-            for block in blocks:
-                m = re.search(r'<a\s+[^>]*href="/([^/"\s]+)/([^/"\s]+)"', block)
-                if not m:
-                    continue
-                owner, repo = m.group(1), m.group(2)
-                if owner in ("trending", "topics", "collections", "sponsors",
-                             "login", "signup", "features", "marketplace"):
-                    continue
-                key = f"{owner}/{repo}"
-                if key in seen:
-                    continue
-                seen.add(key)
-                repos.append({"owner": owner, "repo": repo, "url": f"https://github.com/{key}"})
-                if len(repos) >= self.config["max_trending"]:
-                    break
+        for block in blocks:
+            m = re.search(r'<a\s+[^>]*href="/([^/"\s]+)/([^/"\s]+)"', block)
+            if not m:
+                continue
+            owner, repo = m.group(1), m.group(2)
+            if owner in ("trending", "topics", "collections", "sponsors",
+                         "login", "signup", "features", "marketplace"):
+                continue
+            key = f"{owner}/{repo}"
+            if key in seen:
+                continue
+            seen.add(key)
+            repos.append({"owner": owner, "repo": repo, "url": f"https://github.com/{key}"})
+            if len(repos) >= self.config["max_trending"]:
+                break
 
-        if not repos and html:
+        if not repos:
             logger.warning("Box-row 解析为空，改用宽松正则兜底")
             pattern = r'<h2[^>]*>\s*<a\s+[^>]*href="/([^/"\s]+)/([^/"\s]+)"'
             matches = re.findall(pattern, html, re.DOTALL)
@@ -206,27 +299,137 @@ class GitHubRepoDaily:
                 seen.add(key)
                 repos.append({"owner": owner, "repo": repo, "url": f"https://github.com/{key}"})
 
-        if not repos:
-            logger.warning("Trending 抓取失败，使用内置候选仓库")
-            repos = [
-                {"owner": "ollama", "repo": "ollama", "url": "https://github.com/ollama/ollama"},
-                {"owner": "microsoft", "repo": "vscode", "url": "https://github.com/microsoft/vscode"},
-                {"owner": "torvalds", "repo": "linux", "url": "https://github.com/torvalds/linux"},
-                {"owner": "huggingface", "repo": "transformers", "url": "https://github.com/huggingface/transformers"},
-                {"owner": "comfyanonymous", "repo": "ComfyUI", "url": "https://github.com/comfyanonymous/ComfyUI"},
-            ]
-
-        logger.info(f"获取到 {len(repos)} 个 trending 仓库")
         return repos
 
-    def pick_repo(self, repos: List[Dict[str, str]]) -> Optional[Dict[str, str]]:
+    def _get_fallback_repos(self) -> List[Dict[str, str]]:
+        """内置候选池：从 5 个扩到 30 个，避免池子小导致天天撞同一个。"""
+        candidates = [
+            ("ollama", "ollama"), ("microsoft", "vscode"), ("torvalds", "linux"),
+            ("huggingface", "transformers"), ("comfyanonymous", "ComfyUI"),
+            ("langchain-ai", "langchain"), ("microsoft", "autogen"),
+            ("open-webui", "open-webui"), ("ggml-org", "llama.cpp"),
+            ("n8n-io", "n8n"), ("langgenius", "dify"),
+            ("supabase", "supabase"), ("vercel", "next.js"),
+            ("vitejs", "vite"), ("oven-sh", "bun"), ("denoland", "deno"),
+            ("rust-lang", "rust"), ("golang", "go"), ("nodejs", "node"),
+            ("python", "cpython"), ("pytorch", "pytorch"),
+            ("tensorflow", "tensorflow"),
+            ("kubernetes", "kubernetes"), ("docker", "compose"),
+            ("grafana", "grafana"), ("prometheus", "prometheus"),
+            ("apache", "superset"), ("jupyter", "notebook"),
+            ("streamlit", "streamlit"), ("gradio-app", "gradio"),
+        ]
+        return [
+            {"owner": o, "repo": r, "url": f"https://github.com/{o}/{r}"}
+            for o, r in candidates
+        ]
+
+    def fetch_trending_repos(self) -> List[Dict[str, str]]:
+        """主源 Search API + 辅源 Trending HTML + 兜底内置池，最后过 blocklist。"""
+        # 1) 主源
+        search_repos = self._fetch_candidates_via_search()
+
+        # 2) 辅源
+        trending_repos = self._fetch_trending_html()
+
+        # 3) 合并去重
+        merged: List[Dict[str, str]] = []
+        seen = set()
+        for r in search_repos + trending_repos:
+            key = f"{r['owner']}/{r['repo']}"
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(r)
+
+        # 4) 兜底
+        fallback_used = 0
+        if not merged:
+            merged = self._get_fallback_repos()
+            fallback_used = len(merged)
+
+        # 5) blocklist 过滤
+        blocklist = set(self.config.get("manual_blocklist") or [])
+        if blocklist:
+            before = len(merged)
+            merged = [r for r in merged if f"{r['owner']}/{r['repo']}" not in blocklist]
+            logger.info(f"🚫 blocklist 过滤 {before - len(merged)} 个仓库")
+
+        # 6) 诊断日志
+        logger.info(
+            f"📊 候选源诊断：SearchAPI={len(search_repos)} | "
+            f"TrendingHTML={len(trending_repos)} | Fallback={fallback_used} | "
+            f"最终候选={len(merged)}"
+        )
+
+        random.shuffle(merged)
+        return merged[: self.config["max_trending"]]
+
+    def pick_repo(
+        self,
+        repos: List[Dict[str, str]],
+        exclude: Optional[set] = None,
+    ) -> Optional[Dict[str, str]]:
+        """
+        分级选择：
+          1. 从未推荐过（history 里没有记录）
+          2. 超过 exclude_recent_days 天没推荐过（选最久未推荐）
+          3. 所有候选都在 N 天内推荐过，随机
+        exclude：本次流程已试过的 full_name 集合（重试时用）
+        """
+        if not repos:
+            return None
+
+        exclude = exclude or set()
         history = self._load_history()
-        random.shuffle(repos)
+        exclude_days = int(self.config.get("exclude_recent_days", 7))
+        cutoff = (datetime.now() - timedelta(days=exclude_days)).strftime("%Y-%m-%d")
+
+        logger.info(
+            f"📚 history 已记录 {len(history)} 个仓库，"
+            f"本次候选 {len(repos)} 个（排除 {len(exclude)} 个）"
+        )
+
+        fresh: List[Dict[str, str]] = []
+        stale: List = []
+
         for r in repos:
             key = f"{r['owner']}/{r['repo']}"
-            if key not in history:
-                return r
-        return random.choice(repos) if repos else None
+            if key in exclude:
+                continue
+            info = history.get(key)
+            if not info:
+                fresh.append(r)
+            elif info.get("last_date", "1970-01-01") < cutoff:
+                stale.append((info["last_date"], r))
+
+        if fresh:
+            picked = random.choice(fresh)
+            logger.info(
+                f"🎲 选择：从未推荐（候选 {len(fresh)} 个）→ "
+                f"{picked['owner']}/{picked['repo']}"
+            )
+            return picked
+
+        if stale:
+            stale.sort(key=lambda x: x[0])
+            picked = stale[0][1]
+            logger.info(
+                f"🎲 选择：最久未推荐（上次 {stale[0][0]}）→ "
+                f"{picked['owner']}/{picked['repo']}"
+            )
+            return picked
+
+        # 所有候选都在 N 天内推荐过（池子太小），随机复用
+        pool = [r for r in repos if f"{r['owner']}/{r['repo']}" not in exclude]
+        if not pool:
+            return None
+        picked = random.choice(pool)
+        logger.warning(
+            f"⚠️ 所有候选都在最近 {exclude_days} 天内推荐过，随机复用 → "
+            f"{picked['owner']}/{picked['repo']}"
+        )
+        return picked
 
     def get_repo_details(self, owner: str, repo: str) -> Dict[str, Any]:
         api_base = "https://api.github.com"
@@ -258,14 +461,8 @@ class GitHubRepoDaily:
             logger.error(f"获取仓库详情失败: {e}")
         return details
 
-    # ---------- 仓库类型判断（新增） ----------
-
+    # ---------- 仓库类型判断 ----------
     def _classify_repo(self, repo_info: Dict[str, Any]) -> str:
-        """
-        判断仓库类型，用于后续选场景模板、配图风格、排版主题。
-
-        返回值：devtool / infra / app / library / tutorial
-        """
         full_name = repo_info.get("full_name", "")
         description = (repo_info.get("description") or "")[:300]
         topics = ", ".join(repo_info.get("topics", []))
@@ -289,7 +486,6 @@ README 开头：
         raw = self._llm_generate(prompt, temperature=0.1, max_tokens=20)
         kind = ""
         if raw:
-            # 只取第一个单词
             token = re.split(r"[\s,。.]+", raw.strip())[0].lower()
             if token in ("devtool", "infra", "app", "library", "tutorial"):
                 kind = token
@@ -300,9 +496,7 @@ README 开头：
         return kind
 
     # ---------- 场景抽取 ----------
-
     def _extract_scenario(self, repo_info: Dict[str, Any], repo_kind: str = "devtool") -> Dict[str, str]:
-        """从 README + description 里抽出一个具体的「使用场景」。"""
         full_name = repo_info.get("full_name", "")
         description = repo_info.get("description", "") or ""
         readme = (repo_info.get("readme") or "")[:3000]
@@ -347,36 +541,32 @@ JSON:"""
         raw = self._llm_generate(prompt, temperature=0.4, max_tokens=800)
         if not raw:
             return {}
-            
+
         m = re.search(r"\{.*\}", raw, re.DOTALL)
         if not m:
             logger.warning(f"⚠️ 场景抽取：未找到 JSON 对象，原始返回 {len(raw)} 字")
             return {}
-            
+
         try:
             data = json.loads(m.group())
         except Exception as e:
             logger.warning(f"⚠️ 场景 JSON 解析失败: {e}，原始返回: {raw[:200]}")
             return {}
 
-        # ✅ 兼容多种字段命名（中英文/大小写/嵌套）
         role = data.get("role") or data.get("角色") or data.get("user") or ""
         pain = data.get("pain") or data.get("痛点") or data.get("problem") or ""
         scene = data.get("scene") or data.get("场景") or ""
 
-        # ✅ 如果模型返回了嵌套结构（例如 {"scenario": {"role": "...", "pain": "..."}}）
         if not role and isinstance(data.get("scenario"), dict):
             nested = data["scenario"]
             role = nested.get("role") or nested.get("角色") or ""
             pain = nested.get("pain") or nested.get("痛点") or ""
             scene = nested.get("scene") or nested.get("场景") or ""
 
-        # ✅ 如果依然缺失关键字段，打印日志方便排查，并返回空
         if not role or not pain:
             logger.warning(f"⚠️ 场景字段缺失：role={role!r}, pain={pain!r}，原始 keys: {list(data.keys())}")
             return {}
 
-        # ✅ 构造标准返回结构
         return {
             "role": role,
             "pain": pain,
@@ -387,10 +577,8 @@ JSON:"""
         }
 
     # ---------- 标题兜底工具 ----------
-
     @staticmethod
     def _fallback_title(repo_info: Dict[str, Any], scenario: Dict[str, str]) -> str:
-        """场景/描述里推一个兜底标题。"""
         for candidate in (
             scenario.get("scene"),
             repo_info.get("description"),
@@ -402,9 +590,6 @@ JSON:"""
         return "GitHub 仓库推荐"
 
     def _ensure_h1(self, article: str, repo_info: Dict[str, Any], scenario: Dict[str, str]) -> str:
-        """
-        确保文章第一行是 `# H1`，并做黑名单校验、超长截断。
-        """
         if not article:
             return article
 
@@ -412,21 +597,18 @@ JSON:"""
         first = lines[0].strip()
         rest = lines[1] if len(lines) > 1 else ""
 
-        # 情况 1：第一行不是 H1
         if not first.startswith("# "):
             title = self._fallback_title(repo_info, scenario)
             logger.info(f"⚠️ 模型未输出 H1，已补标题: {title}")
             return f"# {title}\n\n{article.strip()}"
 
         h1 = first[2:].strip()
-        
-        # 情况 2：H1 命中黑名单
+
         if h1 in TITLE_BLACKLIST:
             better = self._fallback_title(repo_info, scenario)
             logger.info(f"⚠️ H1 命中黑名单「{h1}」，已替换为: {better}")
             return f"# {better}\n{rest}"
 
-        # 情况 3：【新增】H1 超长截断（微信限制大概 64 字符，中文限制在 20-25 字左右）
         if len(h1) > 28:
             better = h1[:25] + "..."
             logger.info(f"⚠️ H1 长度超限 ({len(h1)} 字)，已自动截断为: {better}")
@@ -435,17 +617,14 @@ JSON:"""
         return article
 
     # ---------- 文章生成 ----------
-
     def generate_article(
         self,
         repo_info: Dict[str, Any],
         scenario: Dict[str, str] = None,
         repo_kind: str = "devtool",
     ) -> str:
-        """生成“实战复盘文”，scenario 为空时回退到介绍文。"""
         scenario = scenario or {}
 
-        # P1-3：scenario 为空时不要用 placeholder 硬拼，直接走介绍文
         if not scenario.get("role") or not scenario.get("pain"):
             logger.warning("⚠️ 场景抽取为空，回退到介绍文模式")
             return self._generate_intro_article(repo_info)
@@ -505,7 +684,6 @@ README 节选（事实来源，只引用能支撑文章的部分）：
             article = re.sub(r"^```(?:markdown|md)?\s*\n", "", article)
             article = re.sub(r"\n```\s*$", "", article)
             article = article.strip()
-            # P0-1：确保 H1 存在且合法
             article = self._ensure_h1(article, repo_info, scenario)
             return article
 
@@ -513,7 +691,6 @@ README 节选（事实来源，只引用能支撑文章的部分）：
         return self._generate_intro_article(repo_info)
 
     def _generate_intro_article(self, repo_info: Dict[str, Any]) -> str:
-        """介绍文兜底（scenario 抽取失败 / LLM 失败时用）。"""
         full_name = repo_info.get("full_name", "未知仓库")
         description = repo_info.get("description", "")
         stars = repo_info.get("stars", 0)
@@ -551,7 +728,6 @@ README 内容（节选）：
             article = self._ensure_h1(article, repo_info, {})
             return article
 
-        # 极端兜底：纯模板
         return (
             f"# {full_name}\n\n"
             f"{description}\n\n"
@@ -562,7 +738,6 @@ README 内容（节选）：
         )
 
     # ---------- 插图 prompt 提炼 ----------
-
     def _generate_illustration_prompts(
         self,
         repo_info: Dict[str, Any],
@@ -576,8 +751,6 @@ README 内容（节选）：
         full_name = repo_info.get("full_name", "")
         article_excerpt = article[:800].replace("\n", " ")
 
-        # 按仓库类型给配图风格
-        # 按仓库类型给配图风格（移除容易生成乱码的图表类词汇）
         style_hint = {
             "devtool": "abstract tech illustration, geometric shapes, glowing nodes, cyber security concept, dark background, no text, no UI",
             "infra":   "cloud infrastructure concept art, glowing server nodes, data streams, high tech, no text, no charts",
@@ -585,7 +758,7 @@ README 内容（节选）：
             "library": "abstract modular structure, glowing 3D blocks, isometric tech art, clean background, no text, no code",
             "tutorial":"learning journey concept, floating books and abstract lightbulbs, flat design, no text",
         }.get(repo_kind, "clean technical illustration, light background, no text")
-        
+
         prompt = f"""You are an illustrator. Based on the following tech article, write {count} English prompts for AI image generation.
 Requirements:
 1. Each prompt <= 30 English words.
@@ -618,7 +791,6 @@ JSON array:"""
         ]
 
     # ---------- 插图生成 ----------
-
     def _generate_illustrations(self, prompts: List[str], save_dir: Path) -> List[Path]:
         if not prompts:
             return []
@@ -680,15 +852,8 @@ JSON array:"""
 
         return paths
 
-    # ---------- 插图插入（P0-2） ----------
-
+    # ---------- 插图插入 ----------
     def _insert_illustrations(self, article: str, image_paths: List[Path]) -> str:
-        """
-        插入规则：
-          - H1 后插 1 张（如果有）
-          - 每个 `## ` 后插 1 张（直到用完）
-          - 剩下的图不再堆文末，丢弃并记 warning
-        """
         if not image_paths:
             return article
 
@@ -714,34 +879,25 @@ JSON array:"""
             result.append(line)
 
         if img_idx < n:
-            # 只在文末补 1 张，其余丢弃
             result.extend(["", f"![illustration](assets/{image_paths[img_idx].name})", ""])
             if n - img_idx - 1 > 0:
                 logger.warning(f"⚠️ 有 {n - img_idx - 1} 张插图未能插入，已丢弃")
 
         return "\n".join(result)
 
-    # ---------- 封面（P2-3） ----------
-
+    # ---------- 封面 ----------
     def _fetch_cover_image(self, repo_info: Dict[str, Any], save_dir: Path) -> Optional[Path]:
-        """
-        封面优先级：
-          1. 本地高清图 output/github_repo_daily/covers/{owner}_{repo}.png
-          2. GitHub Open Graph 图
-        """
         full_name = repo_info.get("full_name") or ""
         if "/" not in full_name:
             return None
 
         owner, repo = full_name.split("/", 1)
 
-        # 1) 本地高清图
         local_cover = Path(self.config["output_dir"]) / "covers" / f"{owner}_{repo}.png"
         if local_cover.exists():
             logger.info(f"✅ 使用本地高清封面: {local_cover}")
             return local_cover
 
-        # 2) GitHub OG 图
         og_url = f"https://opengraph.githubassets.com/1/{owner}/{repo}"
         save_dir.mkdir(parents=True, exist_ok=True)
         cover_path = save_dir / "cover.png"
@@ -773,7 +929,6 @@ JSON array:"""
             return None
 
     # ---------- 发布到微信 ----------
-
     def publish_to_wechat(
         self,
         article_md: str,
@@ -800,7 +955,6 @@ JSON array:"""
             if not md_file.exists():
                 md_file.write_text(article_md, encoding="utf-8")
 
-            # ✅ 封面：调用方已做优先级选择
             cover_path = cover_image if cover_image and cover_image.exists() else None
 
             footer_path = self._get_footer_image()
@@ -838,7 +992,7 @@ JSON array:"""
                     return False
             else:
                 logger.info(f"排版完成，未发布。输出目录: {article_dir}")
-                return False   # 👈 这里改回 False，代表「没有发布」
+                return False
 
         except Exception as e:
             logger.error(f"发布到微信失败: {e}")
@@ -856,7 +1010,6 @@ JSON array:"""
         return p if p.exists() else None
 
     # ---------- 主入口 ----------
-
     def execute(self, **kwargs) -> Dict[str, Any]:
         start_time = time.time()
         logger.info(f"执行技能: {self.name} (v{self.version})")
@@ -869,38 +1022,70 @@ JSON array:"""
             if not repos:
                 return {"status": "error", "error": "未获取到任何仓库"}
 
-            repo = self.pick_repo(repos)
-            if not repo:
-                return {"status": "error", "error": "没有可用仓库"}
+            history = self._load_history()
+            max_retry = int(self.config.get("max_title_retry", 1))
 
-            owner, repo_name = repo["owner"], repo["repo"]
-            full_name = f"{owner}/{repo_name}"
-            logger.info(f"今日推荐: {full_name}")
+            tried: set = set()
+            repo: Optional[Dict[str, str]] = None
+            details: Dict[str, Any] = {}
+            repo_kind = "devtool"
+            scenario: Dict[str, str] = {}
+            article = ""
+            full_name = ""
 
-            details = self.get_repo_details(owner, repo_name)
-            if not details.get("full_name"):
-                return {"status": "error", "error": f"无法获取仓库详情: {full_name}"}
+            # ---- 选仓 + 生成 + 标题重复检测（最多尝试 max_retry+1 次）----
+            for attempt in range(max_retry + 1):
+                repo = self.pick_repo(repos, exclude=tried)
+                if not repo:
+                    if attempt == 0:
+                        return {"status": "error", "error": "没有可用仓库"}
+                    logger.warning("⚠️ 重试后仍无可用仓库，使用上一次结果兜底")
+                    break
 
-            # 1) 仓库类型
-            repo_kind = self._classify_repo(details)
+                owner, repo_name = repo["owner"], repo["repo"]
+                full_name = f"{owner}/{repo_name}"
+                tried.add(full_name)
+                logger.info(f"今日推荐（第 {attempt + 1} 次尝试）: {full_name}")
 
-            # 2) 场景抽取
-            scenario = self._extract_scenario(details, repo_kind=repo_kind)
-            logger.info(
-                f"🎯 场景抽取: {scenario.get('role', '（空，走介绍文）')} / "
-                f"{scenario.get('pain', '')}"
-            )
+                details = self.get_repo_details(owner, repo_name)
+                if not details.get("full_name"):
+                    logger.warning(f"⚠️ 无法获取仓库详情，跳过: {full_name}")
+                    continue
 
-            # 3) 生成文章
-            article = self.generate_article(details, scenario=scenario, repo_kind=repo_kind)
-            if not article:
-                return {"status": "error", "error": "文章生成失败"}
+                repo_kind = self._classify_repo(details)
+
+                scenario = self._extract_scenario(details, repo_kind=repo_kind)
+                logger.info(
+                    f"🎯 场景抽取: {scenario.get('role', '（空，走介绍文）')} / "
+                    f"{scenario.get('pain', '')}"
+                )
+
+                article = self.generate_article(details, scenario=scenario, repo_kind=repo_kind)
+                if not article:
+                    logger.warning("⚠️ 文章生成失败，换仓库重试")
+                    continue
+
+                # 标题级重复检测
+                title = article.split("\n", 1)[0].replace("# ", "").strip()
+                old_titles = history.get(full_name, {}).get("titles", [])
+                if old_titles and any(self._title_similar(title, t) for t in old_titles):
+                    logger.warning(
+                        f"⚠️ 标题与历史重复：{title!r}，"
+                        f"同仓库历史标题：{old_titles}，换仓库重试"
+                    )
+                    article = ""
+                    continue
+
+                break  # 成功
+
+            if not article or not details.get("full_name"):
+                return {"status": "error", "error": "所有候选都未能生成不重复的文章"}
 
             work_dir = Path(self.config["output_dir"]) / "tmp" / datetime.now().strftime("%Y%m%d_%H%M%S")
             assets_dir = work_dir / "assets"
             assets_dir.mkdir(parents=True, exist_ok=True)
 
-            # 4) 插图
+            # 插图
             illustration_paths: List[Path] = []
             try:
                 prompts = self._generate_illustration_prompts(
@@ -917,18 +1102,18 @@ JSON array:"""
             md_file = work_dir / "article.md"
             md_file.write_text(article, encoding="utf-8")
 
-            # 5) 封面（P2-3：本地高清 > OG 图 > 第一张插图）
+            # 封面
             cover = self._fetch_cover_image(details, assets_dir)
             if not cover and illustration_paths:
                 cover = illustration_paths[0]
 
-            # 6) 主题（P2-2）
+            # 主题
             theme = self.config.get("wechat_theme") or THEME_BY_KIND.get(repo_kind, "newspaper")
             logger.info(f"🎨 排版主题: {theme}")
 
             illustration_str_paths = [str(p) for p in illustration_paths]
 
-            # 7) 发布
+            # 发布
             published = self.publish_to_wechat(
                 article_md=article,
                 repo_info=details,
@@ -937,7 +1122,7 @@ JSON array:"""
                 theme=theme,
             )
 
-            # 8) 归档（P2-1）
+            # 归档
             archive_dir = PROJECT_ROOT / "output" / "github_repo_daily" / "archive" / datetime.now().strftime("%Y%m%d")
             archive_dir.mkdir(parents=True, exist_ok=True)
             archive_md = archive_dir / f"{repo_name}.md"
@@ -948,50 +1133,33 @@ JSON array:"""
                 logger.warning(f"⚠️ 归档失败: {e}")
                 archive_md = md_file
 
-            # ==================== ✅ 同步到 Hexo 博客 ====================
+            # ==================== 同步到 Hexo 博客 ====================
             try:
-                # 1. 博客仓库的绝对路径
                 blog_repo = Path("E:/SD_OpenVINO/austinnie.github.io")
                 posts_dir = blog_repo / "source" / "_posts"
-                
-                # ✅ 修复 1：只定义 post_image_dir，不再使用 images_dir
                 post_image_dir = blog_repo / "source" / "images" / repo_name
 
                 if blog_repo.exists() and posts_dir.exists():
-                    # 2. 清理文件名（防止特殊字符报错）
                     safe_filename = re.sub(r'[^a-zA-Z0-9_-]', '', repo_name) + ".md"
                     hexo_post_path = posts_dir / safe_filename
-                    
-                    # 3. 读取生成的 Markdown
+
                     md_content = archive_md.read_text(encoding="utf-8")
 
-                    # 4. 搬运图片并替换路径
                     if illustration_paths:
-                        # ✅ 修复 2：如果有图片，才创建对应的子文件夹
                         post_image_dir.mkdir(parents=True, exist_ok=True)
-                        
                         for img_path in illustration_paths:
-                            # 复制图片到博客的 source/images/{repo_name}/ 目录
                             target_img_path = post_image_dir / img_path.name
                             shutil.copy2(img_path, target_img_path)
-                            
-                            # ✅ 修复 3：替换 Markdown 里的路径，必须带上子目录名！
-                            # assets/xxx.png -> /images/{repo_name}/xxx.png
                             old_ref = f"assets/{img_path.name}"
                             new_ref = f"/images/{repo_name}/{img_path.name}"
                             md_content = md_content.replace(old_ref, new_ref)
-                            
                         logger.info(f"🖼️ 已同步 {len(illustration_paths)} 张图片到博客目录: /images/{repo_name}/")
-                        
-                    # 5. 剥离已有的 H1
+
                     lines = md_content.split("\n")
                     title_line = lines[0].replace("# ", "").strip()
                     body_content = "\n".join(lines[1:]).strip()
-                    
-                    # 6. 注入 footer 图片
                     body_content += "\n\n---\n\n![关注公众号](/images/footer.png)\n"
-                    
-                    # 7. 组装 Hexo 需要的 YAML Header
+
                     date_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     hexo_content = f"""---
 title: "{title_line}"
@@ -1001,12 +1169,9 @@ tags: [GitHub, 技术分享]
 
 {body_content}
 """
-                    
-                    # 8. 写入博客仓库
                     hexo_post_path.write_text(hexo_content, encoding="utf-8")
                     logger.info(f"✅ 已同步到 Hexo 博客（含 Footer 图）: {hexo_post_path}")
-                    
-                    # 9. 执行 Git 命令推送到 GitHub
+
                     import subprocess
                     subprocess.run(["git", "add", "."], cwd=blog_repo, check=True)
                     subprocess.run(["git", "commit", "-m", f"auto: 发布文章 {repo_name}"], cwd=blog_repo, check=True)
@@ -1018,20 +1183,24 @@ tags: [GitHub, 技术分享]
                 logger.error(f"❌ 同步到 Hexo 博客失败: {e}")
             # ===================================================================
 
-            history = self._load_history()
-            if full_name not in history:
-                history.append(full_name)
-                self._save_history(history)
+            # ---- v1.4.0：写 history（仓库 + 标题 + 日期）----
+            today = datetime.now().strftime("%Y-%m-%d")
+            entry = history.setdefault(full_name, {"last_date": "1970-01-01", "titles": []})
+            entry["last_date"] = today
+            article_title = article.split("\n", 1)[0].replace("# ", "").strip()
+            if article_title and article_title not in entry["titles"]:
+                entry["titles"].append(article_title)
+            self._save_history(history)
+            logger.info(f"📝 history 已更新：{full_name} → {today}（共 {len(history)} 条）")
 
             elapsed = time.time() - start_time
-            
-            # 根据是否要求发布来判定状态
+
             if published:
                 status = "success"
             elif not self.config.get("wechat_publish", True):
-                status = "success" 
+                status = "success"
             else:
-                status = "partial_success" 
+                status = "partial_success"
 
             return {
                 "status": status,
