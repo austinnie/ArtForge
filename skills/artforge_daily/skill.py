@@ -110,7 +110,7 @@ def _save_history(history: list):
 
 class ArtForgeDaily:
     name = "artforge_daily"
-    version = "3.0.0"
+    version = "3.0.1"
 
     def __init__(self, config: Optional[Dict[str, Any]] = None):
         self.config = config or {}
@@ -122,130 +122,260 @@ class ArtForgeDaily:
 
     # ==================== 核心阶段 1：智能选题 ====================
     def _select_topic(self, category: Optional[str], presets: Optional[List[str]], count: int, use_smart: bool, week_plan: bool, avoid_days: int) -> PipelineContext:
+        """选择分类与预设；在保留 v3.0 Context 的同时增加空池保护。"""
         ctx = PipelineContext()
         all_cats = list_categories()
-        history = _load_history()
-        recent_cats = set([h["category"] for h in history[-avoid_days:]])
-        
-        # 选分类
-        if use_smart and not category:
-            if week_plan:
-                base_pool = WEEKLY_THEME_SCHEDULE.get(datetime.now().weekday(), list(DAILY_CATEGORY_POOL.keys()))
-            else:
-                base_pool = list(DAILY_CATEGORY_POOL.keys())
-                
-            valid_pool = {c: DAILY_CATEGORY_POOL.get(c, 1) for c in base_pool if c not in DAILY_BLACKLIST and c in all_cats and c not in recent_cats}
-            if not valid_pool:
-                valid_pool = {c: 1 for c in all_cats if c not in DAILY_BLACKLIST}
-            
-            ctx.category = random.choices(list(valid_pool.keys()), weights=list(valid_pool.values()), k=1)[0]
-            logger.info(f"🎯 智能选中分类: {ctx.category}")
-        else:
-            ctx.category = category or random.choice([c for c in all_cats if c not in DAILY_BLACKLIST])
+        if not all_cats:
+            raise RuntimeError(f"未发现任何预设分类：{PRESETS_DIR}")
 
-        # 选预设
-        all_presets = list_presets(ctx.category)
-        if use_smart and not presets:
-            num = min(count, len(all_presets))
-            ctx.presets = random.sample(all_presets, num)
-            # 智能模式下，count 重置为 1，每预设生成一张
-            self.config["count"] = 1
-            logger.info(f"🎲 智能选中 {len(ctx.presets)} 个预设: {ctx.presets}")
+        history = _load_history()
+        recent_cats = {
+            item.get("category") for item in history[-max(0, avoid_days):]
+            if isinstance(item, dict) and item.get("category")
+        } if avoid_days > 0 else set()
+
+        if category:
+            if category not in all_cats:
+                raise ValueError(f"指定分类不存在或没有预设：{category}")
+            ctx.category = category
         else:
-            ctx.presets = presets or random.sample(all_presets, min(count, len(all_presets)))
-            
+            if use_smart:
+                if week_plan:
+                    base_pool = WEEKLY_THEME_SCHEDULE.get(
+                        datetime.now().weekday(), list(DAILY_CATEGORY_POOL.keys())
+                    )
+                else:
+                    base_pool = list(DAILY_CATEGORY_POOL.keys())
+
+                valid_pool = {
+                    c: DAILY_CATEGORY_POOL.get(c, 1)
+                    for c in base_pool
+                    if c not in DAILY_BLACKLIST and c in all_cats and c not in recent_cats
+                }
+                # 与旧版相同：近期分类过滤过严时，先放宽防重复，再回退到全部安全分类。
+                if not valid_pool:
+                    valid_pool = {
+                        c: DAILY_CATEGORY_POOL.get(c, 1)
+                        for c in base_pool if c not in DAILY_BLACKLIST and c in all_cats
+                    }
+                if not valid_pool:
+                    valid_pool = {c: 1 for c in all_cats if c not in DAILY_BLACKLIST}
+                if not valid_pool:
+                    raise RuntimeError("没有可用的安全分类（分类池为空或全部在黑名单中）")
+                ctx.category = random.choices(
+                    list(valid_pool.keys()), weights=list(valid_pool.values()), k=1
+                )[0]
+                logger.info("🎯 智能选中分类: %s", ctx.category)
+            else:
+                safe_cats = [c for c in all_cats if c not in DAILY_BLACKLIST]
+                if not safe_cats:
+                    raise RuntimeError("没有可用的安全分类")
+                ctx.category = random.choice(safe_cats)
+
+        all_presets = list_presets(ctx.category)
+        if not all_presets:
+            raise RuntimeError(f"分类 {ctx.category} 下没有可用预设")
+
+        if presets:
+            invalid = [name for name in presets if name not in all_presets]
+            if invalid:
+                raise ValueError(f"分类 {ctx.category} 中不存在这些预设：{', '.join(invalid)}")
+            ctx.presets = list(presets)
+        elif use_smart:
+            num = min(max(1, count), len(all_presets))
+            ctx.presets = random.sample(all_presets, num)
+            # 智能模式：每个随机选中的预设生成一张。
+            self.config["count"] = 1
+            logger.info("🎲 智能选中 %s 个预设: %s", len(ctx.presets), ctx.presets)
+        else:
+            ctx.presets = random.sample(all_presets, min(max(1, count), len(all_presets)))
+
         return ctx
 
     # ==================== 核心阶段 2：视觉生成 ====================
     def _generate_artwork(self, ctx: PipelineContext) -> None:
+        """生成原始图片，并按旧版顺序执行五项可独立开关的后期处理。"""
         from core.prompt_builder import PromptBuilder
         from core.safety import check_safety
         from api_engines import create_engine
-        from compose_artwork import InscriptionRenderer, pick_size, theme_from_preset, load_config, ARTIST_NAME
-        
-        count = int(self.config.get("count", 1))
+        from compose_artwork import pick_size, theme_from_preset, load_config, ARTIST_NAME
+
+        count = max(1, int(self.config.get("count", 1)))
         engine_name = self.config.get("engine", "pollinations")
         composition = self.config.get("composition", "vertical")
         seed = self.config.get("seed")
         seal_scheme = self.config.get("seal_scheme", "contrast")
         language = self.config.get("language", "auto")
-        
+
+        # 五个开关与 skill3.py 保持一致，默认全部开启。
+        postprocess = {
+            "use_aging": bool(self.config.get("use_aging", True)),
+            "use_inscription": bool(self.config.get("use_inscription", True)),
+            "use_seal": bool(self.config.get("use_seal", True)),
+            "use_scroll": bool(self.config.get("use_scroll", True)),
+            "use_watermark": bool(self.config.get("use_watermark", True)),
+        }
+
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         ctx.image_dir = PROJECT_ROOT / "output" / "daily" / f"{ts}_images"
         ctx.image_dir.mkdir(parents=True, exist_ok=True)
+        logger.info("图片输出目录: %s", ctx.image_dir)
+        logger.info("图片后期处理开关: %s", postprocess)
 
         builder = PromptBuilder()
         engine_obj = create_engine(engine_name, load_config())
-        comp_map = {"vertical": "vertical hanging scroll", "horizontal": "horizontal handscroll", "byobu": "folding screen", "fan": "round fan", "album": "square album leaf"}
-        
+        comp_map = {
+            "vertical": "vertical hanging scroll, kakemono",
+            "horizontal": "horizontal handscroll, emaki",
+            "byobu": "folding screen, byobu, multi-panel",
+            "fan": "round fan, circular composition",
+            "album": "square album leaf",
+        }
+
         total = len(ctx.presets) * count
         idx = 0
-        
+        produced = 0
+        failed = []
+
         for preset in ctx.presets:
             for i in range(count):
                 idx += 1
-                tag = f"{preset}_{i+1:02d}"
+                tag = f"{preset}_{i + 1:02d}"
+                logger.info("[%s/%s] 生成 %s", idx, total, tag)
                 try:
-                    prompt, detail = builder.compose_preset(preset, category=ctx.category, return_detail=True)
+                    prompt, detail = builder.compose_preset(
+                        preset, category=ctx.category, return_detail=True
+                    )
                     theme = theme_from_preset(preset, ctx.category)
                     detail["composition"] = comp_map.get(composition, comp_map["vertical"])
+                    # 文字由题词模块绘制，避免模型先在画面里生成伪文字。
                     detail.pop("inscription", None)
-                    full_prompt = ", ".join(detail[k] for k in builder.LAYER_ORDER if detail.get(k))
-                    
-                    negative = builder.get_negative() + ", calligraphy, text, chinese characters, kanji, kana, seal, stamp, signature, watermark, logo"
-                    if not check_safety(full_prompt, detail.get("style", ""), detail.get("subject", ""))[0]:
+                    full_prompt = ", ".join(
+                        detail[k] for k in builder.LAYER_ORDER if detail.get(k)
+                    )
+                    negative = builder.get_negative() + (
+                        ", calligraphy, text, chinese characters, japanese text, kanji, kana, "
+                        "seal, stamp, signature, inscription, poem text, red seal, watermark, logo, letters, words"
+                    )
+
+                    safe, reason = check_safety(
+                        full_prompt, detail.get("style", ""), detail.get("subject", "")
+                    )
+                    if not safe:
+                        logger.warning("%s 安全检查未通过，跳过：%s", tag, reason)
+                        failed.append(tag)
                         continue
 
                     width, height = pick_size(detail)
-                    image = engine_obj.generate_single(prompt=full_prompt, negative=negative, width=width, height=height, seed=seed).convert("RGBA")
+                    generated = engine_obj.generate_single(
+                        prompt=full_prompt, negative=negative,
+                        width=width, height=height, seed=seed
+                    )
+                    image = generated.convert("RGBA")
 
-                    # 后期处理：做旧 -> 题词 -> 印章 -> 装裱 -> 水印
-                    self._apply_post_processing(image, width, height, preset, ctx.category, theme, engine_name, seed, seal_scheme, language, ARTIST_NAME)
-                    
-                    out_path = ctx.image_dir / f"{preset}_{i+1:02d}.png"
-                    image.convert("RGB").save(out_path, quality=95)
-                    logger.info(f"  → 已生成 {out_path.name}")
-                    
-                    if idx < total: time.sleep(1.5)
-                except Exception as e:
-                    logger.error(f"{tag} 生成失败: {e}")
+                    image = self._apply_post_processing(
+                        image=image, width=width, height=height, preset=preset,
+                        category=ctx.category, theme=theme, engine_name=engine_name,
+                        seed=seed, seal_scheme=seal_scheme, language=language,
+                        artist_name=ARTIST_NAME, composition=composition, **postprocess
+                    )
 
-    def _apply_post_processing(self, image, width, height, preset, category, theme, engine_name, seed, seal_scheme, language, artist_name):
-        """提取出的图片后期处理逻辑，保持主生图函数干净"""
-        from compose_artwork import InscriptionRenderer
-        
+                    out_path = ctx.image_dir / f"{preset}_{i + 1:02d}.png"
+                    # PNG 无损保存；不要用 JPEG quality 参数影响 PNG 输出。
+                    image.convert("RGB").save(out_path, format="PNG", optimize=True)
+                    produced += 1
+                    logger.info("  → 已生成 %s", out_path.name)
+
+                    if idx < total:
+                        time.sleep(float(self.config.get("image_interval", 1.5)))
+                except Exception as exc:
+                    logger.error("%s 生成失败: %s", tag, exc)
+                    traceback.print_exc()
+                    failed.append(tag)
+
+        logger.info("图片生成结束：%s 张成功，%s 项失败", produced, len(failed))
+        if produced == 0:
+            raise RuntimeError("没有成功生成图片；请检查生图引擎、预设及后期处理依赖")
+
+    def _apply_post_processing(
+        self, image, width, height, preset, category, theme, engine_name,
+        seed, seal_scheme, language, artist_name, composition="vertical",
+        use_aging=True, use_inscription=True, use_seal=True,
+        use_scroll=True, use_watermark=True,
+    ):
+        """按旧版功能顺序执行：做旧 → 题词 → 印章 → 装裱 → 水印。
+
+        每个步骤都接收上一步返回的新 Image 对象；单项失败只跳过该步骤，
+        不会丢弃此前已成功完成的处理结果。
+        """
+        image = image.convert("RGBA")
+
         # 1. 做旧
-        try:
-            from services.aging_processor import AgingProcessor
-            image = AgingProcessor(seed=seed).apply(image.convert("RGB"), texture="xuan_paper", strength=0.55).convert("RGBA")
-        except Exception as e: logger.warning(f"做旧失败: {e}")
+        if use_aging:
+            try:
+                from services.aging_processor import AgingProcessor
+                image = AgingProcessor(seed=seed).apply(
+                    image.convert("RGB"), texture="xuan_paper", strength=0.55
+                ).convert("RGBA")
+            except Exception as exc:
+                logger.warning("做旧失败（继续后续处理）: %s", exc)
 
         # 2. 题词
-        try:
-            from services.inscription_generator import InscriptionGenerator
-            ig = InscriptionGenerator(seed=seed)
-            lang = None if language == "auto" else language
-            inscription_text, _ = ig.generate(theme=theme, format="auto", return_meta=True, backend=engine_name if engine_name in ("agnes", "pollinations") else "auto", category=category, language=lang)
-            fs = max(24, int(min(width, height) * 0.045))
-            image = InscriptionRenderer().render(image, inscription_text, font_size=fs, color=(45, 40, 35), position="top_right", margin=int(min(width, height) * 0.055), max_chars_per_col=8)
-        except Exception as e: logger.warning(f"题词失败: {e}")
+        if use_inscription:
+            try:
+                from services.inscription_generator import InscriptionGenerator
+                from compose_artwork import InscriptionRenderer
+                generator = InscriptionGenerator(seed=seed)
+                lang = None if language == "auto" else language
+                inscription_text, _ = generator.generate(
+                    theme=theme, format="auto", return_meta=True,
+                    backend=engine_name if engine_name in ("agnes", "pollinations") else "auto",
+                    category=category, language=lang,
+                )
+                if inscription_text:
+                    font_size = max(24, int(min(width, height) * 0.045))
+                    image = InscriptionRenderer().render(
+                        image, inscription_text, font_size=font_size,
+                        color=(45, 40, 35), position="top_right",
+                        margin=int(min(width, height) * 0.055), max_chars_per_col=8,
+                    ).convert("RGBA")
+                else:
+                    logger.warning("题词生成结果为空，跳过题词绘制")
+            except Exception as exc:
+                logger.warning("题词失败（继续后续处理）: %s", exc)
 
-        # 3. 印章 & 装裱
-        try:
-            from services.seal_generator import SealGenerator
-            image = SealGenerator().apply_scheme(image, artist_name, scheme=seal_scheme, margin_ratio=0.05)
-        except Exception as e: logger.warning(f"印章失败: {e}")
+        # 3. 印章
+        if use_seal:
+            try:
+                from services.seal_generator import SealGenerator
+                image = SealGenerator().apply_scheme(
+                    image, artist_name, scheme=seal_scheme, margin_ratio=0.05
+                ).convert("RGBA")
+            except Exception as exc:
+                logger.warning("印章失败（继续后续处理）: %s", exc)
 
-        try:
-            from services.scroll_composer import ScrollComposer
-            image = ScrollComposer(seed=seed).compose(image.convert("RGB"), composition=self.config.get("composition", "vertical")).convert("RGBA")
-        except Exception as e: logger.warning(f"装裱失败: {e}")
+        # 4. 装裱。composition 必须来自本次 execute/CLI 参数，不能依赖旧 self.config 值。
+        if use_scroll:
+            try:
+                from services.scroll_composer import ScrollComposer
+                image = ScrollComposer(seed=seed).compose(
+                    image.convert("RGB"), composition=composition
+                ).convert("RGBA")
+            except Exception as exc:
+                logger.warning("装裱失败（继续后续处理）: %s", exc)
 
-        # 4. 水印
-        try:
-            from services.watermark import WatermarkProcessor
-            image = WatermarkProcessor(seed=seed).add_subtle_watermark(image, text=artist_name, opacity=30, font_size=40, angle=-30).convert("RGBA")
-        except Exception as e: logger.warning(f"水印失败: {e}")
+        # 5. 水印
+        if use_watermark:
+            try:
+                from services.watermark import WatermarkProcessor
+                image = WatermarkProcessor(seed=seed).add_subtle_watermark(
+                    image, text=artist_name, opacity=30, font_size=40,
+                    angle=-30, spacing_x=180, spacing_y=180,
+                ).convert("RGBA")
+            except Exception as exc:
+                logger.warning("水印失败: %s", exc)
+
+        return image
 
     # ==================== 核心阶段 3：文案与翻译 ====================
     def _generate_article(self, ctx: PipelineContext) -> None:
@@ -484,7 +614,19 @@ def _cli():
     ap.add_argument("--presets", nargs="*", default=None)
     ap.add_argument("--count", type=int, default=2)
     ap.add_argument("--engine", default="agnes", choices=["pollinations", "agnes", "siliconflow"])
-    
+    ap.add_argument("--composition", default="vertical", choices=["vertical", "horizontal", "byobu", "fan", "album"])
+    ap.add_argument("--theme", default="newspaper")
+    ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--seal-scheme", default="contrast")
+    ap.add_argument("--language", default="auto")
+
+    # 图片后期处理开关（默认全部启用；可单独关闭）
+    ap.add_argument("--no-aging", action="store_true", help="关闭做旧效果")
+    ap.add_argument("--no-inscription", action="store_true", help="关闭题词")
+    ap.add_argument("--no-seal", action="store_true", help="关闭印章")
+    ap.add_argument("--no-scroll", action="store_true", help="关闭装裱")
+    ap.add_argument("--no-watermark", action="store_true", help="关闭水印")
+
     # 调度参数
     ap.add_argument("--smart", action="store_true", help="启用智能调度")
     ap.add_argument("--week-plan", action="store_true", help="启用主题周计划")
@@ -515,7 +657,12 @@ def _cli():
     r = pipe.execute(
         category=args.category, presets=args.presets, count=args.count,
         engine=args.engine, smart=args.smart, week_plan=args.week_plan, 
-        avoid_days=args.avoid_days, targets=targets, 
+        avoid_days=args.avoid_days, targets=targets,
+        composition=args.composition, theme=args.theme, seed=args.seed,
+        seal_scheme=args.seal_scheme, language=args.language,
+        use_aging=not args.no_aging, use_inscription=not args.no_inscription,
+        use_seal=not args.no_seal, use_scroll=not args.no_scroll,
+        use_watermark=not args.no_watermark,
         ig_account=args.ig_account, fb_account=args.fb_account, video_account=args.video_account,
         footer_image=args.footer_image, dry_run=args.dry_run
     )
