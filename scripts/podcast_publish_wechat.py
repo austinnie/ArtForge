@@ -78,9 +78,14 @@ def main():
 
     cover = Path(args.cover) if args.cover else next(
         iter(sorted(pdir.glob("*.jpg")) + sorted(pdir.glob("*.png"))), None)
-    thumb_id = None
-    if cover and cover.exists():
-        thumb_id = upload_thumb_image(token, str(cover))
+    if not cover or not cover.exists():
+        imgs = sorted((ROOT / "output").glob("*.png"),
+                      key=lambda f: f.stat().st_mtime, reverse=True)
+        if not imgs:
+            sys.exit("❌ output/ 下没有封面图,用 --cover 指定")
+        cover = imgs[0]
+        print(f"  封面: {cover.name}")
+    thumb_id = upload_thumb_image(token, str(cover))
 
     text = meta.get("text", "")
     paras = "".join(f"<p>{html.escape(p)}</p>"
