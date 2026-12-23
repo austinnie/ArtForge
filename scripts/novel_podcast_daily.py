@@ -7,7 +7,9 @@ scripts/novel_podcast_daily.py — 小说连载 + 朗读播客 日更流水线
       → 成品 mp3 在 output/podcast/;状态记在 output/podcast/state.json
       (记住小说文件和已朗读到第几章,每天跑只处理新章节,不重复)
 
-前置: Ollama 已启动(写小说) + GPT-SoVITS api_v2 已启动(朗读,9880)
+前置: 无需手动启动。脚本会自检 Ollama(11434) 与 GPT-SoVITS api_v2(9880),
+没起就无窗口自动拉起并等到就绪(无窗口=不会被鼠标点选 QuickEdit 暂停);
+加 --no-ensure 可关掉自检,沿用手动启动的服务。
 
 用法:
   # 第一次:创建小说并朗读第1章
@@ -24,8 +26,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -41,6 +47,91 @@ except ImportError:
     pass
 
 STATE_PATH = PROJECT_ROOT / "output" / "podcast" / "state.json"
+
+# GPT-SoVITS 整合包目录(可用环境变量 GPT_SOVITS_DIR 覆盖)
+GPT_SOVITS_DIR = Path(os.environ.get(
+    "GPT_SOVITS_DIR", r"E:\SD_OpenVINO\GPT-SoVITS\GPT-SoVITS-v2pro-20250604"))
+OLLAMA_URL = "http://127.0.0.1:11434/api/tags"
+TTS_URL = "http://127.0.0.1:9880/docs"
+
+
+def _probe(url: str, timeout: float = 5) -> str:
+    """返回 'ok' / 'down'(连不上,没启动) / 'busy'(连得上但不回,忙或被暂停)。"""
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return "ok" if r.status == 200 else "busy"
+    except urllib.error.URLError as e:
+        return "busy" if isinstance(e.reason, TimeoutError) else "down"
+    except (TimeoutError, ConnectionError, OSError):
+        return "busy"
+
+
+def _launch_detached(cmd: list[str], cwd: Path, log_name: str) -> bool:
+    """无窗口后台启动:没有控制台窗口,就不会被鼠标点选(QuickEdit)暂停进程。"""
+    log_dir = PROJECT_ROOT / "output" / "podcast"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        log = open(log_dir / log_name, "ab")
+        flags = 0
+        if sys.platform == "win32":
+            flags = subprocess.CREATE_NO_WINDOW
+        subprocess.Popen(cmd, cwd=str(cwd), stdout=log, stderr=log,
+                         stdin=subprocess.DEVNULL, creationflags=flags)
+        return True
+    except OSError as e:
+        print(f"   ❌ 启动失败 {cmd[0]}: {e}")
+        return False
+
+
+def _wait_ready(name: str, url: str, wait_s: int, hint: str = "") -> bool:
+    deadline = time.time() + wait_s
+    while time.time() < deadline:
+        if _probe(url) == "ok":
+            print(f"   ✅ {name} 就绪")
+            return True
+        time.sleep(5)
+    print(f"   ❌ {name} 等了 {wait_s}s 还没就绪。{hint}")
+    return False
+
+
+def ensure_ollama() -> bool:
+    st = _probe(OLLAMA_URL)
+    if st == "ok":
+        return True
+    if st == "busy":
+        # 进程在、只是忙(CPU 被占/模型加载中):等,不要再起第二个
+        print("   ⏳ Ollama 在但响应慢,等它…")
+        return _wait_ready("Ollama", OLLAMA_URL, 120)
+    print("   🚀 Ollama 没启动,自动拉起 ollama serve…")
+    if not _launch_detached(["ollama", "serve"], PROJECT_ROOT, "ollama.log"):
+        return False
+    return _wait_ready("Ollama", OLLAMA_URL, 60,
+                       "确认 ollama 已装且在 PATH 里。")
+
+
+def ensure_tts() -> bool:
+    st = _probe(TTS_URL)
+    if st == "ok":
+        return True
+    if st == "busy":
+        # 连得上但不回:多半是手动窗口被点选暂停(QuickEdit)或 CPU 忙。
+        # 端口已被占,不能再起第二个;耐心重试并提示解除暂停。
+        print("   ⏳ api_v2 在但不响应(可能窗口被点选暂停,或 CPU 忙),等它…")
+        return _wait_ready(
+            "api_v2", TTS_URL, 120,
+            "去 api_v2 窗口按 Esc 解除选中;或关掉那个窗口重跑,"
+            "脚本会自动无窗口拉起。")
+    py = GPT_SOVITS_DIR / "runtime" / "python.exe"
+    if not py.exists():
+        print(f"   ❌ 找不到 {py},检查 GPT_SOVITS_DIR。")
+        return False
+    print("   🚀 api_v2 没启动,自动无窗口拉起(加载模型约 1-2 分钟)…")
+    if not _launch_detached(
+            [str(py), "api_v2.py", "-a", "127.0.0.1", "-p", "9880"],
+            GPT_SOVITS_DIR, "api_v2.log"):
+        return False
+    return _wait_ready("api_v2", TTS_URL, 240,
+                       "看 output/podcast/api_v2.log 末尾报错。")
 
 
 def load_state() -> dict:
@@ -162,13 +253,20 @@ def main() -> int:
     ap.add_argument("--no-bgm", action="store_true")
     ap.add_argument("--no-write", action="store_true", help="不写新章,只朗读已有")
     ap.add_argument("--reset", action="store_true", help="清空状态,重新开始")
+    ap.add_argument("--no-ensure", action="store_true",
+                    help="不自检/不自动拉起 Ollama 与 api_v2")
     args = ap.parse_args()
 
     state = {} if args.reset else load_state()
+    if not args.no_write and not args.no_ensure and not ensure_ollama():
+        return 1
     novel = load_existing(state) if args.no_write else step_write(args, state)
     if not novel:
         return 1
     save_state(state)
+    if not args.no_ensure and not ensure_tts():
+        print("⚠️ 朗读服务没就绪,章节已保存,下次重跑会重试朗读")
+        return 1
 
     ok = step_podcast(novel, state, "" if args.no_bgm else args.bgm)
     state["last_run"] = datetime.now().isoformat(timespec="seconds")
