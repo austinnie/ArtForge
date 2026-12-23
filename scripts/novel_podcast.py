@@ -83,7 +83,7 @@ def split_text(text: str, max_chars: int) -> list[str]:
 def check_api(cfg: dict) -> bool:
     base = cfg["api_url"].rsplit("/tts", 1)[0]
     try:
-        r = requests.get(base + "/docs", timeout=5)
+        r = requests.get(base + "/docs", timeout=30)
         ok = r.status_code < 500
     except requests.RequestException as e:
         print(f"❌ GPT-SoVITS API 连不上 ({base}): {e}")

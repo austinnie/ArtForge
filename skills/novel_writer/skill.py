@@ -743,6 +743,7 @@ class NovelWriterOllama:
 画面：月光洒在森林小径上，寂静无声。
 旁白：探索者李明轻声说：“这片森林似乎隐藏着什么秘密。”
 
+本章必须写满 12-16 个场景,总字数不少于 800 字。不要提前结束,不要只写一个场景。
 请写出第{chapter_index}章的完整内容，注意每个场景独立："""
 
         chapter_content = self._call_llm(content_prompt, temperature)
