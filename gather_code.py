@@ -1,221 +1,198 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-gather_code.py
-把项目源码合并为一个 txt，方便喂给 AI / 做代码备份。
-
+gather_code.py — ArtForge 定制代码收集器
 用法:
-    python gather_code.py                 # 默认输出 project_code_dump.txt
-    python gather_code.py -o code.txt     # 自定义输出名
-    python gather_code.py --max-size 256  # 单文件大小上限（KB），默认 512
+    python gather_code.py                 # 默认收集流水线相关代码
+    python gather_code.py --all           # 收集全部代码(仍排除敏感/产物)
+    python gather_code.py --only gui,scripts,services
+    python gather_code.py --list          # 只列文件清单,不写内容
+    python gather_code.py --max-kb 512    # 单文件上限(KB)
 
-改造要点:
-1. 顶层排除: root 下的 output/、data/、logs/、tmp/、img_cache/、audio/、music*/、video*/
-   等生成物目录整棵剪掉，遍历阶段就不进去，速度也快
-2. 任意层级排除: __pycache__/.git/build/dist/data/logs/tmp 等
-3. 后缀黑名单: 图片/音频/视频/文档/压缩包/字体/数据库/日志/模型权重
-4. 二进制嗅探: 前 8KB 含 \\x00 的直接判为二进制
-5. 大小上限: 超过 --max-size 的单文件跳过（防止大 json / 大 md 灌爆）
-6. 自动排除输出文件自身，反复运行不会滚雪球
-7. 结束后打印"跳过统计"，便于自查
+输出: project_code_dump.txt (UTF-8)
+安全: .env / conf.py / cookies / token / 密钥类文件一律排除;
+      正文里疑似密钥的赋值行自动打码。
 """
+from __future__ import annotations
+
 import argparse
-import os
+import re
+import sys
+from datetime import datetime
 from pathlib import Path
 
-# ==================== 配置区 ====================
+ROOT = Path(__file__).resolve().parent
+OUT = ROOT / "project_code_dump.txt"
 
-# ---- 要收集的文件后缀（小写）----
-INCLUDE_EXTS = {
-    '.py', '.txt', '.json', '.env', '.md', '.yml', '.yaml',
-    '.cfg', '.conf', '.xml', '.html', '.css', '.js',
-    '.toml', '.ini', '.sh', '.bat', '.ps1', '.cmd',
-    '.gitignore', '.dockerignore', '.editorconfig',
+# 默认收集:流水线相关(入口/引擎/核心/技能/GUI/脚本/服务/层/配置/预设索引)
+DEFAULT_DIRS = [
+    "api_engines", "core", "skills", "gui", "scripts",
+    "services", "layers", "config", "pwa",
+]
+ROOT_FILES = [
+    "main.py", "compose_artwork.py", "test_pipeline.py",
+    "run_gui_Gradio.py", "run_gui_Tkinter.py",
+    "README.md", "PROGRESS.md", "usage.md", "requirements.txt",
+    ".env.example", ".gitignore",
+]
+
+# 永远排除的目录(产物/素材/缓存/登录态)
+EXCLUDE_DIRS = {
+    "__pycache__", ".git", "build", "dist", "output", "outputs",
+    "assets", "logs", "data", "cookies", "node_modules", ".venv", "venv",
+    "qq_export_data", "images", "videos", "music", "audio",
 }
+# presets 文件太多:默认只收 __init__ 和目录清单;--all 时全收
+PRESET_DIR = "presets"
 
-# ---- 即使白名单里有，也强制跳过的后缀 ----
-EXCLUDE_EXTS = {
-    # 图片
-    '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.tiff', '.svg', '.ico',
-    # 音频
-    '.mp3', '.wav', '.flac', '.m4a', '.aac', '.ogg', '.mid', '.midi', '.sf2',
-    # 视频
-    '.mp4', '.mov', '.avi', '.mkv', '.webm', '.flv',
-    # 办公文档
-    '.docx', '.doc', '.xlsx', '.xls', '.pptx', '.pdf', '.epub',
-    # 压缩/二进制
-    '.zip', '.rar', '.7z', '.tar', '.gz', '.bz2',
-    '.exe', '.dll', '.so', '.dylib', '.pyd',
-    # Python 缓存
-    '.pyc', '.pyo', '.pkl', '.pickle',
-    # 数据库
-    '.sqlite', '.sqlite3', '.db',
-    # 字体
-    '.ttf', '.otf', '.woff', '.woff2',
-    # 日志
-    '.log',
-    # 打包产物
-    '.pkg', '.toc', '.pyz', '.spec',
-    # 模型权重
-    '.safetensors', '.ckpt', '.bin', '.onnx',
-}
+INCLUDE_SUFFIXES = {".py", ".md", ".json", ".txt", ".html", ".js", ".bat", ".ps1", ".yaml", ".yml", ".toml"}
+EXCLUDE_SUFFIXES = {".pyc", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp3", ".mp4",
+                    ".wav", ".exe", ".dll", ".zip", ".7z", ".pdf", ".docx", ".xlsx",
+                    ".safetensors", ".ckpt", ".bin", ".pth", ".ttf", ".otf", ".sf2"}
 
-# ---- 只在"项目根目录的第一层"排除（区分 output 缓存 vs skills 里的同名代码）----
-EXCLUDE_TOP_DIRS = {
-    # ★ 你原来就排除了这些代码目录，我原样保留；想收集 scripts/services/config/gui 等，
-    #   把对应名字删掉即可（root 下同名目录才会被排除，skills 里的同名目录不受影响）
-    'presets', 'scripts', 'settings', 'assets', 'gui',
-    'services', 'config', 'layers',
+# 敏感文件名(精确/子串)
+SECRET_NAMES = {".env", ".env.local", "conf.py", ".user_config.json", ".wechat_state.json"}
+SECRET_SUBSTRINGS = ("cookie", "token", "secret", "credential", "passwd", "password", "auth_state")
 
-    # 构建 / 发布
-    'build', 'dist', 'release',
+# 正文打码:KEY = "xxxx" / "api_key": "xxxx" 等
+SECRET_LINE = re.compile(
+    r'(?i)((?:api[_-]?key|secret|token|password|passwd|cookie|authorization)\s*["\']?\s*[:=]\s*["\'])([^"\']{8,})(["\'])'
+)
 
-    # 运行产物（root/output 下包含 wechat/articles/daily/art_nude/机甲/油画/... 全部生成物）
-    'output', 'outputs',
 
-    # 媒体 / 播放器缓存
-    'audio', 'music', 'music_player', 'video_player', 'radio_player',
-    'multimedia', 'videos', 'images', 'search_engine',
-    'qq_export_data', 'python_generated',
-}
-
-# ---- 任意层级都排除（名字足够独特，不会误伤代码目录）----
-EXCLUDE_DIR_NAMES = {
-    '__pycache__', '.git', '.svn', '.hg', '.venv', 'venv',
-    'node_modules', '.idea', '.vscode',
-    '.pytest_cache', '.mypy_cache', '.ruff_cache',
-    '__pypackages__', 'site-packages',
-    # 数据 / 日志 / 缓存
-    'data', 'logs', 'tmp', 'temp',
-    'img_cache', 'imgs_cache',
-}
-
-# ---- 明确不收集的文件名（不含敏感 .env 和自动生成的汇总文件）----
-EXCLUDE_FILES = {
-    '.env',                # 含 API Key
-    '.cache.json',
-    'lora_config',
-    '.model_config',
-    '.gitkeep',
-    'list.txt',            # 目录清单，体积大且非代码
-    'styles_list.txt',
-}
-
-# ---- 其它 ----
-OUTPUT_FILE = 'project_code_dump.txt'
-DEFAULT_MAX_KB = 512          # 单文件上限
-BINARY_SNIFF_BYTES = 8192     # 二进制嗅探前多少字节
-
-# ==================== 核心逻辑 ====================
-
-def is_binary(path: Path) -> bool:
-    """粗判二进制：前 N 字节含 \\x00 即视为二进制"""
-    try:
-        with open(path, 'rb') as f:
-            return b'\x00' in f.read(BINARY_SNIFF_BYTES)
-    except OSError:
+def is_secret(path: Path) -> bool:
+    name = path.name.lower()
+    if name in SECRET_NAMES:
         return True
+    if name.endswith(".example") or name.endswith(".sample"):
+        return False
+    return any(s in name for s in SECRET_SUBSTRINGS)
 
 
-def gather_files(root_dir: Path, output_name: str, max_bytes: int):
-    files = []
-    stats = {'ext': 0, 'name': 0, 'size': 0, 'binary': 0}
+def collect(dirs: list[str], include_all: bool, max_kb: int) -> tuple[list[Path], dict]:
+    files: list[Path] = []
+    stats = {"secret": 0, "suffix": 0, "big": 0, "binary": 0}
 
-    for current_dir, dirs, filenames in os.walk(root_dir):
-        cur = Path(current_dir)
-        is_top = cur == root_dir
+    def consider(p: Path):
+        if p.suffix.lower() in EXCLUDE_SUFFIXES or p.suffix.lower() not in INCLUDE_SUFFIXES:
+            stats["suffix"] += 1
+            return
+        if is_secret(p):
+            stats["secret"] += 1
+            print(f"  🔒 排除敏感: {p.relative_to(ROOT)}")
+            return
+        if p.stat().st_size > max_kb * 1024:
+            stats["big"] += 1
+            return
+        files.append(p)
 
-        # ① 目录剪枝（避免进入 out/ 等海量图片目录）
-        kept = []
-        for d in dirs:
-            if d in EXCLUDE_DIR_NAMES:
+    for name in ROOT_FILES:
+        p = ROOT / name
+        if p.is_file():
+            consider(p)
+
+    for d in dirs:
+        base = ROOT / d
+        if not base.is_dir():
+            print(f"  ⚠️ 目录不存在,跳过: {d}")
+            continue
+        for p in sorted(base.rglob("*")):
+            if not p.is_file():
                 continue
-            if is_top and d in EXCLUDE_TOP_DIRS:
+            rel_parts = p.relative_to(ROOT).parts
+            if any(part in EXCLUDE_DIRS for part in rel_parts[:-1]):
                 continue
-            kept.append(d)
-        dirs[:] = kept
+            consider(p)
 
-        # ② 文件过滤
-        for name in filenames:
-            p = cur / name
+    # presets:默认只收索引;--all 全收
+    preset_base = ROOT / PRESET_DIR
+    if preset_base.is_dir():
+        if include_all:
+            for p in sorted(preset_base.rglob("*.py")):
+                if "__pycache__" not in p.parts:
+                    consider(p)
+        else:
+            for p in sorted(preset_base.rglob("__init__.py")):
+                consider(p)
 
-            # 黑名单文件名 / 输出文件自身
-            if name in EXCLUDE_FILES or name == output_name:
-                stats['name'] += 1
-                continue
-
-            suffix = p.suffix.lower()
-
-            # 后缀黑名单优先
-            if suffix in EXCLUDE_EXTS:
-                stats['ext'] += 1
-                continue
-
-            # 白名单：常规后缀 或 无后缀的点文件（.gitignore / .env.example 之类）
-            if not (suffix in INCLUDE_EXTS or (not suffix and name.startswith('.'))):
-                continue
-
-            # 大小上限
-            try:
-                if p.stat().st_size > max_bytes:
-                    stats['size'] += 1
-                    continue
-            except OSError:
-                continue
-
-            # 二进制嗅探
-            if is_binary(p):
-                stats['binary'] += 1
-                continue
-
-            files.append(p)
-
-    return sorted(files), stats
+    # 去重保序
+    seen, uniq = set(), []
+    for p in files:
+        if p not in seen:
+            seen.add(p)
+            uniq.append(p)
+    return uniq, stats
 
 
-def main():
-    ap = argparse.ArgumentParser(description='汇总项目代码到单个 txt 文件')
-    ap.add_argument('-o', '--output', default=OUTPUT_FILE, help='输出文件名')
-    ap.add_argument('--max-size', type=int, default=DEFAULT_MAX_KB,
-                    metavar='KB', help=f'单文件大小上限（KB），默认 {DEFAULT_MAX_KB}')
+def read_masked(p: Path) -> str | None:
+    try:
+        text = p.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        try:
+            text = p.read_text(encoding="gbk")
+        except (UnicodeDecodeError, OSError):
+            return None
+    return SECRET_LINE.sub(r"\1***MASKED***\3", text)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="ArtForge 定制代码收集")
+    ap.add_argument("--all", action="store_true", help="收集全部代码(含 presets 全量)")
+    ap.add_argument("--only", default="", help="只收集这些目录,逗号分隔,如 gui,scripts")
+    ap.add_argument("--list", action="store_true", help="只列清单")
+    ap.add_argument("--max-kb", type=int, default=512, help="单文件上限 KB(默认512)")
+    ap.add_argument("--out", default=str(OUT), help="输出文件")
     args = ap.parse_args()
 
-    root = Path.cwd()
-    output_path = root / Path(args.output).name
-    max_bytes = args.max_size * 1024
+    if args.only:
+        dirs = [d.strip() for d in args.only.split(",") if d.strip()]
+    elif args.all:
+        dirs = [p.name for p in ROOT.iterdir()
+                if p.is_dir() and p.name not in EXCLUDE_DIRS and p.name != PRESET_DIR]
+    else:
+        dirs = DEFAULT_DIRS
 
-    print(f'📂 扫描目录: {root}')
-    print(f'   排除的顶层目录: {", ".join(sorted(EXCLUDE_TOP_DIRS))}')
+    print(f"📂 扫描目录: {ROOT}")
+    print(f"   收集: {', '.join(dirs)}" + (" + presets全量" if args.all else " + presets索引"))
+    files, stats = collect(dirs, args.all, args.max_kb)
 
-    files, stats = gather_files(root, output_path.name, max_bytes)
-    if not files:
-        print('⚠️  未找到符合条件的文件，请检查配置。')
-        return
-
-    print(f'📄 命中 {len(files)} 个文件，正在写入 {output_path.name} ...')
-
-    with open(output_path, 'w', encoding='utf-8', errors='replace') as f:
-        f.write(f'项目代码汇总 (扫描于 {root})\n')
-        f.write(f'包含文件数: {len(files)}\n')
-        f.write('=' * 80 + '\n\n')
-
+    if args.list:
         for p in files:
-            rel = p.relative_to(root)
-            f.write(f'=== 文件: {rel.as_posix()} ===\n')
-            try:
-                content = p.read_text(encoding='utf-8', errors='replace')
-            except Exception as e:
-                content = f'[读取失败: {e}]'
-            f.write(content)
-            if not content.endswith('\n'):
-                f.write('\n')
-            f.write('\n' + '-' * 40 + '\n\n')
+            print(f"  {p.relative_to(ROOT)}  ({p.stat().st_size // 1024} KB)")
+        print(f"共 {len(files)} 个文件")
+        return 0
 
-    size_kb = output_path.stat().st_size // 1024
-    print(f'✅ 完成: {output_path.name}  ({size_kb} KB, {len(files)} 个文件)')
-    print(f'   跳过: 后缀黑名单 {stats["ext"]} · 文件名黑名单 {stats["name"]} · '
-          f'超过 {args.max_size}KB {stats["size"]} · 二进制 {stats["binary"]}')
+    out = Path(args.out)
+    written = 0
+    with out.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(f"项目代码汇总 (扫描于 {ROOT})\n")
+        f.write(f"生成时间: {datetime.now():%Y-%m-%d %H:%M:%S}\n")
+        f.write(f"包含文件数: {len(files)}\n")
+        f.write("=" * 80 + "\n\n")
+        # 先写文件清单,方便对方定位
+        f.write("=== 文件清单 ===\n")
+        for p in files:
+            f.write(f"{p.relative_to(ROOT).as_posix()}\n")
+        f.write("\n" + "-" * 40 + "\n\n")
+        for p in files:
+            text = read_masked(p)
+            if text is None:
+                stats["binary"] += 1
+                continue
+            rel = p.relative_to(ROOT).as_posix()
+            f.write(f"=== 文件: {rel} ===\n")
+            f.write(text)
+            if not text.endswith("\n"):
+                f.write("\n")
+            f.write("\n" + "-" * 40 + "\n\n")
+            written += 1
+
+    size_kb = out.stat().st_size // 1024
+    print(f"✅ 完成: {out.name}  ({size_kb} KB, {written} 个文件)")
+    print(f"   跳过: 敏感 {stats['secret']} · 后缀 {stats['suffix']} · "
+          f"超限 {stats['big']} · 二进制 {stats['binary']}")
+    return 0
 
 
-if __name__ == '__main__':
-    main()
+if __name__ == "__main__":
+    sys.exit(main())
