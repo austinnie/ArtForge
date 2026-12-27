@@ -259,8 +259,8 @@ class SdImageGenerator:
             if use_api:
                 # 走 API
                 try:
-                    from forgecore.engines import create_engine
-                    from forgecore.config.paths import Paths
+                    from engines import create_engine
+                    from config.paths import Paths
                     
                     # 从环境变量读配置
                     import os
