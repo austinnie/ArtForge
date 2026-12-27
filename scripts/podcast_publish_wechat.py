@@ -97,22 +97,56 @@ def save_meta(pdir: Path, meta: dict):
 
 
 def chapter_text(pdir: Path, meta: dict) -> str:
-    """正文:meta.text > output/podcast/_chapter_*.txt;有旁白只留旁白。"""
+    """正文:meta.text > output/podcast/_chapter_*.txt。
+
+    小说合集要求每篇文字 >500 字,只留旁白往往不够;
+    旁白与【场景】画面都保留,只去掉行首标签,拼成完整小说正文。
+    """
     text = meta.get("text", "")
     if not text.strip():
         txts = sorted((ROOT / "output" / "podcast").glob("_chapter_*.txt"),
                       key=lambda p: p.stat().st_mtime, reverse=True)
         if txts:
             text = txts[0].read_text(encoding="utf-8", errors="replace")
-    if "旁白：" in text or "旁白:" in text:
-        lines = []
-        for line in text.splitlines():
-            m = re.match(r"\s*旁白[：:]\s*(.*)", line)
-            if m:
-                lines.append(m.group(1))
-        if lines:
-            return "\n".join(lines)
-    return text
+    if not text.strip():
+        # 日更脚本朗读成功后会删 _chapter_*.txt,改从 state.json 的小说文件取本章
+        state_path = ROOT / "output" / "podcast" / "state.json"
+        if state_path.exists():
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            novel_file = state.get("novel_file", "")
+            novel_path = Path(novel_file)
+            if novel_file and not novel_path.is_absolute():
+                novel_path = ROOT / novel_path
+            if novel_file and novel_path.exists():
+                full = novel_path.read_text(encoding="utf-8",
+                                             errors="replace")
+                m = re.search(r"第\s*(\d+)\s*章", meta.get("title", ""))
+                if m:
+                    idx = m.group(1)
+                    parts = re.split(r"(?=^.*第\s*\d+\s*章.*$)", full,
+                                     flags=re.M)
+                    for part in parts:
+                        if re.match(rf".*第\s*{idx}\s*章", part):
+                            text = part
+                            break
+                if not text.strip():
+                    text = full
+    lines = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if re.fullmatch(r"【场景】|-{3,}", line):
+            continue
+        line = re.sub(r"^【场景】\s*画面[：:]\s*", "", line)
+        line = re.sub(r"^画面[：:]\s*", "", line)
+        line = re.sub(r"^旁白[：:]\s*", "", line)
+        if line:
+            lines.append(line)
+    body = "\n".join(lines) if lines else text
+    n = len(re.sub(r"\s", "", body))
+    print(f"  正文 {n} 字" + ("(⚠️ 不足500字,小说合集可能不收)" if n <= 500 else ""))
+    return body
 
 
 def main():
