@@ -511,13 +511,7 @@ class ControlnetImg2Img:
             import os
 
             # 1. 清理错误的缓存目录名，转换为标准的 Repo ID
-            if "models--" in str(controlnet_model_path):
-                # 将 "models--lllyasviel--sd-controlnet-canny" 转换为 "lllyasviel/sd-controlnet-canny"
-                repo_id = str(controlnet_model_path).replace("models--", "").replace("--", "/")
-                logger.info(f"🔄 检测到 HF 缓存目录名，已自动转换为 Repo ID: {repo_id}")
-                model_source = repo_id
-            else:
-                model_source = str(controlnet_model_path)
+            snaps=list(Path(controlnet_model_path).glob("snapshots/*")); model_source=str(snaps[0]) if snaps else str(controlnet_model_path)
 
             # 2. 加载 ControlNet (移除 local_files_only，让 diffusers 自动处理本地缓存或下载)
             try:
