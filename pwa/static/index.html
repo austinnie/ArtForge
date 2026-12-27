@@ -552,6 +552,10 @@
     <input type="number" id="hCount" value="4" min="1" max="12"></div>
   <div class="field"><label>strength（越低越像）</label>
     <input type="number" id="hStrength" value="0.6" step="0.05" min="0.3" max="0.9"></div>
+  <div class="field"><label>模板(姿态锁定)</label>
+    <select id="hTemplate"><option value="auto">自动随机</option><option>泳衣</option>
+    <option>芭蕾</option><option>写真</option><option>全身</option>
+    <option value="">不用模板</option></select></div>
   <div class="field"><label>服装组</label>
     <select id="hOutfitGroup"><option value="">随机</option><option>睡衣</option>
     <option>泳衣</option><option>居家</option><option>礼服</option></select></div>
@@ -1595,7 +1599,7 @@ async function runHeroine() {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
         category: $('#hCategory').value, source: $('#hSource').value,
-        count: parseInt($('#hCount').value) || 4,
+        count: parseInt($('#hCount').value) || 4, template: $('#hTemplate').value,
         strength: parseFloat($('#hStrength').value) || 0.6,
         scene: [$('#hScene').value,$('#hView').value].filter(Boolean).join(','), outfit: $('#hOutfit').value || ({睡衣:'真丝吊带睡裙,居家卧室氛围',泳衣:'黑色连体泳衣,海边泳池场景,全身构图',居家:'针织家居服,温馨客厅',礼服:'黑色晚礼服,优雅晚宴场景'}[$('#hOutfitGroup').value]||''),
       })});
