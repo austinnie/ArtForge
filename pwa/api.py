@@ -1459,6 +1459,92 @@ def gallery_file(idx: int):
 def gallery_download(idx: int):
     return gallery_file(idx)
     
+
+# ============================================================
+# ---------- 女主生成 ----------
+# ============================================================
+
+HEROINE_TASKS: dict = {}
+
+class HeroineRequest(BaseModel):
+    category: str = ""          # 空=随机类别
+    source: str = "mix"         # life / preset / mix
+    count: int = 4
+    strength: float = 0.6
+    scene: str = ""
+    outfit: str = ""
+
+@app.post("/api/heroine")
+async def heroine(req: HeroineRequest):
+    tid = _new_task(HEROINE_TASKS, "heroine")
+    asyncio.create_task(_run_heroine(tid, req))
+    return {"task_id": tid}
+
+@app.get("/api/heroine/task/{task_id}")
+def heroine_status(task_id: str):
+    return _task_response(HEROINE_TASKS, task_id)
+
+@app.get("/api/heroine/file/{task_id}/{idx}")
+def heroine_file(task_id: str, idx: int):
+    t = HEROINE_TASKS.get(task_id)
+    if not t or t["status"] != "done":
+        raise HTTPException(404, "not ready")
+    imgs = t["result"]["images"]
+    if idx < 0 or idx >= len(imgs):
+        raise HTTPException(404, "index out of range")
+    path = Path(imgs[idx]["path"])
+    if not path.exists():
+        raise HTTPException(404, "file missing")
+    return FileResponse(path, media_type="image/png", filename=path.name)
+
+async def _run_heroine(tid: str, req: HeroineRequest):
+    t = HEROINE_TASKS[tid]
+    def P(p, msg=""):
+        t["progress"] = p
+        if msg: t["message"] = msg
+    try:
+        t["status"] = "running"
+        P(3, "准备中…")
+        def _do():
+            import random
+            sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+            import heroine_daily as hd
+            from skills.image_generator.skill import ImageGenerator
+            out = PROJECT_ROOT / "output" / "heroine" / f"{datetime.now():%Y%m%d}"
+            out.mkdir(parents=True, exist_ok=True)
+            gen = ImageGenerator({"output_dir": str(out)})
+            rng = random.Random()
+            presets = hd.load_presets() if req.source != "life" else []
+            if req.scene:
+                picks = [("自定义", req.scene, req.outfit or "日常修身服装")]
+            else:
+                picks, seen = [], set()
+                while len(picks) < max(1, min(req.count, 12)):
+                    if presets and (req.source == "preset" or rng.random() < 0.5):
+                        item = hd.pick_preset(rng, presets)
+                    else:
+                        item = hd.pick(rng, req.category)
+                    if item not in seen:
+                        seen.add(item); picks.append(item)
+            images = []
+            for i, (cat, scene, outfit) in enumerate(picks):
+                P(int(5 + 90 * i / len(picks)), f"生成 {i+1}/{len(picks)} [{cat}]")
+                r = gen.generate_portrait(scene, outfit or "与场景搭配的服装",
+                                          strength=req.strength)
+                path = r.get("result", {}).get("image_path")
+                if path:
+                    images.append({"path": path, "category": cat,
+                                   "scene": scene, "outfit": outfit})
+            return images
+        images = await asyncio.to_thread(_do)
+        t["result"] = {"images": images}
+        t["status"] = "done"
+        P(100, f"完成 {len(images)} 张")
+    except Exception as e:
+        logger.error(f"heroine 失败: {e}\n{traceback.format_exc()}")
+        t["status"] = "error"
+        t["error"] = str(e)
+
 # ============================================================
 # 静态文件（放最后！）
 # ============================================================

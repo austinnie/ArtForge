@@ -294,6 +294,7 @@
     <button class="tab-btn" data-tab="pipeline">⚡ 流水线</button>
     <button class="tab-btn" data-tab="ukiyoe">🌊 浮世绘</button>
 	<button class="tab-btn" data-tab="gallery">📚 作品</button>
+    <button class="tab-btn" data-tab="heroine">👩 女主</button>
     <button class="tab-btn" data-tab="config">⚙️ 配置</button>
   </div>
 </div>
@@ -531,6 +532,34 @@
 </div>
 
 <!-- ============ 页 7：配置 ============ -->
+
+<!-- ============ 页：女主生成 ============ -->
+<div class="page" id="page-heroine">
+  <div class="field"><label>生活类别</label>
+    <select id="hCategory">
+      <option value="">随机</option><option>办公室</option><option>运动</option>
+      <option>瑜伽</option><option>骑行</option><option>日常</option>
+      <option>居家</option><option>出行</option><option>海边</option>
+    </select></div>
+  <div class="field"><label>来源</label>
+    <select id="hSource">
+      <option value="mix">混合（生活+预设）</option>
+      <option value="life">生活场景</option>
+      <option value="preset">Presets 预设</option>
+    </select></div>
+  <div class="field"><label>张数</label>
+    <input type="number" id="hCount" value="4" min="1" max="12"></div>
+  <div class="field"><label>strength（越低越像）</label>
+    <input type="number" id="hStrength" value="0.6" step="0.05" min="0.3" max="0.9"></div>
+  <div class="field"><label>指定场景（可选）</label>
+    <input type="text" id="hScene" placeholder="夜晚茶室窗边撩头发看向镜头"></div>
+  <div class="field"><label>指定服装（可选）</label>
+    <input type="text" id="hOutfit" placeholder="白色修身衬衫配黑色高腰包臀裙"></div>
+  <button class="btn-primary" onclick="runHeroine()">生成女主图</button>
+  <div id="hMsg" style="margin:10px 0;color:#888;"></div>
+  <div id="hGallery" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;"></div>
+</div>
+
 <div class="page" id="page-config">
   <button class="btn btn-secondary" onclick="loadConfig()">🔄 刷新配置</button>
   <div class="card" id="configBox" style="margin-top:16px;">
@@ -1492,6 +1521,43 @@ if (origTabHandler) {
 }
 
 // Service Worker
+
+// ============================================================
+// 女主生成
+// ============================================================
+async function runHeroine() {
+  const msg = $('#hMsg'), gal = $('#hGallery');
+  gal.innerHTML = ''; msg.textContent = '提交中…';
+  try {
+    const r = await authFetch('/api/heroine', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        category: $('#hCategory').value, source: $('#hSource').value,
+        count: parseInt($('#hCount').value) || 4,
+        strength: parseFloat($('#hStrength').value) || 0.6,
+        scene: $('#hScene').value, outfit: $('#hOutfit').value,
+      })});
+    const {task_id} = await r.json();
+    while (true) {
+      await new Promise(res => setTimeout(res, 2000));
+      const s = await (await authFetch('/api/heroine/task/' + task_id)).json();
+      msg.textContent = (s.message || s.status) + ' ' + (s.progress || 0) + '%';
+      if (s.status === 'done') {
+        s.result.images.forEach((im, i) => {
+          const img = document.createElement('img');
+          img.src = '/api/heroine/file/' + task_id + '/' + i;
+          img.style.width = '100%'; img.style.borderRadius = '8px';
+          img.title = im.category + ' ' + im.outfit + ' ' + im.scene;
+          gal.appendChild(img);
+        });
+        msg.textContent = '完成 ' + s.result.images.length + ' 张';
+        break;
+      }
+      if (s.status === 'error') { msg.textContent = '失败: ' + s.error; break; }
+    }
+  } catch (e) { msg.textContent = '失败: ' + e.message; }
+}
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
