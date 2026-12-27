@@ -301,6 +301,7 @@ async def _run_generate(tid: str, req: GenerateRequest):
         loop = asyncio.get_event_loop()
         engine = create_engine(req.engine, load_config())
 
+        print("参考图:", bool(req.reference_image), len(req.reference_image or ""))
         if req.reference_image:
             def _ref_gen():
                 import base64, io
