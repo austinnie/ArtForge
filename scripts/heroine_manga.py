@@ -14,7 +14,7 @@ STYLE = "日系漫画插画,赛璐璐上色,粗黑描边,平涂色块,非写实,
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pages", type=int, default=2)
+    ap.add_argument("--pages", type=int, default=4)
     ap.add_argument("--auto", action="store_true", help="兼容旧计划任务")
     ap.add_argument("--pdf", action="store_true", help="兼容旧参数,不生成")
     ap.add_argument("--title", default="")
