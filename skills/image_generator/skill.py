@@ -1,3 +1,4 @@
+
 """
 image_generator - 图像生成 Skill
 
@@ -322,8 +323,20 @@ class ImageGenerator:
             if image is None:
                 return {"status": "error", "error": "image 不能为空"}
 
-            width = kwargs.get("width", image.size[0])
-            height = kwargs.get("height", image.size[1])
+            # 参考图归一化: 支持 PIL Image / 路径 / 两者的列表
+            def _to_img(x):
+                if isinstance(x, (str, Path)):
+                    return Image.open(x).convert("RGB")
+                return x
+            if isinstance(image, (list, tuple)):
+                image = [_to_img(x) for x in image]
+                first = image[0]
+            else:
+                image = _to_img(image)
+                first = image
+
+            width = kwargs.get("width", first.size[0])
+            height = kwargs.get("height", first.size[1])
             steps = kwargs.get("steps", self.config["steps"])
             cfg = kwargs.get("cfg", self.config["cfg"])
             strength = kwargs.get("strength", 0.7)
@@ -382,6 +395,19 @@ class ImageGenerator:
 
     # ==================== 工具方法 ====================
 
+
+    def generate_portrait(self, scene: str, outfit: str = "", angle: str = "",
+                          strength: float = 0.6, **kwargs) -> Dict[str, Any]:
+        """女主建模出图: portrait_reference 参考图 + 提示词 -> reference 模式图生图。"""
+        import sys
+        root = Path(__file__).resolve().parents[2]
+        if str(root / "scripts") not in sys.path:
+            sys.path.insert(0, str(root / "scripts"))
+        from portrait_reference import refs, build_prompt
+        prompt = build_prompt(scene, outfit, angle)
+        return self.generate_from_image(
+            prompt, refs(angle), strength=strength, **kwargs)
+
     def _save_image(self, image: Image.Image, prompt: str, prefix: str = "img") -> str:
         """保存图片。
 
@@ -411,3 +437,4 @@ class ImageGenerator:
 
     def __repr__(self):
         return f"<ImageGenerator(engine={self._image_engine_provider})>"
+
