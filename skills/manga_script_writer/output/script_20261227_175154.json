@@ -1,0 +1,61 @@
+{
+  "title": "日常雪山滑雪故事",
+  "total_pages": 4,
+  "characters": [
+    "女主",
+    "男主"
+  ],
+  "setting": "雪山滑雪",
+  "genre": "日常",
+  "theme": "雪山滑雪",
+  "scenes": [
+    {
+      "page": 1,
+      "description": "# 第一道弧线",
+      "characters_in_scene": [
+        "女主",
+        "男主"
+      ],
+      "emotion": "happy",
+      "pose": "standing",
+      "dialogue": "",
+      "background": "雪山滑雪"
+    },
+    {
+      "page": 2,
+      "description": "【场景】",
+      "characters_in_scene": [
+        "女主",
+        "男主"
+      ],
+      "emotion": "focused",
+      "pose": "walking",
+      "dialogue": "",
+      "background": "雪山滑雪的森林"
+    },
+    {
+      "page": 3,
+      "description": "画面：雪山脚下，缆车缓缓上行，白雪坡道延伸向天际。",
+      "characters_in_scene": [
+        "女主",
+        "男主"
+      ],
+      "emotion": "calm",
+      "pose": "sitting",
+      "dialogue": "",
+      "background": "雪山滑雪的城堡"
+    },
+    {
+      "page": 4,
+      "description": "旁白：\"小棠，第一次来雪场，紧张吗？\"苏远舟侧头看她。林小棠攥紧雪杖，指尖泛白：\"有一点。\"",
+      "characters_in_scene": [
+        "女主",
+        "男主"
+      ],
+      "emotion": "excited",
+      "pose": "jumping",
+      "dialogue": "小棠，第一次来雪场，紧张吗？ 有一点。",
+      "background": "雪山滑雪的山脉"
+    }
+  ]
+}
