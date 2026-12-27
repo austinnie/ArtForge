@@ -1,3 +1,4 @@
+
 """ArtForge GUI 启动入口 (Gradio 多选版)
 用法: python run_gui_Gradio.py
 """
@@ -108,9 +109,65 @@ if __name__ == "__main__":
 
         btn.click(fn=generate, inputs=[cat_dropdown, preset_dropdown, engine, composition, seal_scheme, language, seed, aging, inscription, seal, watermark, scroll], outputs=[output_img, log_box])
 
+        # ===== 女主生成页签 =====
+        with gr.Tab("女主生成"):
+            with gr.Row():
+                with gr.Column(scale=1):
+                    h_category = gr.Dropdown(
+                        choices=["随机", "办公室", "运动", "瑜伽", "骑行", "日常", "居家", "出行", "海边"],
+                        value="随机", label="生活类别")
+                    h_source = gr.Radio(choices=["life", "preset", "mix"], value="mix",
+                                        label="来源 (life=生活 preset=预设 mix=混合)")
+                    h_count = gr.Slider(1, 12, value=4, step=1, label="张数")
+                    h_strength = gr.Slider(0.3, 0.9, value=0.6, step=0.05, label="strength (越低越像)")
+                    h_scene = gr.Textbox(label="指定场景 (可选,填了忽略随机)", placeholder="夜晚茶室窗边撩头发看向镜头")
+                    h_outfit = gr.Textbox(label="指定服装 (可选)", placeholder="白色修身衬衫配黑色高腰包臀裙")
+                    h_btn = gr.Button("生成女主图", variant="primary")
+                with gr.Column(scale=2):
+                    h_gallery = gr.Gallery(label="生成结果", columns=4)
+                    h_log = gr.Textbox(label="日志", lines=8, interactive=False)
+
+            def heroine_generate(category, source, count, strength, scene, outfit):
+                import random
+                from datetime import date
+                sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+                import heroine_daily as hd
+                from skills.image_generator.skill import ImageGenerator
+                out = PROJECT_ROOT / "output" / "heroine" / f"{date.today():%Y%m%d}"
+                out.mkdir(parents=True, exist_ok=True)
+                gen = ImageGenerator({"output_dir": str(out)})
+                rng = random.Random()
+                presets = hd.load_presets() if source != "life" else []
+                logs, imgs = [], []
+                if scene:
+                    picks = [("自定义", scene, outfit or "日常修身服装")]
+                else:
+                    picks, seen = [], set()
+                    while len(picks) < int(count):
+                        if presets and (source == "preset" or rng.random() < 0.5):
+                            item = hd.pick_preset(rng, presets)
+                        else:
+                            item = hd.pick(rng, "" if category == "随机" else category)
+                        if item not in seen:
+                            seen.add(item)
+                            picks.append(item)
+                for cat, sc, of in picks:
+                    r = gen.generate_portrait(sc, of or "与场景搭配的服装", strength=float(strength))
+                    path = r.get("result", {}).get("image_path")
+                    logs.append(f"[{cat}] {of} / {sc} -> {path or r.get('error')}")
+                    if path:
+                        imgs.append(path)
+                return imgs, "\n".join(logs)
+
+            h_btn.click(fn=heroine_generate,
+                        inputs=[h_category, h_source, h_count, h_strength, h_scene, h_outfit],
+                        outputs=[h_gallery, h_log])
+
+
     demo.launch(
         server_name="0.0.0.0",
         server_port=7860,
         inbrowser=True,
         show_error=True,
     )
+
