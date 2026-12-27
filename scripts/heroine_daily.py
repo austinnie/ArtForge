@@ -183,6 +183,7 @@ def main():
     ap.add_argument("--scene", default="")
     ap.add_argument("--outfit", default="")
     ap.add_argument("--source", default="mix", choices=["life", "preset", "mix"], help="life=生活场景 preset=预设 mix=混合")
+    ap.add_argument("--outfit-group", default="", choices=["", "睡衣", "泳衣", "居家", "礼服"], help="服饰特征组")
     ap.add_argument("--seed", type=int, default=0, help="0=按日期")
     args = ap.parse_args()
 
@@ -192,7 +193,15 @@ def main():
     gen = ImageGenerator({"output_dir": str(out)})
     rng = random.Random(args.seed or date.today().toordinal())
 
-    if args.scene:
+    if args.outfit_group:
+        from outfit_features import pick_outfit
+        picks, seen = [], set()
+        while len(picks) < args.count:
+            g, name, desc, scene = pick_outfit(rng, args.outfit_group)
+            item = (f"{g}-{name}", scene, desc)
+            if item not in seen:
+                seen.add(item); picks.append(item)
+    elif args.scene:
         picks = [("自定义", args.scene, args.outfit or "日常修身服装")]
     else:
         presets = load_presets() if args.source != "life" else []
