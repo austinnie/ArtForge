@@ -1,0 +1,61 @@
+{
+  "title": "日常温泉之旅故事",
+  "total_pages": 4,
+  "characters": [
+    "女主",
+    "男主"
+  ],
+  "setting": "温泉之旅",
+  "genre": "日常",
+  "theme": "温泉之旅",
+  "scenes": [
+    {
+      "page": 1,
+      "description": "# 第一章 汤雾初散，微光入怀",
+      "characters_in_scene": [
+        "女主",
+        "男主"
+      ],
+      "emotion": "happy",
+      "pose": "standing",
+      "dialogue": "",
+      "background": "温泉之旅"
+    },
+    {
+      "page": 2,
+      "description": "【场景】",
+      "characters_in_scene": [
+        "女主",
+        "男主"
+      ],
+      "emotion": "focused",
+      "pose": "walking",
+      "dialogue": "",
+      "background": "温泉之旅的森林"
+    },
+    {
+      "page": 3,
+      "description": "画面：黄昏山路尽头，木质旅馆亮起暖黄灯光。",
+      "characters_in_scene": [
+        "女主",
+        "男主"
+      ],
+      "emotion": "calm",
+      "pose": "sitting",
+      "dialogue": "",
+      "background": "温泉之旅的城堡"
+    },
+    {
+      "page": 4,
+      "description": "旁白：她提着行李，望着那盏灯火，轻声说：\"到了呢。\"他笑着接过箱子：\"嗯，辛苦了，今天剩下的路我来走。\"",
+      "characters_in_scene": [
+        "女主",
+        "男主"
+      ],
+      "emotion": "excited",
+      "pose": "jumping",
+      "dialogue": "到了呢。 嗯，辛苦了，今天剩下的路我来走。",
+      "background": "温泉之旅的山脉"
+    }
+  ]
+}

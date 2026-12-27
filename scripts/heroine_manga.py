@@ -70,11 +70,19 @@ def main():
         # 参考图自动: 模板库随机抽一张作构图参考 + 女主脸 + 男主脸
         tpl = list((ROOT / "assets/templates/style").rglob("*.png"))
         refs = ([str(_rng.choice(tpl))] if tpl else []) + pr.refs() + ([str(c2)] if c2.exists() else [])
+        prompt = prompt.replace("单人照片","双人漫画").replace("不要出现第二个人。","").replace("、第二个人","")
         res = gen.generate_from_image(prompt, refs, strength=0.55)
+        raw = out / f"page_{i:02d}_raw.png"
         img = res.get("image") if isinstance(res, dict) else res
-        if img is None:
+        path = None
+        if isinstance(res, dict):
+            path = (res.get("result") or {}).get("image_path") or res.get("image_path")
+        if img is not None:
+            img.save(raw)
+        elif path and (ROOT / path).exists():
+            import shutil; shutil.copy(ROOT / path, raw)
+        else:
             print(f"第{i}格出图失败: {res}"); continue
-        raw = out / f"page_{i:02d}_raw.png"; img.save(raw)
 
         # 3) 气泡: manga_bubble_adder skill,失败用本地 draw_bubble
         page = out / f"page_{i:02d}.png"
