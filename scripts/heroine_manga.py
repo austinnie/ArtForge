@@ -1,134 +1,136 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-"""女主漫画:云端出图(Agnes+女主参考) + 气泡排版 + PDF。
-用法:
-    python scripts/heroine_manga.py --title "海边的一天" --pages 4
-    python scripts/heroine_manga.py --script manga.json
-剧本JSON: {"title":"...","scenes":[{"scene":"海边站立","dialogue":"今天天气真好"}]}
-输出: output/manga/<日期>/
+#!/usr/bin/env python3
+"""漫画自动流水线: manga_script_writer 写故事 -> 云端出图(女主+男主锁脸,漫画风)
+-> manga_bubble_adder 气泡 -> manga_layout_editor 排版。每天 2 格,不生成 PDF。
+用法: python scripts/heroine_manga.py --auto --pages 2 --character2 assets/portrait_male/view_back.png
 """
-import argparse
-import json
-import sys
+import argparse, json, sys
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "scripts"))
 
-DEFAULT_SCENES = [
-    ("清晨窗边伸懒腰,阳光洒进来", "新的一天开始啦"),
-    ("咖啡馆喝咖啡看书", "这本书真好看"),
-    ("海边沙滩行走,裙摆飘扬", "海风好舒服"),
-    ("夕阳下回眸微笑", "明天见"),
-]
-
-
-def draw_bubble(img_path, text, out_path):
-    from PIL import Image, ImageDraw, ImageFont
-    img = Image.open(img_path).convert("RGB")
-    if not text:
-        img.save(out_path)
-        return out_path
-    draw = ImageDraw.Draw(img)
-    font = None
-    for cand in [ROOT / "assets/fonts/kai.ttf", Path("C:/Windows/Fonts/msyh.ttc")]:
-        if cand.exists():
-            font = ImageFont.truetype(str(cand), max(28, img.width // 22))
-            break
-    if font is None:
-        font = ImageFont.load_default()
-    pad = 24
-    bbox = draw.textbbox((0, 0), text, font=font)
-    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    x1, y1 = img.width - tw - pad * 2 - 30, 30
-    x2, y2 = img.width - 30, 30 + th + pad * 2
-    draw.rounded_rectangle([x1, y1, x2, y2], radius=28,
-                           fill="white", outline="black", width=4)
-    draw.polygon([(x1 + 40, y2), (x1 + 70, y2), (x1 + 30, y2 + 36)],
-                 fill="white", outline="black")
-    draw.text((x1 + pad, y1 + pad - bbox[1]), text, fill="black", font=font)
-    img.save(out_path)
-    return out_path
-
+STYLE = "日系漫画插画,赛璐璐上色,粗黑描边,平涂色块,非写实,非照片,漫画分镜,夸张表情"
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--title", default="女主漫画")
     ap.add_argument("--pages", type=int, default=2)
-    ap.add_argument("--auto", action="store_true", help="自动写故事")
-    ap.add_argument("--pdf", action="store_true", help="生成PDF(默认不生成)")
+    ap.add_argument("--auto", action="store_true", help="兼容旧计划任务")
+    ap.add_argument("--pdf", action="store_true", help="兼容旧参数,不生成")
+    ap.add_argument("--title", default="")
     ap.add_argument("--script", default="")
-    ap.add_argument("--character2", default="", help="第二角色参考图路径(可选)")
-    ap.add_argument("--style", default="日系漫画风,清透色彩,细腻线条")
+    ap.add_argument("--style", default="")
+    ap.add_argument("--theme", default="")
+    ap.add_argument("--character2", default="assets/portrait_male/view_back.png")
     args = ap.parse_args()
 
-    if args.script:
-        data = json.loads(Path(args.script).read_text(encoding="utf-8"))
-        title = data.get("title", args.title)
-        scenes = [(s["scene"], s.get("dialogue", "")) for s in data["scenes"]]
-    elif args.auto:
-        import random
-        rng = random.Random()
-        themes = [("海边的一天", [("清晨窗边伸懒腰","新的一天开始啦"),("咖啡馆喝咖啡","今天去海边吧"),("海边沙滩行走","海风好舒服"),("夕阳回眸","明天见")]),
-                  ("樱花之约", [("樱花树下等待","你来啦"),("公园散步","花开得真好"),("长椅喝茶","休息一下"),("黄昏告别","下次再来")]),
-                  ("雨后街道", [("撑伞走在雨后街道","雨停了"),("书店看书","这本不错"),("夜市小吃","尝尝这个"),("夜街回眸","晚安")]),
-                  ("瑜伽清晨", [("瑜伽垫上伸展","呼吸放慢"),("阳台喝水","好舒服"),("骑行去公园","出发"),("草地休息","阳光真好")])]
-        title, pool = rng.choice(themes)
-        scenes = pool[:args.pages] if args.pages <= len(pool) else pool + rng.sample(pool, args.pages - len(pool))
-    else:
-        title = args.title
-        scenes = (DEFAULT_SCENES * ((args.pages // len(DEFAULT_SCENES)) + 1))[:args.pages]
+    # 1) 故事: manga_script_writer skill
+    from markflow.cli.commands import execute_skill
+    import random
+    theme = args.theme or random.choice(["海边日常","樱花之约","雨后街道","汉服园林","温泉之旅","夜市美食","图书馆","雪山滑雪"])
+    r = execute_skill("manga_script_writer", genre="日常", theme=theme, pages=args.pages,
+                      characters="女主,男主", setting=theme)
+    script = r.get("script", {}) if isinstance(r, dict) else {}
+    panels = script.get("panels") or script.get("scenes") or []
+    title = script.get("title") or theme
+    scenes = []
+    for p in panels[:args.pages]:
+        if isinstance(p, dict):
+            scenes.append((p.get("scene") or p.get("description") or theme,
+                           p.get("dialogue") or ""))
+    if len(scenes) < args.pages:  # 剧本不足时用主题兜底,不中断流水线
+        print(f"剧本只有 {len(scenes)} 格,兜底补齐")
+        scenes += [(theme, "")] * (args.pages - len(scenes))
+    # 续写: 读上次故事状态,接着写
+    state_f = ROOT / "output" / "manga" / "story_state.json"
+    prev = {}
+    if state_f.exists():
+        try: prev = json.loads(state_f.read_text(encoding="utf-8"))
+        except Exception: prev = {}
+    if prev.get("title"):
+        title = prev["title"]
+        print(f"续写《{title}》第{prev.get('episode',1)+1}话,上次: {prev.get('last_scene','')}")
+    print(f"故事: {title} / {scenes}")
 
+    # 2) 出图: 云端参考图锁脸
     from skills.image_generator.skill import ImageGenerator
-    out = ROOT / "output" / "manga" / f"{date.today():%Y%m%d}"
+    import portrait_reference as pr
+    gen = ImageGenerator()
+    out = ROOT / "output" / "manga" / date.today().strftime("%Y%m%d")
     out.mkdir(parents=True, exist_ok=True)
-    gen = ImageGenerator({"output_dir": str(out)})
-
-    pages = []
+    c2 = ROOT / args.character2
+    page_files = []
     for i, (scene, dialogue) in enumerate(scenes, 1):
-        print(f"生成第 {i}/{len(scenes)} 格: {scene}")
-        if args.character2 and Path(args.character2).exists():
-            import portrait_reference as pr
-            prompt = pr.build_prompt(f"{scene},{args.style},画面中两个人:女主不戴眼镜,男主戴细框眼镜,不要出现第三人",
-                                     "与场景搭配的服装")
-            r = gen.generate_from_image(prompt,
-                                        pr.refs() + [args.character2],
-                                        strength=0.55)
-        else:
-            r = gen.generate_portrait(f"{scene},{args.style},画面只有女主一个人,绝对不要眼镜,不要第二个人", "与场景搭配的服装",
-                                      strength=0.55)
-        path = r.get("result", {}).get("image_path")
-        if not path:
-            print(f"  失败: {r.get('error')}")
-            continue
-        page_path = out / f"page_{i:02d}.png"
-        draw_bubble(path, dialogue, page_path)
-        pages.append(page_path)
-        print(f"  -> {page_path}")
+        import random as _r
+        _rng = _r.Random()
+        expand = _rng.choice(["清晨金光","黄昏逆光","雨夜霓虹","樱花飘落","海风吹发","烛光氛围","雪花纷飞","晨雾"])
+        pose = _rng.choice(["并肩行走","对坐交谈","一前一后回眸","递东西互动","一起看远方","大笑瞬间","牵手散步","靠窗远望"])
+        outfit = _rng.choice(["白裙","针织裙","汉服","浴衣","运动装","风衣","衬衫裙","晚礼服"])
+        prompt = pr.build_prompt(f"{scene},{pose},{expand},{STYLE},画面中两个人:女主不戴眼镜,男主戴细框眼镜,不要第三人", f"女主{outfit},男主休闲衬衫")
+        # 参考图自动: 模板库随机抽一张作构图参考 + 女主脸 + 男主脸
+        tpl = list((ROOT / "assets/templates/style").rglob("*.png"))
+        refs = ([str(_rng.choice(tpl))] if tpl else []) + pr.refs() + ([str(c2)] if c2.exists() else [])
+        res = gen.generate_from_image(prompt, refs, strength=0.55)
+        img = res.get("image") if isinstance(res, dict) else res
+        if img is None:
+            print(f"第{i}格出图失败: {res}"); continue
+        raw = out / f"page_{i:02d}_raw.png"; img.save(raw)
 
-    if pages:
+        # 3) 气泡: manga_bubble_adder skill,失败用本地 draw_bubble
+        page = out / f"page_{i:02d}.png"
+        done = False
+        if dialogue:
+            try:
+                br = execute_skill("manga_bubble_adder", image_path=str(raw),
+                                   text=dialogue, output_path=str(page))
+                done = page.exists()
+            except Exception as e:
+                print(f"bubble_adder 失败,本地兜底: {e}")
+            if not done:
+                from heroine_manga import draw_bubble
+                draw_bubble(raw, dialogue, page); done = True
+        else:
+            raw.replace(page); done = True
+        if done: page_files.append(page)
+        print(f"第{i}格完成: {page}")
+
+    # 4) 排版: manga_layout_editor skill,失败本地拼图
+    sheet = out / f"{title}.png"
+    try:
+        execute_skill("manga_layout_editor", images=[str(p) for p in page_files],
+                      title=title, output_path=str(sheet))
+    except Exception as e:
+        print(f"layout_editor 失败,本地拼图: {e}")
+    if not sheet.exists() and page_files:
         from PIL import Image
-        imgs = [Image.open(p).convert("RGB") for p in pages]
+        imgs = [Image.open(p).convert("RGB") for p in page_files]
         w = min(im.width for im in imgs)
         imgs = [im.resize((w, int(im.height * w / im.width))) for im in imgs]
+        h = max(im.height for im in imgs)
         cols = 2 if len(imgs) > 1 else 1
         rows = (len(imgs) + cols - 1) // cols
-        cell_h = max(im.height for im in imgs)
-        canvas = Image.new("RGB", (cols * w + 30, rows * cell_h + 30), "white")
+        canvas = Image.new("RGB", (cols * w + 10 * (cols + 1), rows * h + 10 * (rows + 1)), "white")
         for idx, im in enumerate(imgs):
-            canvas.paste(im, (10 + (idx % cols) * (w + 10),
-                              10 + (idx // cols) * (cell_h + 10)))
-        sheet = out / f"{title}.png"
+            canvas.paste(im, (10 + (idx % cols) * (w + 10), 10 + (idx // cols) * (h + 10)))
         canvas.save(sheet)
-        if args.pdf:
-            pdf = out / f"{title}.pdf"
-            imgs[0].save(pdf, save_all=True, append_images=imgs[1:])
-            print(f"完成: {sheet} / {pdf}")
-        else:
-            print(f"完成: {sheet}")
-
+    state_f.parent.mkdir(parents=True, exist_ok=True)
+    state_f.write_text(json.dumps({"title": title, "episode": prev.get("episode",0)+1,
+        "last_scene": scenes[-1][0] if scenes else "", "last_dialogue": scenes[-1][1] if scenes else ""},
+        ensure_ascii=False, indent=2), encoding="utf-8")
+    (out / "script.json").write_text(json.dumps({"title": title, "scenes": scenes}, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"流水线完成: {sheet}")
 
 if __name__ == "__main__":
     main()
+
+
+def draw_bubble(src, text, dst):
+    """本地气泡兜底(兼容旧版接口)。"""
+    from PIL import Image, ImageDraw, ImageFont
+    im = Image.open(src).convert("RGB"); d = ImageDraw.Draw(im)
+    try: font = ImageFont.truetype("C:/Windows/Fonts/msyh.ttc", max(24, im.width // 28))
+    except Exception: font = ImageFont.load_default()
+    tw = d.textlength(text, font=font); x1, y1 = im.width - tw - 60, 30
+    d.rounded_rectangle([x1, y1, im.width - 30, y1 + font.size + 36], 24, fill="white", outline="black", width=3)
+    d.text((x1 + 15, y1 + 18), text, fill="black", font=font)
+    im.save(dst)
