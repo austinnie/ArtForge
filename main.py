@@ -208,7 +208,7 @@ def run_pipeline(
     composition: str = "vertical", use_scroll: bool = True,
     use_aging: bool = True, use_inscription: bool = True,
     use_seal: bool = True, use_watermark: bool = True,
-    seal_scheme: str = "contrast", seed: Optional[int] = None,
+    seal_scheme: str = "classic", seed: Optional[int] = None,
     language: str = "auto", custom_prompt: Optional[str] = None,
     custom_negative: Optional[str] = None, save_meta: bool = False,
 ):
@@ -381,7 +381,7 @@ def main():
     ap.add_argument("--no-inscription", action="store_true", help="不题词")
     ap.add_argument("--no-seal", action="store_true", help="不盖印")
     ap.add_argument("--no-watermark", action="store_true", help="不加水印")
-    ap.add_argument("--seal-scheme", default="contrast", choices=list(SEAL_SCHEMES.keys()), help="印章方案")
+    ap.add_argument("--seal-scheme", default="classic", choices=list(SEAL_SCHEMES.keys()), help="印章方案")
     ap.add_argument("--language", default="auto", choices=list(LANGUAGES.keys()), help="题词语言")
     ap.add_argument("--prompt", default=None, help="自定义 Prompt")
     ap.add_argument("--negative", default=None, help="自定义负面 Prompt")

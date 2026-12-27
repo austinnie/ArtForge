@@ -204,7 +204,7 @@ class ArtForgeDaily:
         engine_name = self.config.get("engine", "pollinations")
         composition = self.config.get("composition", "vertical")
         seed = self.config.get("seed")
-        seal_scheme = self.config.get("seal_scheme", "contrast")
+        seal_scheme = self.config.get("seal_scheme", "classic")
         language = self.config.get("language", "auto")
 
         # 五个开关与 skill3.py 保持一致，默认全部开启。
@@ -617,7 +617,7 @@ def _cli():
     ap.add_argument("--composition", default="vertical", choices=["vertical", "horizontal", "byobu", "fan", "album"])
     ap.add_argument("--theme", default="newspaper")
     ap.add_argument("--seed", type=int, default=None)
-    ap.add_argument("--seal-scheme", default="contrast")
+    ap.add_argument("--seal-scheme", default="classic")
     ap.add_argument("--language", default="auto")
 
     # 图片后期处理开关（默认全部启用；可单独关闭）

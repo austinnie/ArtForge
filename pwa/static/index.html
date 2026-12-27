@@ -317,8 +317,8 @@
   <div id="presetMode">
     <div class="field"><label>参考图片(可选,指定则图生图)</label>
     <input type="file" id="refImage" accept="image/*">
-    <label>参考强度 <span id="refStrengthVal">0.6</span></label>
-    <input type="range" id="refStrength" min="0.3" max="0.9" step="0.05" value="0.6"
+    <label>参考强度 <span id="refStrengthVal">0.45</span></label>
+    <input type="range" id="refStrength" min="0.3" max="0.9" step="0.05" value="0.45"
       oninput="document.getElementById('refStrengthVal').textContent=this.value"></div>
   <div class="field"><label>主题分类</label><select id="category"></select></div>
     <div class="field"><label>预设</label><select id="preset"></select></div>
@@ -371,10 +371,10 @@
   </div>
   <div class="field"><label>印章方案</label>
     <select id="sealScheme">
-      <option value="contrast">对比鲜明</option>
-      <option value="classic">传统经典</option>
+      <option value="classic" selected>朱文红字（右下红字留白）</option>
+      <option value="contrast">白文白字（右下白字红底）</option>
       <option value="luxury">华丽大气</option>
-      <option value="minimal">简洁</option>
+      <option value="minimal">简洁朱文（只右下红字）</option>
     </select>
   </div>
   <div class="switch-row"><span>装裱</span>
