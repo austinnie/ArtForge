@@ -164,9 +164,25 @@ if __name__ == "__main__":
                         outputs=[h_gallery, h_log])
 
 
+        with gr.Tab("技能中心"):
+            _skills = sorted(d.name for d in (PROJECT_ROOT/"skills").iterdir() if d.is_dir() and (d/"skill.py").exists())
+            sk_dd = gr.Dropdown(choices=_skills, label=f"选择技能 (共 {len(_skills)} 个)")
+            sk_img = gr.Image(type="filepath", label="输入图片(可选)")
+            sk_prompt = gr.Textbox(label="提示词(可选)")
+            sk_params = gr.Code(label="参数 JSON", language="json", value="{}")
+            sk_btn = gr.Button("🚀 执行", variant="primary")
+            sk_out = gr.Textbox(label="结果", lines=10)
+            def _run_skill(name, img, prompt, params):
+                import json as _j
+                kw = _j.loads(params or "{}")
+                if prompt: kw.setdefault("prompt", prompt)
+                if img: kw.update(image_path=img, input_path=img, image=img)
+                from markflow.cli.commands import execute_skill
+                return str(execute_skill(name, **kw))[:4000]
+            sk_btn.click(fn=_run_skill, inputs=[sk_dd, sk_img, sk_prompt, sk_params], outputs=sk_out)
     demo.launch(
         server_name="0.0.0.0",
-        server_port=7860,
+        server_port=int(__import__("os").environ.get("GRADIO_SERVER_PORT",7860)),
         inbrowser=True,
         show_error=True,
     )

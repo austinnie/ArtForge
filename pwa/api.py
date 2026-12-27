@@ -314,7 +314,9 @@ async def _run_generate(tid: str, req: GenerateRequest):
                 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
                 from skills.image_generator.skill import ImageGenerator
                 gen = ImageGenerator({"output_dir": str(PROJECT_ROOT / "output")})
-                r = gen.generate_from_image(prompt, [str(tmp)],
+                ref_prompt = ("严格保留参考图的人物、脸、姿态、服装和场景构图,"
+                              "只按以下风格重新渲染,不要改变场景不要添加无关物体: " + prompt)
+                r = gen.generate_from_image(ref_prompt, [str(tmp)],
                                             strength=req.ref_strength)
                 path = r.get("result", {}).get("image_path")
                 if not path:
@@ -1488,6 +1490,38 @@ def gallery_download(idx: int):
 # ============================================================
 
 HEROINE_TASKS: dict = {}
+SKILL_TASKS: dict = {}
+class SkillRequest(BaseModel):
+    skill: str
+    image: Optional[str] = None
+    prompt: str = ""
+@app.get("/api/skills")
+async def list_skills():
+    root = PROJECT_ROOT / "skills"
+    return {"skills": sorted(d.name for d in root.iterdir() if d.is_dir() and (d/"skill.py").exists())}
+@app.post("/api/skills/run")
+async def run_skill(req: SkillRequest):
+    tid = _new_task(SKILL_TASKS, "skill")
+    asyncio.create_task(_run_skill(tid, req))
+    return {"task_id": tid}
+@app.get("/api/skills/task/{task_id}")
+async def skill_task(task_id: str):
+    return _task_response(SKILL_TASKS, task_id)
+async def _run_skill(tid, req):
+    t = SKILL_TASKS[tid]
+    try:
+        import base64 as _b64
+        kwargs = {"prompt": req.prompt}
+        if req.image:
+            raw = _b64.b64decode(req.image.split(",",1)[-1])
+            p = PROJECT_ROOT / "output" / f"_skill_{tid}.png"; p.parent.mkdir(exist_ok=True); p.write_bytes(raw)
+            kwargs.update(image_path=str(p), input_path=str(p), image=str(p))
+        from markflow.cli.commands import execute_skill
+        r = await asyncio.to_thread(execute_skill, req.skill, **kwargs)
+        t["result"] = str(r)[:2000]; t["status"] = "done"
+    except Exception as e:
+        t["status"] = "error"; t["result"] = str(e)
+
 
 class HeroineRequest(BaseModel):
     category: str = ""          # 空=随机类别

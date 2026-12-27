@@ -296,6 +296,7 @@
 	<button class="tab-btn" data-tab="gallery">📚 作品</button>
     <button class="tab-btn" data-tab="heroine">👩 女主</button>
     <button class="tab-btn" data-tab="game">🎮 养成</button>
+    <button class="tab-btn" data-tab="skills">🧩 Skills</button>
     <button class="tab-btn" data-tab="config">⚙️ 配置</button>
   </div>
 </div>
@@ -540,6 +541,14 @@
 <!-- ============ 页 7：配置 ============ -->
 
 <!-- ============ 页：女主生成 ============ -->
+<div class="page" id="page-skills">
+  <h3>Skills</h3>
+  <select id="skillSelect" style="width:100%"></select>
+  <input type="file" id="skillImage" accept="image/*">
+  <input id="skillPrompt" placeholder="提示词(可选)" style="width:100%">
+  <button onclick="runSkill()">运行</button>
+  <pre id="skillResult"></pre>
+</div>
 <div class="page" id="page-heroine">
   <div class="field"><label>生活类别</label>
     <select id="hCategory">
@@ -737,6 +746,7 @@ $$('.tab-btn').forEach(btn => {
     if (tab === 'ukiyoe') loadUkiyoeDirs();
     if (tab === 'config') loadConfig();
     if (tab === 'gallery') loadGallery();
+    if (tab === 'skills') loadSkills();
   };
 });
 
@@ -1732,6 +1742,11 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+async function loadSkills(){const r=await authFetch('/api/skills');const d=await r.json();skillSelect.innerHTML=d.skills.map(s=>`<option>${s}</option>`).join('');}
+async function runSkill(){let img=null;const f=skillImage.files[0];if(f){img=await new Promise(res=>{const rd=new FileReader();rd.onload=()=>res(rd.result);rd.readAsDataURL(f);});}
+const r=await authFetch('/api/skills/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skill:skillSelect.value,image:img,prompt:skillPrompt.value})});
+const d=await r.json();skillResult.textContent='运行中 '+d.task_id;
+const iv=setInterval(async()=>{const rr=await authFetch('/api/skills/task/'+d.task_id);const dd=await rr.json();if(dd.status!=='running'){clearInterval(iv);skillResult.textContent=JSON.stringify(dd,null,2);}},2000);}
 </script>
 </body>
 </html>
