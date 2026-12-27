@@ -5,15 +5,15 @@
   "name": "female",
   "negative_zh": "不要大眼睛、厚嘴唇、圆脸、黄暗肤色、粗短手指、眼镜、第二个人",
   "references": {
-    "angle_bench_turn": "assets/portrait/angle_bench_turn.webp",
-    "face_kimono": "assets/portrait/face_kimono.webp",
-    "face_standard": "assets/portrait/face_standard.webp",
+    "angle_bench_turn": "assets/portrait/angle_bench_turn.png",
+    "face_kimono": "assets/portrait/face_kimono.png",
+    "face_standard": "assets/portrait/face_standard.png",
     "face_yoga": "assets/portrait/face_yoga.png",
-    "angle_office": "assets/portrait/angle_office.webp",
-    "office_1_window": "assets/portrait/office_1_window.webp",
-    "office_2_desk": "assets/portrait/office_2_desk.webp",
-    "office_3_corridor": "assets/portrait/office_3_corridor.webp",
-    "office_4_meeting": "assets/portrait/office_4_meeting.webp"
+    "angle_office": "assets/portrait/angle_office.png",
+    "office_1_window": "assets/portrait/office_1_window.png",
+    "office_2_desk": "assets/portrait/office_2_desk.png",
+    "office_3_corridor": "assets/portrait/office_3_corridor.png",
+    "office_4_meeting": "assets/portrait/office_4_meeting.png"
   },
   "voice": {
     "api": "http://127.0.0.1:9880",
