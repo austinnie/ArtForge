@@ -509,7 +509,6 @@ class ControlnetImg2Img:
         try:
             # ✅ 修复后的代码：智能处理 HF 缓存路径或直接使用 Repo ID
             import os
-            from pathlib import Path
 
             # 1. 清理错误的缓存目录名，转换为标准的 Repo ID
             if "models--" in str(controlnet_model_path):
