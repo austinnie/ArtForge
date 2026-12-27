@@ -1,0 +1,130 @@
+From 966df535998e23b9b5679c3d84050d9d32d32eba Mon Sep 17 00:00:00 2001
+From: Austin <nieshuqing@!26.com>
+Date: Sun, 27 Dec 2026 21:15:06 +0900
+Subject: [PATCH 2/2] =?UTF-8?q?skills=E9=BB=98=E8=AE=A4=E4=BD=BF=E7=94=A8c?=
+ =?UTF-8?q?loud=EF=BC=8C=E8=80=8C=E4=B8=8D=E6=98=AF=E4=BD=BF=E7=94=A8?=
+ =?UTF-8?q?=E6=9C=AC=E5=9C=B0controlnet?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ markflow/cli/commands.py | 102 ++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 101 insertions(+), 1 deletion(-)
+
+diff --git a/markflow/cli/commands.py b/markflow/cli/commands.py
+index 8cbadc7..eac6912 100644
+--- a/markflow/cli/commands.py
++++ b/markflow/cli/commands.py
+@@ -4,7 +4,107 @@ import inspect
+ from typing import Dict, Any
+ 
+ 
+-CLOUD_SKILLS = {"add_animal_ears":"加上猫耳朵","change_clothes":"换一套服装","change_background":"换背景","change_hair":"换发型","change_expression":"换表情","change_pose":"换姿态","style_transfer":"风格转换","real_to_anime":"转日系动漫风","anime_to_real":"转写实照片","add_glasses":"加上眼镜","change_makeup":"化精致妆容","change_lighting":"换光影氛围","day_night_transfer":"昼夜转换","season_transfer":"季节转换","weather_transfer":"天气转换","old_photo_restore":"老照片修复上色","photo_restorer":"照片修复","colorize_sketch":"素描上色","sketch_to_real":"素描转写实","expand_to_full_body":"扩展为全身","change_age":"年龄变化","change_furniture":"换家具布置","fantasy_character":"奇幻角色装扮","human_to_robot":"仿生机器人风","mecha_generator":"机甲风","add_tattoo":"加纹身图案","change_eye_color":"换瞳色","change_clothing_style":"换服装风格"}
++#CLOUD_SKILLS = {"add_animal_ears":"加上猫耳朵","change_clothes":"换一套服装","change_background":"换背景","change_hair":"换发型","change_expression":"换表情","change_pose":"换姿态","style_transfer":"风格转换","real_to_anime":"转日系动漫风","anime_to_real":"转写实照片","add_glasses":"加上眼镜","change_makeup":"化精致妆容","change_lighting":"换光影氛围","day_night_transfer":"昼夜转换","season_transfer":"季节转换","weather_transfer":"天气转换","old_photo_restore":"老照片修复上色","photo_restorer":"照片修复","colorize_sketch":"素描上色","sketch_to_real":"素描转写实","expand_to_full_body":"扩展为全身","change_age":"年龄变化","change_furniture":"换家具布置","fantasy_character":"奇幻角色装扮","human_to_robot":"仿生机器人风","mecha_generator":"机甲风","add_tattoo":"加纹身图案","change_eye_color":"换瞳色","change_clothing_style":"换服装风格"}
++
++CLOUD_SKILLS = {
++    "add_animal_ears": "加上猫耳朵",
++    "add_background_objects": "添加背景物体",
++    "add_glasses": "加上眼镜",
++    "add_tattoo": "加纹身图案",
++    "amway_daily": "安利每日内容",
++    "anime_to_real": "转写实照片",
++    "artforge_daily": "ArtForge 每日内容",
++    "bathroom_nude": "浴室裸体风格（敏感）",
++    "beach_lingerie": "海滩内衣风格（敏感）",
++    "bedroom_lingerie": "卧室内衣风格（敏感）",
++    "bedroom_nude": "卧室裸体风格（敏感）",
++    "change_age": "年龄变化",
++    "change_background": "换背景",
++    "change_body_type": "改变体型",
++    "change_clothes": "换一套服装",
++    "change_clothing_style": "换服装风格",
++    "change_expression": "换表情",
++    "change_eye_color": "换瞳色",
++    "change_face": "换脸",
++    "change_furniture": "换家具布置",
++    "change_gender": "性别转换",
++    "change_hair": "换发型",
++    "change_lighting": "换光影氛围",
++    "change_makeup": "化精致妆容",
++    "change_nationality": "改变国籍/族裔特征",
++    "change_perspective": "改变视角",
++    "change_pose": "换姿态",
++    "change_skin_tone": "改变肤色",
++    "chattoimage": "对话生成图像",
++    "code_gen_from_md": "从 Markdown 生成代码",
++    "code_relations_presents": "代码关系展示",
++    "code_reviewer": "代码审查",
++    "colorize_sketch": "素描上色",
++    "content": "内容管理",
++    "controlnet": "ControlNet 控制",
++    "controlnet_img2img": "ControlNet 图生图",
++    "day_night_transfer": "昼夜转换",
++    "doc_generator": "文档生成",
++    "exif_injector": "EXIF 注入",
++    "expand_to_full_body": "扩展为全身",
++    "fantasy_character": "奇幻角色装扮",
++    "fix_human_anatomy": "修复人体解剖结构",
++    "github_followme": "GitHub 自动关注",
++    "github_repo_daily": "GitHub 仓库日报",
++    "human_to_robot": "仿生机器人风",
++    "imagerecognizer": "图像识别",
++    "image_curator": "图像筛选/策展",
++    "image_generator": "图像生成",
++    "inscription_writer": "题字/铭文书写",
++    "intimate_closeup": "亲密特写（敏感）",
++    "language_learner": "语言学习",
++    "manga_audio_book": "漫画有声书",
++    "manga_bubble_adder": "漫画气泡添加",
++    "manga_generator": "漫画生成",
++    "manga_layout_editor": "漫画布局编辑",
++    "manga_script_writer": "漫画脚本写作",
++    "manga_style_unifier": "漫画风格统一",
++    "manga_to_epub": "漫画转 EPUB",
++    "manga_to_pdf": "漫画转 PDF",
++    "md_converter": "Markdown 转换",
++    "mecha_generator": "机甲风",
++    "meta_cleaner": "元数据清理",
++    "mosaic_reducer": "马赛克减弱（敏感）",
++    "music_generator": "音乐生成",
++    "music_player": "音乐播放器",
++    "news_aggregator": "新闻聚合",
++    "novel_writer": "小说写作",
++    "nude_oil_painting": "裸体油画风格（敏感）",
++    "nude_sculpture": "裸体雕塑风格（敏感）",
++    "old_photo_restore": "老照片修复上色",
++    "photo_realistic": "照片写实化",
++    "photo_restorer": "照片修复",
++    "pool_nude": "泳池裸体风格（敏感）",
++    "radio_player": "电台播放器",
++    "real_to_anime": "转日系动漫风",
++    "remove_clothes": "移除衣物（敏感）",
++    "remove_object": "移除物体",
++    "replace_object": "替换物体",
++    "sd_image_generator": "SD 图像生成",
++    "seal_maker": "印章制作",
++    "search_engine": "搜索引擎",
++    "season_transfer": "季节转换",
++    "signatureextractor": "签名提取",
++    "sketch_to_real": "素描转写实",
++    "social_auto_upload": "社交自动上传",
++    "stock_analyzer": "股票分析",
++    "style_transfer": "风格转换",
++    "tech_hot_article": "科技热文",
++    "ukiyoe_converter": "浮世绘转换",
++    "video_generator": "视频生成",
++    "video_player": "视频播放器",
++    "video_sniffer": "视频嗅探/下载",
++    "voice_assistant": "语音助手",
++    "weather_transfer": "天气转换",
++    "wechat_formatter": "微信排版",
++    "wechat_liker": "微信点赞",
++    "wechat_rss_liker": "微信 RSS 点赞",
++}
+ def execute_skill(skill_name: str, **kwargs) -> Dict[str, Any]:
+     import os
+     if os.environ.get("SKILL_ENGINE","cloud") == "cloud" and skill_name in CLOUD_SKILLS:
+-- 
+2.53.0.windows.2
+

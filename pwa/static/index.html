@@ -1758,7 +1758,7 @@ const r=await authFetch('/api/skills/run',{method:'POST',headers:{'Content-Type'
 const d=await r.json();
 const iv=setInterval(async()=>{const rr=await authFetch('/api/skills/task/'+d.task_id);const dd=await rr.json();skillStatus.textContent=dd.status+' '+(dd.message||'');
 if(dd.status==='done'||dd.status==='error'){clearInterval(iv);skillResult.textContent=JSON.stringify(dd,null,2);
-const m=String(dd.result||'').match(/output[^'"]+\.png/);if(m){const ir=await authFetch('/api/gallery/file?path='+encodeURIComponent(m[0]));if(ir.ok){skillResultImg.src=URL.createObjectURL(await ir.blob());skillResultImg.style.display='block';}}}},2000);},2000);}
+const m=String(dd.result||'').match(/output[^'"]+\.png/);if(m){const ir=await authFetch('/api/gallery/file?path='+encodeURIComponent(m[0]));if(ir.ok){skillResultImg.src=URL.createObjectURL(await ir.blob());skillResultImg.style.display='block';}}}},2000);}
 </script>
 </body>
 </html>
