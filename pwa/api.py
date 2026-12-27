@@ -212,6 +212,8 @@ class GenerateRequest(BaseModel):
     language: str = "auto"
     custom_prompt: Optional[str] = None
     custom_negative: Optional[str] = None
+    reference_image: Optional[str] = None  # base64,指定则图生图
+    ref_strength: float = 0.6
 
 
 @app.post("/api/generate")
@@ -299,9 +301,29 @@ async def _run_generate(tid: str, req: GenerateRequest):
         loop = asyncio.get_event_loop()
         engine = create_engine(req.engine, load_config())
 
-        image = await loop.run_in_executor(None, lambda: engine.generate_single(
-            prompt=prompt, negative=negative,
-            width=width, height=height, seed=req.seed))
+        if req.reference_image:
+            def _ref_gen():
+                import base64, io
+                from PIL import Image as PILImage
+                raw = base64.b64decode(req.reference_image.split(",", 1)[-1])
+                ref = PILImage.open(io.BytesIO(raw)).convert("RGB")
+                tmp = PROJECT_ROOT / "output" / f"_ref_{tid}.png"
+                tmp.parent.mkdir(parents=True, exist_ok=True)
+                ref.save(tmp)
+                sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+                from skills.image_generator.skill import ImageGenerator
+                gen = ImageGenerator({"output_dir": str(PROJECT_ROOT / "output")})
+                r = gen.generate_from_image(prompt, [str(tmp)],
+                                            strength=req.ref_strength)
+                path = r.get("result", {}).get("image_path")
+                if not path:
+                    raise RuntimeError(r.get("error", "参考图生成失败"))
+                return PILImage.open(path).convert("RGB")
+            image = await loop.run_in_executor(None, _ref_gen)
+        else:
+            image = await loop.run_in_executor(None, lambda: engine.generate_single(
+                prompt=prompt, negative=negative,
+                width=width, height=height, seed=req.seed))
         if image.mode != "RGBA": image = image.convert("RGBA")
         P(45, "出图完成")
 

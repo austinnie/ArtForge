@@ -315,7 +315,12 @@
     <div class="switch"><input type="checkbox" id="useCustom"><label for="useCustom"></label></div>
   </div>
   <div id="presetMode">
-    <div class="field"><label>主题分类</label><select id="category"></select></div>
+    <div class="field"><label>参考图片(可选,指定则图生图)</label>
+    <input type="file" id="refImage" accept="image/*">
+    <label>参考强度 <span id="refStrengthVal">0.6</span></label>
+    <input type="range" id="refStrength" min="0.3" max="0.9" step="0.05" value="0.6"
+      oninput="document.getElementById('refStrengthVal').textContent=this.value"></div>
+  <div class="field"><label>主题分类</label><select id="category"></select></div>
     <div class="field"><label>预设</label><select id="preset"></select></div>
   </div>
   <div id="customMode" style="display:none">
@@ -938,6 +943,15 @@ $('#genBtn').onclick = async () => {
     if (!body.preset) { alert('请选择预设'); resetGenBtn(); return; }
   }
 
+  const refFile = document.getElementById('refImage').files[0];
+  if (refFile) {
+    body.reference_image = await new Promise(res => {
+      const fr = new FileReader();
+      fr.onload = () => res(fr.result);
+      fr.readAsDataURL(refFile);
+    });
+    body.ref_strength = parseFloat(document.getElementById('refStrength').value);
+  }
   try {
     const r = await authFetch('/api/generate', {
       method: 'POST',
