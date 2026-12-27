@@ -295,6 +295,7 @@
     <button class="tab-btn" data-tab="ukiyoe">🌊 浮世绘</button>
 	<button class="tab-btn" data-tab="gallery">📚 作品</button>
     <button class="tab-btn" data-tab="heroine">👩 女主</button>
+    <button class="tab-btn" data-tab="game">🎮 养成</button>
     <button class="tab-btn" data-tab="config">⚙️ 配置</button>
   </div>
 </div>
@@ -558,6 +559,37 @@
   <button class="btn-primary" onclick="runHeroine()">生成女主图</button>
   <div id="hMsg" style="margin:10px 0;color:#888;"></div>
   <div id="hGallery" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;"></div>
+</div>
+
+
+<!-- ============ 页：女主养成游戏 ============ -->
+<div class="page" id="page-game">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+    <span>等级 <b id="gLv">1</b></span><span>经验 <b id="gExp">0</b></span>
+    <span>好感❤️ <b id="gLove">0</b></span><span>魅力✨ <b id="gCharm">0</b></span>
+    <span>体力⚡ <b id="gEnergy">100</b></span><span>金币🪙 <b id="gCoins">50</b></span>
+  </div>
+  <div style="background:#8883;border-radius:6px;height:10px;margin-bottom:12px">
+    <div id="gExpBar" style="background:#ff8fb2;height:100%;width:0;border-radius:6px"></div>
+  </div>
+  <img id="gPic" style="width:100%;border-radius:14px;min-height:300px;object-fit:contain;background:#8882" alt="女主">
+  <div class="field"><label>换装</label>
+    <select id="gOutfit"><option value="">日常随机</option><option>睡衣</option>
+    <option>泳衣</option><option>居家</option><option>礼服</option></select></div>
+  <div class="field"><label>换场景</label>
+    <select id="gScene"><option value="">随机</option><option>办公室</option><option>运动</option>
+    <option>瑜伽</option><option>骑行</option><option>日常</option><option>居家</option>
+    <option>出行</option><option>海边</option></select></div>
+  <button class="btn-primary" onclick="gameGenerate()">📸 今日生成(体力10)</button>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+    <button onclick="gameAct('chat')">💬聊天</button>
+    <button onclick="gameAct('yoga')">🧘瑜伽</button>
+    <button onclick="gameAct('photo')">📷拍照</button>
+    <button onclick="gameAct('gift')">🎁送礼20🪙</button>
+    <button onclick="gameAct('rest')">🌙休息</button>
+  </div>
+  <div id="gLog" style="margin-top:10px;color:#888"></div>
+  <div style="margin-top:14px"><b>图鉴</b><div id="gAlbum" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px"></div></div>
 </div>
 
 <div class="page" id="page-config">
@@ -1557,6 +1589,74 @@ async function runHeroine() {
     }
   } catch (e) { msg.textContent = '失败: ' + e.message; }
 }
+
+
+// ============================================================
+// 女主养成游戏
+// ============================================================
+const GKEY='heroine_game_v1';
+let G=JSON.parse(localStorage.getItem(GKEY)||'null')||
+  {lv:1,exp:0,love:0,charm:0,energy:100,coins:50,day:'',pic:'',album:[]};
+if(G.day!==new Date().toDateString()){
+  G.day=new Date().toDateString();G.energy=100;G.coins+=30;
+  setTimeout(()=>gLog('新的一天!体力恢复,金币+30'),300);
+}
+function gLog(t){const e=document.getElementById('gLog');if(e)e.textContent=t}
+function gSave(){localStorage.setItem(GKEY,JSON.stringify(G));gRender()}
+function gRender(){
+  const m={gLv:G.lv,gExp:G.exp,gLove:G.love,gCharm:G.charm,gEnergy:G.energy,gCoins:G.coins};
+  for(const k in m){const e=document.getElementById(k);if(e)e.textContent=m[k]}
+  const bar=document.getElementById('gExpBar');
+  if(bar)bar.style.width=Math.min(100,G.exp/(G.lv*100)*100)+'%';
+  const pic=document.getElementById('gPic');if(pic&&G.pic)pic.src=G.pic;
+  const al=document.getElementById('gAlbum');
+  if(al)al.innerHTML=G.album.slice(-12).reverse().map(u=>
+    '<img src="'+u+'" style="width:100%;border-radius:8px">').join('');
+}
+function gGain(exp,love,charm,msg){
+  G.exp+=exp;G.love+=love;G.charm+=charm;
+  while(G.exp>=G.lv*100){G.exp-=G.lv*100;G.lv++;msg+=' 🎉升级 Lv.'+G.lv+'!'}
+  gLog(msg);gSave();
+}
+const GACT={
+  chat:{cost:10,fn:()=>gGain(15,3,0,'聊得很开心,好感+3')},
+  yoga:{cost:20,fn:()=>gGain(25,1,4,'瑜伽完成,魅力+4')},
+  photo:{cost:15,fn:()=>{G.coins+=15;gGain(20,2,3,'拍了美照,金币+15 魅力+3')}},
+  gift:{cost:5,coins:20,fn:()=>gGain(30,8,0,'她很喜欢礼物,好感+8')},
+  rest:{cost:0,fn:()=>{G.energy=Math.min(100,G.energy+50);gLog('休息好了,体力+50');gSave()}},
+};
+function gameAct(k){
+  const a=GACT[k];
+  if(G.energy<a.cost)return gLog('体力不足,先休息');
+  if(a.coins&&G.coins<a.coins)return gLog('金币不足');
+  G.energy-=a.cost;if(a.coins)G.coins-=a.coins;a.fn();
+}
+async function gameGenerate(){
+  if(G.energy<10)return gLog('体力不足,先休息');
+  G.energy-=10;gSave();gLog('生成中…约30秒');
+  const outfit=document.getElementById('gOutfit').value;
+  const scene=document.getElementById('gScene').value;
+  try{
+    const r=await authFetch('/api/heroine',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({category:scene,source:'mix',count:1,strength:0.6,
+        scene:'',outfit:outfit?outfit+'风格服装':''})});
+    const {task_id}=await r.json();
+    while(true){
+      await new Promise(res=>setTimeout(res,2500));
+      const t=await (await authFetch('/api/heroine/task/'+task_id)).json();
+      gLog(t.message||t.status);
+      if(t.status==='done'){
+        G.pic='/api/heroine/file/'+task_id+'/0';
+        G.album.push(G.pic);
+        gGain(40,2,5,'今日女主图生成完成!魅力+5');
+        break;
+      }
+      if(t.status==='error'){gLog('生成失败:'+t.error);break}
+    }
+  }catch(e){gLog('生成失败:'+e.message)}
+}
+gRender();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
