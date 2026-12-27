@@ -36,7 +36,7 @@ def build_prompt(scene: str, outfit: str, view: str = "") -> str:
     cfg = load()
     view = view or cfg["default_view_zh"]
     return (f"{view}。{cfg['identity_zh']}。{cfg['body_zh']}。"
-            f"她穿{outfit}，在{scene}。真实照片质感。{cfg['negative_zh']}。")
+            f"她穿{outfit}，{scene}。真实照片质感。{cfg['negative_zh']}。")
 
 
 def voice_config() -> dict:
