@@ -56,7 +56,9 @@ def draw_bubble(img_path, text, out_path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--title", default="女主漫画")
-    ap.add_argument("--pages", type=int, default=4)
+    ap.add_argument("--pages", type=int, default=2)
+    ap.add_argument("--auto", action="store_true", help="自动写故事")
+    ap.add_argument("--pdf", action="store_true", help="生成PDF(默认不生成)")
     ap.add_argument("--script", default="")
     ap.add_argument("--character2", default="", help="第二角色参考图路径(可选)")
     ap.add_argument("--style", default="日系漫画风,清透色彩,细腻线条")
@@ -66,6 +68,15 @@ def main():
         data = json.loads(Path(args.script).read_text(encoding="utf-8"))
         title = data.get("title", args.title)
         scenes = [(s["scene"], s.get("dialogue", "")) for s in data["scenes"]]
+    elif args.auto:
+        import random
+        rng = random.Random()
+        themes = [("海边的一天", [("清晨窗边伸懒腰","新的一天开始啦"),("咖啡馆喝咖啡","今天去海边吧"),("海边沙滩行走","海风好舒服"),("夕阳回眸","明天见")]),
+                  ("樱花之约", [("樱花树下等待","你来啦"),("公园散步","花开得真好"),("长椅喝茶","休息一下"),("黄昏告别","下次再来")]),
+                  ("雨后街道", [("撑伞走在雨后街道","雨停了"),("书店看书","这本不错"),("夜市小吃","尝尝这个"),("夜街回眸","晚安")]),
+                  ("瑜伽清晨", [("瑜伽垫上伸展","呼吸放慢"),("阳台喝水","好舒服"),("骑行去公园","出发"),("草地休息","阳光真好")])]
+        title, pool = rng.choice(themes)
+        scenes = pool[:args.pages] if args.pages <= len(pool) else pool + rng.sample(pool, args.pages - len(pool))
     else:
         title = args.title
         scenes = (DEFAULT_SCENES * ((args.pages // len(DEFAULT_SCENES)) + 1))[:args.pages]
@@ -80,13 +91,13 @@ def main():
         print(f"生成第 {i}/{len(scenes)} 格: {scene}")
         if args.character2 and Path(args.character2).exists():
             import portrait_reference as pr
-            prompt = pr.build_prompt(f"{scene},{args.style},画面中有两个人",
+            prompt = pr.build_prompt(f"{scene},{args.style},画面中两个人:女主不戴眼镜,男主戴细框眼镜,不要出现第三人",
                                      "与场景搭配的服装")
             r = gen.generate_from_image(prompt,
                                         pr.refs() + [args.character2],
                                         strength=0.55)
         else:
-            r = gen.generate_portrait(f"{scene},{args.style}", "与场景搭配的服装",
+            r = gen.generate_portrait(f"{scene},{args.style},画面只有女主一个人,绝对不要眼镜,不要第二个人", "与场景搭配的服装",
                                       strength=0.55)
         path = r.get("result", {}).get("image_path")
         if not path:
@@ -111,9 +122,12 @@ def main():
                               10 + (idx // cols) * (cell_h + 10)))
         sheet = out / f"{title}.png"
         canvas.save(sheet)
-        pdf = out / f"{title}.pdf"
-        imgs[0].save(pdf, save_all=True, append_images=imgs[1:])
-        print(f"完成: {sheet} / {pdf}")
+        if args.pdf:
+            pdf = out / f"{title}.pdf"
+            imgs[0].save(pdf, save_all=True, append_images=imgs[1:])
+            print(f"完成: {sheet} / {pdf}")
+        else:
+            print(f"完成: {sheet}")
 
 
 if __name__ == "__main__":
