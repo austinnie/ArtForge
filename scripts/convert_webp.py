@@ -9,7 +9,7 @@ from PIL import Image
 
 folder = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
 done = fail = 0
-for f in sorted(folder.iterdir()):
+for f in sorted(folder.rglob('*')):
     if not f.is_file():
         continue
     try:
