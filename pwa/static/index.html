@@ -597,6 +597,10 @@
     <option>健身房</option><option>舞蹈教室</option><option>钢琴房</option>
     <option>阳台花园</option><option>雨夜窗边</option><option>日式茶室</option>
     <option>汉服园林</option><option>游艇甲板</option><option>摩天轮</option></select></div>
+  <div class="field"><label>模板</label>
+    <select id="gTemplate"><option value="auto">自动随机</option><option>泳衣</option>
+    <option>芭蕾</option><option>写真</option><option>全身</option>
+    <option value="">不用模板</option></select></div>
   <div class="field"><label>姿态</label>
     <select id="gPose"><option value="">随机</option>
     <option>正面看向镜头微笑</option><option>侧身回眸</option><option>背面回眸</option>
@@ -1670,7 +1674,7 @@ async function gameGenerate(){
   try{
     const r=await authFetch('/api/heroine',{method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({category:scene,source:'mix',count:1,strength:0.6,
+      body:JSON.stringify({category:scene,source:'mix',count:1,strength:0.6,template:document.getElementById('gTemplate').value,
         scene:[known.includes(sceneSel)?'':sceneSel,pose].filter(Boolean).join(','),outfit:outfit?({睡衣:'真丝吊带睡裙,居家卧室氛围',泳衣:'黑色连体泳衣,海边泳池场景,全身构图',居家:'针织家居服,温馨客厅',礼服:'黑色晚礼服,优雅晚宴场景'}[outfit]||outfit):''})});
     const {task_id}=await r.json();
     while(true){

@@ -29,21 +29,50 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pose", default="", help="单张姿态参考图")
     ap.add_argument("--pose-dir", default="", help="姿态图目录,随机抽")
+    ap.add_argument("--template", default="auto",
+                    help="auto=模板库自动随机 / 分类名(泳衣/芭蕾/写真/全身) / 文件名关键词")
+    ap.add_argument("--list", action="store_true", help="列出模板库后退出")
+    ap.add_argument("--choose", action="store_true", help="交互选择模板编号")
     ap.add_argument("--count", type=int, default=4)
     ap.add_argument("--mode", default="life", choices=["life", "painting"])
     ap.add_argument("--category", default="")
     ap.add_argument("--strength", type=float, default=0.55)
     args = ap.parse_args()
 
+    exts = (".png", ".jpg", ".jpeg", ".webp")
+    tpl_base = ROOT / "assets" / "templates" / "style"
+    all_tpl = sorted(p for p in tpl_base.rglob("*") if p.suffix.lower() in exts) \
+        if tpl_base.exists() else []
+    if args.list:
+        for i, p in enumerate(all_tpl, 1):
+            print(f"{i:3d}. {p.relative_to(tpl_base)}")
+        print(f"共 {len(all_tpl)} 张模板")
+        return
     poses = []
     if args.pose:
         poses = [Path(args.pose)]
     elif args.pose_dir:
-        poses = sorted(p for p in Path(args.pose_dir).glob("*")
-                       if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"))
+        poses = sorted(p for p in Path(args.pose_dir).rglob("*")
+                       if p.suffix.lower() in exts)
+    elif args.choose and all_tpl:
+        for i, p in enumerate(all_tpl, 1):
+            print(f"{i:3d}. {p.relative_to(tpl_base)}")
+        sel = input("输入编号(逗号分隔多个,回车=自动随机): ").strip()
+        if sel:
+            poses = [all_tpl[int(s) - 1] for s in sel.split(",")
+                     if s.strip().isdigit() and 1 <= int(s) <= len(all_tpl)]
+    if not poses:  # 自动随机:模板库 + poses
+        poses = all_tpl
+        if args.template and args.template != "auto":
+            poses = [p for p in all_tpl if args.template in str(p)] or all_tpl
+        pose_base = ROOT / "assets" / "poses"
+        if args.template == "auto" and pose_base.exists():
+            poses += sorted(p for p in pose_base.glob("*")
+                            if p.suffix.lower() in exts)
     if not poses:
-        print("请用 --pose 指定姿态图,或 --pose-dir 指定姿态图目录")
+        print("模板库为空,请先放图到 assets\\templates\\style,或用 --pose 指定")
         return
+    print(f"候选模板 {len(poses)} 张,自动随机抽取")
 
     import heroine_daily as hd
     import portrait_reference as pr

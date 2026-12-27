@@ -1473,6 +1473,7 @@ class HeroineRequest(BaseModel):
     strength: float = 0.6
     scene: str = ""
     outfit: str = ""
+    template: str = "auto"      # auto=自动随机 / 分类名 / 空=不用模板
 
 @app.post("/api/heroine")
 async def heroine(req: HeroineRequest):
@@ -1529,8 +1530,24 @@ async def _run_heroine(tid: str, req: HeroineRequest):
             images = []
             for i, (cat, scene, outfit) in enumerate(picks):
                 P(int(5 + 90 * i / len(picks)), f"生成 {i+1}/{len(picks)} [{cat}]")
-                r = gen.generate_portrait(scene, outfit or "与场景搭配的服装",
-                                          strength=req.strength)
+                tpl = None
+                if req.template:
+                    base = PROJECT_ROOT / "assets" / "templates" / "style"
+                    pool = [f for f in base.rglob("*.png")] if base.exists() else []
+                    if req.template != "auto":
+                        pool = [f for f in pool if req.template in str(f)] or pool
+                    if pool:
+                        tpl = rng.choice(pool)
+                if tpl:
+                    import portrait_reference as pr
+                    prompt = ("第一张图锁定姿态构图,后面图片锁定同一女人脸型五官。"
+                              + pr.build_prompt(scene, outfit or "与场景搭配的服装"))
+                    r = gen.generate_from_image(prompt, [str(tpl)] + pr.refs(),
+                                                strength=req.strength)
+                    cat = f"{cat}·模板:{tpl.stem}"
+                else:
+                    r = gen.generate_portrait(scene, outfit or "与场景搭配的服装",
+                                              strength=req.strength)
                 path = r.get("result", {}).get("image_path")
                 if path:
                     images.append({"path": path, "category": cat,
