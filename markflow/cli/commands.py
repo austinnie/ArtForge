@@ -105,7 +105,13 @@ CLOUD_SKILLS = {
     "wechat_liker": "微信点赞",
     "wechat_rss_liker": "微信 RSS 点赞",
 }
-def execute_skill(skill_name: str, **kwargs) -> Dict[str, Any]:
+def execute_skill(skill_name: str, timeout=180, **kwargs) -> Dict[str, Any]:
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(1) as ex:
+        fut = ex.submit(_execute_skill_inner, skill_name, **kwargs)
+        try: return fut.result(timeout=timeout)
+        except concurrent.futures.TimeoutError: return {"status":"error","error":f"{skill_name} 超时 {timeout}s"}
+def _execute_skill_inner(skill_name: str, **kwargs) -> Dict[str, Any]:
     import os
     if os.environ.get("SKILL_ENGINE","cloud") == "cloud" and skill_name in CLOUD_SKILLS:
         try:
