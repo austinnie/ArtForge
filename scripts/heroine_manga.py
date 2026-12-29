@@ -27,9 +27,12 @@ def main():
     # 1) 故事: manga_script_writer skill
     from markflow.cli.commands import execute_skill
     import random
-    theme = args.theme or random.choice(["海边日常","樱花之约","雨后街道","汉服园林","温泉之旅","夜市美食","图书馆","雪山滑雪"])
+    state_f = ROOT / "output" / "manga" / "story_state.json"
+    prev = json.loads(state_f.read_text(encoding="utf-8")) if state_f.exists() else {}
+    themes = [t for t in ["海边日常","樱花之约","雨后街道","汉服园林","夜市美食","图书馆","雪山滑雪","古镇夜游","山顶日出","咖啡馆"] if t != prev.get("theme")]
+    theme = args.theme or random.choice(themes)
     r = execute_skill("manga_script_writer", genre="日常", theme=theme, pages=args.pages,
-                      characters="女主,男主", setting=theme)
+                      characters="女主,男主", setting=theme, previous=prev.get("last_scene",""), episode=prev.get("episode",0)+1)
     script = r.get("script", {}) if isinstance(r, dict) else {}
     panels = script.get("panels") or script.get("scenes") or []
     title = script.get("title") or theme
