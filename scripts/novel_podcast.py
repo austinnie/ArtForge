@@ -6,7 +6,7 @@ scripts/novel_podcast.py — 小说/短剧朗读播客流水线
 流程: 文本(小说章节) → 分句 → 本地 GPT-SoVITS 合成 → 拼接 → (可选 BGM 混音)
       → 输出 mp3/wav + 元数据 json,可再接 social_auto_upload 发布
 
-前置: GPT-SoVITS api_v2 已启动(默认 http://127.0.0.1:9880)
+前置: GPT-SoVITS-CPUFast api_v2 已启动(默认 http://127.0.0.1:9881)
       参考音频/参考文本在下方 CONFIG 里改,或用命令行参数覆盖。
 
 用法:
@@ -42,11 +42,11 @@ except ImportError:
 # 配置(改成你本地的实际路径)
 # ============================================================
 CONFIG = {
-    "api_url": "http://127.0.0.1:9880/tts",
+    "api_url": "http://127.0.0.1:9881/tts",  # CPUFast 引擎
     # 参考音频:提取的女生声音片段(3~10 秒干净人声)
-    "ref_audio": r"E:\SD_OpenVINO\GPT-SoVITS\female-voice-dataset\wavs\f_0004.wav",
+    "ref_audio": r"E:\SD_OpenVINO\GPT-SoVITS\female-voice-dataset\wavs\f_0063.wav",
     # 参考音频对应的文字(必须与音频内容一致)
-    "ref_text": "是吧,但是这种他们之前跟我说就随便用一个就好了",
+    "ref_text": "是好像都用谷歌的,只有第五那种好像是自己去定制的",
     "ref_lang": "zh",
     "text_lang": "zh",
     "speed": 1.0,

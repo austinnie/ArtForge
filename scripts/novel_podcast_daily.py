@@ -7,7 +7,7 @@ scripts/novel_podcast_daily.py — 小说连载 + 朗读播客 日更流水线
       → 成品 mp3 在 output/podcast/;状态记在 output/podcast/state.json
       (记住小说文件和已朗读到第几章,每天跑只处理新章节,不重复)
 
-前置: 无需手动启动。脚本会自检 Ollama(11434) 与 GPT-SoVITS api_v2(9880),
+前置: 无需手动启动。脚本会自检 Ollama(11434) 与 GPT-SoVITS-CPUFast api_v2(9881),
 没起就无窗口自动拉起并等到就绪(无窗口=不会被鼠标点选 QuickEdit 暂停);
 加 --no-ensure 可关掉自检,沿用手动启动的服务。
 
@@ -50,9 +50,9 @@ STATE_PATH = PROJECT_ROOT / "output" / "podcast" / "state.json"
 
 # GPT-SoVITS 整合包目录(可用环境变量 GPT_SOVITS_DIR 覆盖)
 GPT_SOVITS_DIR = Path(os.environ.get(
-    "GPT_SOVITS_DIR", r"E:\SD_OpenVINO\GPT-SoVITS\GPT-SoVITS-v2pro-20250604"))
+    "GPT_SOVITS_DIR", r"E:\SD_OpenVINO\GPT-SoVITS-CPUFast"))
 OLLAMA_URL = "http://127.0.0.1:11434/api/tags"
-TTS_URL = "http://127.0.0.1:9880/docs"
+TTS_URL = "http://127.0.0.1:9881/docs"  # CPUFast 引擎
 
 
 def _probe(url: str, timeout: float = 5) -> str:
@@ -121,13 +121,13 @@ def ensure_tts() -> bool:
             "api_v2", TTS_URL, 120,
             "去 api_v2 窗口按 Esc 解除选中;或关掉那个窗口重跑,"
             "脚本会自动无窗口拉起。")
-    py = GPT_SOVITS_DIR / "runtime" / "python.exe"
+    py = GPT_SOVITS_DIR / ".venv" / "Scripts" / "python.exe"
     if not py.exists():
         print(f"   ❌ 找不到 {py},检查 GPT_SOVITS_DIR。")
         return False
     print("   🚀 api_v2 没启动,自动无窗口拉起(加载模型约 1-2 分钟)…")
     if not _launch_detached(
-            [str(py), "api_v2.py", "-a", "127.0.0.1", "-p", "9880"],
+            [str(py), "api_v2.py", "-a", "127.0.0.1", "-p", "9881"],
             GPT_SOVITS_DIR, "api_v2.log"):
         return False
     return _wait_ready("api_v2", TTS_URL, 240,
