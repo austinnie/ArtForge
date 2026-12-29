@@ -1514,7 +1514,9 @@ async def _run_skill(tid, req):
         kwargs = {"prompt": req.prompt}
         if req.image:
             raw = _b64.b64decode(req.image.split(",",1)[-1])
-            p = PROJECT_ROOT / "output" / "input" / f"_skill_{tid}.png"; p.parent.mkdir(parents=True,exist_ok=True); p.write_bytes(raw)
+            import hashlib; h=hashlib.md5(raw).hexdigest()[:12]
+            p = PROJECT_ROOT / "output" / "input" / f"_skill_{h}.png"; p.parent.mkdir(parents=True,exist_ok=True)
+            if not p.exists(): p.write_bytes(raw)
             kwargs.update(image_path=str(p), input_path=str(p), image=str(p))
         from markflow.cli.commands import execute_skill
         r = await asyncio.to_thread(execute_skill, req.skill, **kwargs)
