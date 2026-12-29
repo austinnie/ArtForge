@@ -1514,13 +1514,13 @@ async def _run_skill(tid, req):
         kwargs = {"prompt": req.prompt}
         if req.image:
             raw = _b64.b64decode(req.image.split(",",1)[-1])
-            p = PROJECT_ROOT / "output" / f"_skill_{tid}.png"; p.parent.mkdir(exist_ok=True); p.write_bytes(raw)
+            p = PROJECT_ROOT / "output" / "input" / f"_skill_{tid}.png"; p.parent.mkdir(parents=True,exist_ok=True); p.write_bytes(raw)
             kwargs.update(image_path=str(p), input_path=str(p), image=str(p))
         from markflow.cli.commands import execute_skill
         r = await asyncio.to_thread(execute_skill, req.skill, **kwargs)
-        t["result"] = str(r)[:2000]; t["status"] = "done"
+        t["result"] = str(r)[:2000]; t["status"] = "done"; t["progress"] = 100; t["message"] = "完成"
     except Exception as e:
-        t["status"] = "error"; t["result"] = str(e)
+        t["status"] = "error"; t["result"] = str(e); t["message"] = "失败"
 
 
 class HeroineRequest(BaseModel):
