@@ -40,6 +40,30 @@ PRESETS_DIR = PROJECT_ROOT / "presets"
 
 
 # ============================================================
+# art_nude 预设门控（submit36 第4层，ALLOW_ART_NUDE）
+# ============================================================
+
+def _safety_gate():
+    """延迟导入 core.safety，避免模块加载期循环依赖。"""
+    try:
+        from core.safety import art_nude_allowed, is_art_nude_category
+    except ImportError:  # 直接以 core/ 为工作目录运行时
+        from safety import art_nude_allowed, is_art_nude_category
+    return art_nude_allowed, is_art_nude_category
+
+
+def _check_art_nude_gate(category, preset_name=None):
+    """ALLOW_ART_NUDE=false 时 art_nude* 预设不可见/不可选/不可加载。"""
+    art_nude_allowed, is_art_nude_category = _safety_gate()
+    if is_art_nude_category(category) and not art_nude_allowed():
+        target = f"{category}/{preset_name}" if preset_name else str(category)
+        raise PermissionError(
+            f"art_nude 预设已被 ALLOW_ART_NUDE=false 禁用: {target}；"
+            "如需使用请在 .env 改 ALLOW_ART_NUDE=true 后重启"
+        )
+
+
+# ============================================================
 # 尝试导入 tiktoken（精确计数）
 # ============================================================
 
@@ -379,22 +403,41 @@ class PromptBuilder:
         Returns:
             预设字典 或 None
         """
+        # ALLOW_ART_NUDE=false 时直接指定 art_nude 分类明确报错，
+        # 不回退随机组合（compose_preset 让异常上抛）
+        if category:
+            _check_art_nude_gate(category, preset_name)
+
         candidates: List[Path] = []
+        gated_found: List[Path] = []
 
         if category:
             candidates.append(PRESETS_DIR / category / f"{preset_name}.py")
         else:
-            # 自动搜索所有分类目录
+            # 自动搜索所有分类目录；门控关闭时跳过 art_nude* 目录
+            art_nude_allowed, is_art_nude_category = _safety_gate()
+            allowed = art_nude_allowed()
             if PRESETS_DIR.exists():
                 for sub in sorted(PRESETS_DIR.iterdir()):
-                    if sub.is_dir():
-                        candidates.append(sub / f"{preset_name}.py")
+                    if not sub.is_dir():
+                        continue
+                    if is_art_nude_category(sub.name) and not allowed:
+                        gated_found.append(sub / f"{preset_name}.py")
+                        continue
+                    candidates.append(sub / f"{preset_name}.py")
 
         for p in candidates:
             if p.exists():
                 preset = self._load_preset_file(p)
                 if preset:
+                    # 预设自报分类为 art_nude* 时同样门控
+                    _check_art_nude_gate(preset.get("category"), preset_name)
                     return preset
+
+        # 只在被门控的 art_nude 目录里找到：明确报错而非当作不存在
+        for p in gated_found:
+            if p.exists():
+                _check_art_nude_gate(p.parent.name, preset_name)
 
         return None
 
@@ -426,8 +469,14 @@ class PromptBuilder:
         if not PRESETS_DIR.exists():
             return result
 
+        # ALLOW_ART_NUDE=false 时 art_nude* 分类整体不可见
+        # （PWA /api/presets、各 GUI 下拉都经此处，自动跟随）
+        art_nude_allowed, is_art_nude_category = _safety_gate()
+        allowed = art_nude_allowed()
         for sub in sorted(PRESETS_DIR.iterdir()):
             if not sub.is_dir():
+                continue
+            if is_art_nude_category(sub.name) and not allowed:
                 continue
             names = sorted([
                 f.stem for f in sub.glob("*.py")
