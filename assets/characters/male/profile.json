@@ -4,6 +4,7 @@
   "display_name": "男主",
   "trigger": "male",
   "status": "ready",
+  "origin": "real",
   "gender_zh": "男性",
   "glasses": "always",
   "identity_zh": "严格保留参考图中同一个男人的真实样貌，不要美化、不要改变脸型",
