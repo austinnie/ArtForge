@@ -1,0 +1,35 @@
+{
+  "id": "he_maisui",
+  "name": "何麦穗",
+  "display_name": "何麦穗",
+  "age": 29,
+  "nationality": "中国",
+  "role": "现代日常生成人物",
+  "appearance": "AI生成虚构成年女性，鹅蛋脸，眉眼温和，黑发低挽发髻配木簪，身材匀称，气质朴实温暖",
+  "personality": "朴实温暖、勤劳亲切，带乡村烟火气",
+  "outfit": "深棕色长裙正常圆领，外搭浅灰开衫",
+  "scene": "乡村小巷 / 田园院落",
+  "scenes": [
+    "乡村小巷，深棕长裙配浅灰开衫，低挽发髻",
+    "田园院落，浅色衬衫配长裙，手提竹篮",
+    "麦田边小路，米色针织衫配长裙，傍晚暖光"
+  ],
+  "trigger": "he_maisui",
+  "status": "template",
+  "origin": "fictional",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；AI生成虚构成年女性，鹅蛋脸，眉眼温和，黑发低挽发髻配木簪，身材匀称，气质朴实温暖",
+  "default_outfit_zh": "深棕色长裙正常圆领，外搭浅灰开衫",
+  "default_scene_zh": "乡村小巷 / 田园院落",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/he_maisui_01.png"
+  ],
+  "dataset": "dataset/10_he_maisui",
+  "lora_path": "",
+  "note": "只有 1 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
+  "authorized": true,
+  "lora_weight": 0.8
+}

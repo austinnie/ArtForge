@@ -1,0 +1,36 @@
+{
+  "name": "he_maisui",
+  "trigger": "he_maisui",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\he_maisui\\input",
+  "kept": [
+    {
+      "file": "01.webp",
+      "as": "he_maisui_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1347.6,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长裙正常圆领浅灰开衫, 黑发低挽发髻木簪, 乡村小巷全身站立, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "01.webp": "existing"
+  },
+  "references_selection": [
+    {
+      "file": "01.webp",
+      "score": -15.0,
+      "reasons": [
+        "清晰度百分位0",
+        "全身构图降权"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}
