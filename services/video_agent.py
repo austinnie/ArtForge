@@ -328,8 +328,17 @@ def _data_uri(path) -> str:
 
 
 def _download(url, out_path):
-    r = requests.get(url, timeout=300)
-    r.raise_for_status()
+    last_error = None
+    for attempt in range(3):
+        try:
+            r = requests.get(url, timeout=300)
+            r.raise_for_status()
+            break
+        except Exception as e:
+            last_error = e
+            if attempt == 2:
+                raise
+            time.sleep(5 * (attempt + 1))
     Path(out_path).write_bytes(r.content)
     if not Path(out_path).exists() or Path(out_path).stat().st_size == 0:
         raise RuntimeError("下载视频为空")
@@ -339,8 +348,19 @@ def _download(url, out_path):
 def _poll(get_fn, ok_states, fail_states, timeout=1200, interval=10,
           progress=None, label=""):
     started = time.time()
+    last_error = None
     while time.time() - started < timeout:
-        data = get_fn()
+        try:
+            data = get_fn()
+        except Exception as e:
+            # 云端状态查询是幂等 GET:单次网络/隧道抖动不能判整段失败,
+            # 记录后继续轮询到总超时;提交 POST 不在此重试,避免重复建任务。
+            last_error = e
+            if progress:
+                progress(f"{label} 状态查询暂时失败,继续轮询"
+                         f"({int(time.time()-started)}秒): {e}")
+            time.sleep(interval)
+            continue
         state = str(data.get("status") or data.get("state") or "").lower()
         if progress:
             progress(f"{label} 状态:{state or 'processing'}"
@@ -350,7 +370,8 @@ def _poll(get_fn, ok_states, fail_states, timeout=1200, interval=10,
         if state in fail_states:
             raise RuntimeError(f"{label} 生成失败: {_redact(data)}")
         time.sleep(interval)
-    raise RuntimeError(f"{label} 超时({timeout}秒)")
+    raise RuntimeError(f"{label} 超时({timeout}秒)"
+                       + (f",最后查询错误:{last_error}" if last_error else ""))
 
 
 def _magichour_segment(prompt, duration, ref_path, end_ref_path, out_path,

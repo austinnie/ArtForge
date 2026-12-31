@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit18"
+BUILD_ID = "20261231-submit19"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -281,8 +281,9 @@ def _task_response(store: dict, tid: str):
             "stage": t.get("stage"), "elapsed_sec": elapsed,
             "queue": t.get("queue"),
             "engine": t.get("engine"),
-            "agent_plan": t.get("agent_plan"),
-            "agent_decisions": t.get("agent_decisions") or [],
+            "agent_plan": list(t.get("agent_plan") or []),
+            "agent_decisions": list(t.get("agent_decisions") or []),
+            "updated_at": t.get("updated_at"),
             "fallback_reason": t.get("fallback_reason"),
             "cancel_requested": bool(t.get("cancel_requested")),
             "skip_requested": bool(t.get("skip_requested")),
@@ -3231,7 +3232,9 @@ def video_providers():
     return {"build": BUILD_ID, "providers": provider_status(PROJECT_ROOT)}
 
 @app.get("/api/video/task/{task_id}")
-def video_status(task_id: str):
+async def video_status(task_id: str):
+    # 状态查询走事件循环直接返回内存快照,不排队进同步线程池;
+    # 云端轮询/ffmpeg 在工作线程时,手机隧道轮询也不应被拖到超时。
     return _task_response(VIDEO_TASKS, task_id)
 
 def _video_task_or_404(task_id):
@@ -3739,6 +3742,9 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         for i, shot in enumerate(shots):
             P(32 + int(55 * i / len(shots)),
               f"生成视频 镜头{i+1}/{len(shots)}({shot['duration']}秒)…")
+            _task_log("video_segment_started", task_id=tid,
+                      segment=i + 1, segments=len(shots),
+                      engine=req.engine)
             prompt = (solo + identity
                       + f"。场景:{shot['scene'] or '与故事一致'}"
                       + f"。动作:{shot['action']}"
@@ -3800,6 +3806,12 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                 pid, seg_path = agent.attempt(
                     callbacks, label=f"镜头{i+1}")
                 seg_files.append(seg_path)
+                _task_log("video_segment_completed", task_id=tid,
+                          segment=i + 1, provider=pid,
+                          path=str(seg_path))
+                P(32 + int(55 * (i + 1) / len(shots)),
+                  f"镜头{i+1}/{len(shots)}完成({pid}),"
+                  + ("继续下一镜头…" if i < len(shots) - 1 else "准备合并…"))
                 shot["segment_path"] = seg_path
                 shot["engine"] = pid
                 if pid not in engines_used:
@@ -3810,6 +3822,8 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                     raise RuntimeError("已取消整个视频任务") from e
                 logger.warning(f"story 镜头{i+1} 全部方案失败: {e}")
                 failed.append(i + 1)
+                _task_log("video_segment_failed", task_id=tid,
+                          segment=i + 1, error=str(e))
                 warnings.append(f"镜头{i+1} 视频生成失败: {e}")
             if i < len(shots) - 1:
                 import time as _t; _t.sleep(3)
@@ -3880,6 +3894,7 @@ async def _run_video(tid: str, req: VideoRequest):
             t["progress"] = p
         if msg:
             t["message"] = msg
+        t["updated_at"] = datetime.now().isoformat(timespec="seconds")
     try:
         t["status"] = "running"; P(3, "视频准备中…")
         if req.mode == "story":
