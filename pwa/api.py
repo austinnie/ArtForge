@@ -1475,6 +1475,7 @@ class HeroineRequest(BaseModel):
     scene: str = ""
     outfit: str = ""
     template: str = "auto"      # auto=自动随机 / 分类名 / 空=不用模板
+    seed: int = 0               # 0=每次随机(避开近期历史);指定数值可复现
 
 @app.post("/api/heroine")
 async def heroine(req: HeroineRequest):
@@ -1525,53 +1526,105 @@ async def _run_heroine(tid: str, req: HeroineRequest):
         P(3, "准备中…")
         def _do():
             import random
+            import time as _time
             sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
             import heroine_daily as hd
             from character_resolver import (build_solo_prompt, output_dir,
                                             resolve_character, select_refs)
+            from scene_history import (load_history, recent_categories,
+                                       save_history)
             from skills.image_generator.skill import ImageGenerator
             profile = resolve_character(req.character or "heroine",
                                         root=PROJECT_ROOT)
             if req.mode not in HEROINE_MODES:
                 raise ValueError(f"未知 mode: {req.mode!r}")
+            if req.category and req.category not in hd.LIFE:
+                raise ValueError(f"未知 category: {req.category!r},"
+                                 f"可用: {', '.join(hd.LIFE)}")
             mode = req.mode
             out = output_dir(profile, mode, root=PROJECT_ROOT)
             out.mkdir(parents=True, exist_ok=True)
             gen = ImageGenerator({"output_dir": str(out)})
-            rng = random.Random()
+            # 与 CLI 同步:每次随机种子(可指定复现)+ 近期历史去重
+            seed = req.seed or (_time.time_ns() % 2_000_000_000)
+            rng = random.Random(seed)
+            logger.info(f"heroine seed={seed} character={profile.name} mode={mode}")
+            history_path = out.parent / ".scene_history.json"
+            history = load_history(history_path)
+            new_keys = []
             count = max(1, min(req.count, 12))
             if req.scene:
                 picks = [("自定义", req.scene, req.outfit or "日常修身服装")]
             elif mode == "painting":
                 import heroine_painting as hp
+                avoid_schools = {k.split("|")[1] for k in history
+                                 if k.startswith("painting|") and "|" in k}
                 picks, seen = [], set()
                 while len(picks) < count:
-                    item = hp.pick_painting(rng)
+                    item = hp.pick_painting(
+                        rng, avoid_schools=avoid_schools | seen)
                     if item[0] not in seen:
                         seen.add(item[0]); picks.append(item)
+                        new_keys.append(f"painting|{item[0]}")
             else:
+                # daily / pose / portrait 共用优化后场景池:
+                # preset 占比 35%、避开近期组合与最近3类别、批次内类别不重复
                 presets = hd.load_presets() if req.source != "life" else []
-                picks, seen = [], set()
-                while len(picks) < count:
-                    if presets and (req.source == "preset" or rng.random() < 0.5):
+                picks, seen, used_cats = [], set(), set()
+                avoid_cats = (recent_categories(history, 3)
+                              if not req.category else set())
+                tries = 0
+                while len(picks) < count and tries < count * 80:
+                    tries += 1
+                    if presets and (req.source == "preset"
+                                    or rng.random() < 0.35):
                         item = hd.pick_preset(rng, presets)
+                        key = f"preset|{item[0]}|{item[1][:40]}"
+                        cat = item[0]
                     else:
-                        item = hd.pick(rng, req.category)
-                    if item not in seen:
-                        seen.add(item); picks.append(item)
+                        cat, scene, outfit, key = hd.pick_with_key(
+                            rng, req.category,
+                            avoid_keys=set(history) | set(new_keys),
+                            avoid_cats=((avoid_cats | used_cats)
+                                        if not req.category else set()))
+                        item = (cat, scene, outfit)
+                    if item in seen or key in history:
+                        continue
+                    if (not req.category and cat in used_cats
+                            and len(used_cats) < len(hd.LIFE)):
+                        continue
+                    seen.add(item); used_cats.add(cat)
+                    picks.append(item); new_keys.append(key)
+            # 姿态/风格模板:无放回抽取,近期用过的排最后(与 heroine_pose 同步)
+            tpl_queue = []
+            if req.template and mode in ("daily", "pose"):
+                base = PROJECT_ROOT / "assets" / "templates" / "style"
+                pool = sorted(base.rglob("*.png")) if base.exists() else []
+                if req.template != "auto":
+                    pool = [f for f in pool if req.template in str(f)] or pool
+                if mode == "pose" and req.template == "auto":
+                    pose_base = PROJECT_ROOT / "assets" / "poses"
+                    if pose_base.exists():
+                        pool += sorted(
+                            p for p in pose_base.glob("*")
+                            if p.suffix.lower()
+                            in (".png", ".jpg", ".jpeg", ".webp"))
+                shuffled = pool[:]; rng.shuffle(shuffled)
+                tpl_queue = ([x for x in shuffled
+                              if f"pose|{x.name}" not in history]
+                             + [x for x in shuffled
+                                if f"pose|{x.name}" in history])
+                new_keys += [f"pose|{tpl_queue[i % len(tpl_queue)].name}"
+                             for i in range(len(picks))] if tpl_queue else []
+            if new_keys:
+                save_history(history_path, history + new_keys)
             images = []
             for i, (cat, scene, outfit) in enumerate(picks):
                 P(int(5 + 90 * i / len(picks)),
                   f"生成 {i+1}/{len(picks)} [{profile.name}/{mode} {cat}]")
                 outfit = outfit or "与场景搭配的服装"
-                tpl = None
-                if req.template and mode in ("daily", "pose"):
-                    base = PROJECT_ROOT / "assets" / "templates" / "style"
-                    pool = [f for f in base.rglob("*.png")] if base.exists() else []
-                    if req.template != "auto":
-                        pool = [f for f in pool if req.template in str(f)] or pool
-                    if pool:
-                        tpl = rng.choice(pool)
+                tpl = (tpl_queue[i % len(tpl_queue)]
+                       if tpl_queue else None)
                 if mode == "pose" and tpl is None:
                     raise RuntimeError("mode=pose 需要模板姿态图,"
                                        "assets/templates/style 为空或 template 为空")
@@ -1594,7 +1647,7 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                     images.append({"path": path, "category": cat,
                                    "scene": scene, "outfit": outfit})
             return {"images": images, "output_dir": str(out),
-                    "character": profile.name, "mode": mode}
+                    "character": profile.name, "mode": mode, "seed": seed}
         t["result"] = await asyncio.to_thread(_do)
         t["status"] = "done"
         P(100, f"完成 {len(t['result']['images'])} 张")
