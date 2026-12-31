@@ -1,0 +1,43 @@
+{
+  "age": 26,
+  "appearance": "AI生成虚构成年女性，鹅蛋脸，温和杏眼，平直自然眉，黑发侧分低挽发髻，肤色白皙，身材修长匀称，笑容明朗",
+  "authorized": true,
+  "dataset": "dataset/10_xia_qinglan",
+  "default_outfit_zh": "白色修身短袖T恤配深藏青直筒长裤",
+  "default_scene_zh": "现代公寓阳台 / 街道 / 咖啡馆",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "display_name": "夏晴岚",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "id": "xia_qinglan",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；AI生成虚构成年女性，鹅蛋脸，温和杏眼，平直自然眉，黑发侧分低挽发髻，肤色白皙，身材修长匀称，笑容明朗",
+  "lora_path": "",
+  "lora_weight": 0.8,
+  "name": "夏晴岚",
+  "nationality": "中国",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要手机UI、不要字幕、不要头像小窗、不要改变脸型、不要过度美化",
+  "origin": "fictional",
+  "outfit": "白色修身短袖T恤配深藏青直筒长裤",
+  "personality": "明朗亲切、清爽干练，带现代都市日常感",
+  "references": [
+    "references/xia_qinglan_01.png",
+    "references/xia_qinglan_02.png",
+    "references/xia_qinglan_03.png",
+    "references/xia_qinglan_04.png",
+    "references/xia_qinglan_05.png",
+    "references/xia_qinglan_06.png",
+    "references/xia_qinglan_07.png",
+    "references/xia_qinglan_08.png",
+    "references/xia_qinglan_09.png",
+    "references/xia_qinglan_10.png"
+  ],
+  "role": "现代日常生成人物",
+  "scene": "现代公寓阳台 / 街道 / 咖啡馆",
+  "scenes": [
+    "现代公寓阳台，白色T恤，清晨自然光伸展",
+    "现代街道，浅色针织衫配长裤，白天自然光",
+    "明亮咖啡馆窗边，白色T恤，柔和窗光"
+  ],
+  "status": "ready",
+  "trigger": "xia_qinglan"
+}

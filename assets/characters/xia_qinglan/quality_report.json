@@ -1,0 +1,226 @@
+{
+  "name": "xia_qinglan",
+  "trigger": "xia_qinglan",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\xia_qinglan\\input",
+  "kept": [
+    {
+      "file": "03.webp",
+      "as": "xia_qinglan_01",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 310.5,
+      "caption": "xia_qinglan, portrait photo, xia_qinglan, 白色修身短袖T恤, 黑发侧分低挽发髻, 阳台45度侧脸半身, 柔和微笑",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "02.webp",
+      "as": "xia_qinglan_02",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 490.9,
+      "caption": "xia_qinglan, portrait photo, xia_qinglan, 白色修身短袖T恤, 黑发侧分低挽发髻, 现代公寓阳台正面半身, 自然微笑",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "05.webp",
+      "as": "xia_qinglan_03",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 1044.5,
+      "caption": "xia_qinglan, portrait photo, xia_qinglan, 白色修身短袖T恤, 黑发侧分低挽发髻, 现代公寓阳台回眸, 柔和自然光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "xia_qinglan_04",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 251.3,
+      "caption": "xia_qinglan, portrait photo, xia_qinglan, 白色修身短袖T恤, 黑发侧分低挽发髻, 咖啡馆窗边微笑特写, 柔和窗光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "07.webp",
+      "as": "xia_qinglan_05",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 1437.0,
+      "caption": "xia_qinglan, portrait photo, xia_qinglan, 白色修身短袖T恤深藏青直筒长裤, 黑发侧分低挽发髻, 现代街道行走全身, 白天自然光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "xia_qinglan_06",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 1056.4,
+      "caption": "xia_qinglan, portrait photo, xia_qinglan, 白色修身短袖T恤深藏青直筒长裤, 黑发侧分低挽发髻, 现代公寓阳台全身伸展, 清晨自然光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "xia_qinglan_07",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 1481.3,
+      "caption": "xia_qinglan, portrait photo, xia_qinglan, 白色修身短袖T恤深藏青直筒长裤, 黑发侧分低挽发髻, 明亮咖啡馆全身手端咖啡, 柔和窗光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "xia_qinglan_08",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 998.7,
+      "caption": "xia_qinglan, portrait photo, xia_qinglan, 浅蓝修身衬衫米色直筒长裤, 黑发侧分低挽发髻, 现代公寓阳台全身, 清晨自然光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "04.webp",
+      "as": "xia_qinglan_09",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 1227.2,
+      "caption": "xia_qinglan, portrait photo, xia_qinglan, 白色修身短袖T恤深藏青直筒长裤, 黑发侧分低挽发髻, 现代街道侧身全身, 白天自然光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "xia_qinglan_10",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 764.4,
+      "caption": "xia_qinglan, portrait photo, xia_qinglan, 浅米色针织衫, 黑发侧分低挽发髻, 咖啡馆窗边坐姿, 柔和窗光",
+      "caption_source": "existing",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "09.webp": "existing",
+    "07.webp": "existing",
+    "04.webp": "existing",
+    "01.webp": "existing",
+    "05.webp": "existing",
+    "08.webp": "existing",
+    "06.webp": "existing",
+    "02.webp": "existing",
+    "03.webp": "existing",
+    "10.webp": "existing"
+  },
+  "references_selection": [
+    {
+      "file": "03.webp",
+      "score": 64.2,
+      "reasons": [
+        "脸部/半身近景(半身)",
+        "清晰度百分位11",
+        "补角度:45度,侧脸"
+      ]
+    },
+    {
+      "file": "02.webp",
+      "score": 53.4,
+      "reasons": [
+        "脸部/半身近景(正面,半身)",
+        "清晰度百分位22",
+        "补角度:正面"
+      ]
+    },
+    {
+      "file": "05.webp",
+      "score": 36.1,
+      "reasons": [
+        "清晰度百分位55",
+        "补角度:回眸"
+      ]
+    },
+    {
+      "file": "10.webp",
+      "score": 12.0,
+      "reasons": [
+        "脸部/半身近景(特写)",
+        "清晰度百分位0"
+      ]
+    },
+    {
+      "file": "07.webp",
+      "score": 2.8,
+      "reasons": [
+        "清晰度百分位88",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "01.webp",
+      "score": -1.7,
+      "reasons": [
+        "清晰度百分位66",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "09.webp",
+      "score": -3.0,
+      "reasons": [
+        "清晰度百分位100",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "08.webp",
+      "score": -6.1,
+      "reasons": [
+        "清晰度百分位44",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "04.webp",
+      "score": -7.4,
+      "reasons": [
+        "清晰度百分位77",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "06.webp",
+      "score": -9.3,
+      "reasons": [
+        "清晰度百分位33"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}
