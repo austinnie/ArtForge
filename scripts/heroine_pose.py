@@ -1,13 +1,13 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""女主姿态锁定(云端版): 姿态参考图 + 脸部参考图 -> Agnes img2img。
+r"""女主姿态锁定(云端版): 姿态参考图 + 脸部参考图 -> Agnes img2img。
 
 第一张参考图锁姿态,第二张锁脸;默认只传1张脸部参考,避免克隆人物。
 用法:
-    python scripts/heroine_pose.py --pose output\heroine\20261227\img2img_01.png --count 4
+    python scripts/heroine_pose.py --pose output\characters\heroine\daily\20261227\img2img_01.png --count 4
     python scripts/heroine_pose.py --pose-dir assets\poses --count 6
     python scripts/heroine_pose.py --pose xxx.png --mode painting --count 4
-输出: heroine=output/heroine_pose/<日期>/; 人物包=output/characters/<name>/pose/<日期>/; none=output/generic/pose/<日期>/
+输出: 所有人物(含 heroine)=output/characters/<name>/pose/<日期>/; none=output/generic/pose/<日期>/
 """
 import argparse
 import random

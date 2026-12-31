@@ -158,18 +158,11 @@ def format_character_list(root: Path = ROOT) -> str:
     return "\n".join(lines)
 
 
-# 输出目录统一规则:
+# 输出目录统一规则(所有人物含 heroine,不再有历史特例):
 #   人物包: output/characters/<name>/<mode>/<YYYYMMDD>/
 #   none:   output/generic/<mode>/<YYYYMMDD>/
-#   heroine 默认保持历史目录(计划任务/查找习惯不变):
-#     daily -> output/heroine/<date>, painting -> output/heroine_painting/<date>,
-#     pose -> output/heroine_pose/<date>, manga -> output/manga/<date>
 #   mode: daily / painting / pose / portrait / manga
-_HEROINE_LEGACY_DIRS = {
-    "daily": ("heroine",), "portrait": ("heroine",),
-    "painting": ("heroine_painting",), "pose": ("heroine_pose",),
-    "manga": ("manga",),
-}
+# 历史输出(output/heroine*、output/manga/<日期>)不移动,只作历史查找。
 OUTPUT_MODES = ("daily", "painting", "pose", "portrait", "manga")
 
 
@@ -179,22 +172,40 @@ def output_dir(profile: "CharacterProfile", mode: str,
     if mode not in OUTPUT_MODES:
         raise ValueError(f"未知输出 mode: {mode!r},可用: {', '.join(OUTPUT_MODES)}")
     day = day or f"{_date.today():%Y%m%d}"
-    if profile.name == "heroine":
-        return root.joinpath("output", *_HEROINE_LEGACY_DIRS[mode], day)
     if profile.is_none:
         return root / "output" / "generic" / mode / day
     return root / "output" / "characters" / profile.name / mode / day
 
 
-def manga_state_file(profile: "CharacterProfile", root: Path = ROOT) -> Path:
-    """漫画续写状态: heroine 用历史 output/manga/story_state.json,
-    其他人物各自独立,避免换人物时话数/故事串话。"""
-    if profile.name == "heroine":
-        return root / "output" / "manga" / "story_state.json"
+def _manga_base(profile: "CharacterProfile", root: Path) -> Path:
     if profile.is_none:
-        return root / "output" / "generic" / "manga" / "story_state.json"
-    return (root / "output" / "characters" / profile.name
-            / "manga" / "story_state.json")
+        return root / "output" / "generic" / "manga"
+    return root / "output" / "characters" / profile.name / "manga"
+
+
+def manga_state_file(profile: "CharacterProfile", root: Path = ROOT) -> Path:
+    """漫画续写状态(新位置,写入只写这里):每人物各自独立,避免串话。
+
+    heroine: output/characters/heroine/manga/story_state.json
+    读取时新位置优先,旧 output/manga/story_state.json 兼容一次
+    (见 manga_state_candidates)。"""
+    return _manga_base(profile, root) / "story_state.json"
+
+
+def manga_state_candidates(profile: "CharacterProfile",
+                           root: Path = ROOT) -> list[Path]:
+    """读取候选:新位置优先;heroine 旧位置兼容一次(仅读取,不回写)。"""
+    candidates = [manga_state_file(profile, root=root)]
+    if profile.name == "heroine":
+        legacy = root / "output" / "manga" / "story_state.json"
+        if legacy not in candidates:
+            candidates.append(legacy)
+    return candidates
+
+
+def manga_log_file(profile: "CharacterProfile", root: Path = ROOT) -> Path:
+    """漫画运行日志(新生成写新目录):<manga目录>/daily.log。"""
+    return _manga_base(profile, root) / "daily.log"
 
 
 def _unknown(name: str, root: Path) -> ValueError:
@@ -378,6 +389,13 @@ def resolve_character2(value: str | None,
     candidate = path if path.is_absolute() else root / path
     if path.suffix.lower() in _IMAGE_EXTS or "/" in raw or "\\" in raw:
         if not candidate.exists():
+            # 旧目录已移回收站时,旧计划任务传的旧路径映射到统一人物包,
+            # 不依赖 assets/portrait* 存在。
+            normalized = raw.replace("\\", "/")
+            if "portrait_male" in normalized:
+                return resolve_character("male", root=root)
+            if "assets/portrait/" in normalized:
+                return resolve_character("heroine", root=root)
             raise ValueError(f"第二人物参考图不存在: {candidate}")
         is_male = "portrait_male" in raw.replace("\\", "/")
         return CharacterProfile(

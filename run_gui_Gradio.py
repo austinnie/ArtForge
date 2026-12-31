@@ -113,6 +113,14 @@ if __name__ == "__main__":
         with gr.Tab("女主生成"):
             with gr.Row():
                 with gr.Column(scale=1):
+                    try:
+                        sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+                        from character_resolver import available_characters
+                        _chars = available_characters(PROJECT_ROOT)
+                    except Exception:
+                        _chars = ["heroine", "male", "none"]
+                    h_character = gr.Dropdown(choices=_chars, value="heroine",
+                                              label="人物 (character)")
                     h_category = gr.Dropdown(
                         choices=["随机", "办公室", "运动", "瑜伽", "骑行", "日常", "居家", "出行", "海边"],
                         value="随机", label="生活类别")
@@ -127,18 +135,21 @@ if __name__ == "__main__":
                     h_gallery = gr.Gallery(label="生成结果", columns=4)
                     h_log = gr.Textbox(label="日志", lines=8, interactive=False)
 
-            def heroine_generate(category, source, count, strength, scene, outfit):
+            def heroine_generate(character, category, source, count, strength, scene, outfit):
                 import random
                 from datetime import date
                 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
                 import heroine_daily as hd
+                from character_resolver import output_dir, resolve_character
                 from skills.image_generator.skill import ImageGenerator
-                out = PROJECT_ROOT / "output" / "heroine" / f"{date.today():%Y%m%d}"
+                profile = resolve_character(character or "heroine",
+                                            root=PROJECT_ROOT)
+                out = output_dir(profile, "daily", root=PROJECT_ROOT)
                 out.mkdir(parents=True, exist_ok=True)
                 gen = ImageGenerator({"output_dir": str(out)})
                 rng = random.Random()
                 presets = hd.load_presets() if source != "life" else []
-                logs, imgs = [], []
+                logs, imgs = [f"character={profile.name} 输出目录: {out}"], []
                 if scene:
                     picks = [("自定义", scene, outfit or "日常修身服装")]
                 else:
@@ -152,7 +163,7 @@ if __name__ == "__main__":
                             seen.add(item)
                             picks.append(item)
                 for cat, sc, of in picks:
-                    r = gen.generate_portrait(sc, of or "与场景搭配的服装", strength=float(strength))
+                    r = gen.generate_portrait(sc, of or "与场景搭配的服装", strength=float(strength), character=profile.name)
                     path = r.get("result", {}).get("image_path")
                     logs.append(f"[{cat}] {of} / {sc} -> {path or r.get('error')}")
                     if path:
@@ -160,7 +171,7 @@ if __name__ == "__main__":
                 return imgs, "\n".join(logs)
 
             h_btn.click(fn=heroine_generate,
-                        inputs=[h_category, h_source, h_count, h_strength, h_scene, h_outfit],
+                        inputs=[h_character, h_category, h_source, h_count, h_strength, h_scene, h_outfit],
                         outputs=[h_gallery, h_log])
 
 

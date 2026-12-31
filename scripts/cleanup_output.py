@@ -7,7 +7,8 @@
     python scripts/cleanup_output.py --days 60 --apply   # 真正移动
 
 默认归档到 E:\\ArtForge_archive\\output_<日期>\\,移动后 output 只留近期。
-output/podcast 整体保留(state.json/章节状态不能动)。
+output/podcast 整体保留(state.json/章节状态不能动);
+任意层级的 story_state.json(漫画续写状态)一律排除,不归档。
 """
 import argparse
 import shutil
@@ -42,6 +43,9 @@ def main():
             continue
         # output 根目录的 json 是发布去重/历史状态,不能移走
         if len(rel.parts) == 1 and rel.suffix.lower() == ".json":
+            continue
+        # 漫画续写状态:新旧位置都不归档,归档了下一话会从头开始
+        if f.name == "story_state.json":
             continue
         if f.stat().st_mtime < cutoff:
             label = rel.parts[0] if len(rel.parts) > 1 else "(output根目录散文件)"

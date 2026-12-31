@@ -8,7 +8,7 @@
     python scripts/heroine_daily.py --count 8
     python scripts/heroine_daily.py --category 运动   # 只出某类
     python scripts/heroine_daily.py --scene "..." --outfit "..."
-输出: heroine=output/heroine/<日期>/; 人物包=output/characters/<name>/daily/<日期>/; none=output/generic/daily/<日期>/
+输出: 所有人物(含 heroine)=output/characters/<name>/daily/<日期>/; none=output/generic/daily/<日期>/
 """
 import argparse
 import random

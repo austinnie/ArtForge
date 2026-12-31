@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """通用人物专属画像流水线:授权照片 -> 人物包 -> (可选 LoRA 训练) -> 专属画像。
 
-现有女主的机制是「参考图锁脸」(assets/portrait/portrait.json +
+现有女主的机制是「参考图锁脸」(assets/characters/heroine/profile.json +
 scripts/portrait_reference.py)+ kohya 格式 LoRA 数据集
-(assets/portrait/dataset/10_heroine),并没有已训练的 LoRA 权重。
+(assets/characters/heroine/dataset/10_heroine),并没有已训练的 LoRA 权重。
+(旧 assets/portrait* 已移回收站,代码仅保留 fallback。)
 本脚本把这套抽成通用流水线,换一个人物即可用:
 
   # 1) 准备人物包(只处理本人或书面授权人物)
@@ -465,6 +466,9 @@ def cmd_prepare(args) -> int:
         "lora_weight": existing_profile.get("lora_weight") or 0.8,
     })
     character.pop("reference", None)
+    if new_status != "template":
+        # 转 ready 后清掉旧的 template 说明,避免 note/status 不一致
+        character.pop("note", None)
     if new_status == "template":
         character["note"] = (f"只有 {len(kept)} 张可用照片,status 保持 template;"
                              f"扩到 {MIN_IMAGES}-20 张后重新 prepare 转 ready")
@@ -651,9 +655,11 @@ def cmd_generate(args) -> int:
     print("references:", [str(p) for p in refs])
     print("strength:", args.strength,
           "| lora:", cfg["lora_path"] or "无,参考图锁脸")
-    from datetime import date as _date
-    out_dir = (ROOT / "output" / "characters" / slugify(args.name)
-               / "portrait" / f"{_date.today():%Y%m%d}")
+    # 输出目录统一走 resolver(与 daily/painting/pose/manga 同一规则)
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from character_resolver import output_dir, resolve_character
+    out_dir = output_dir(resolve_character(slugify(args.name)),
+                         "portrait", root=ROOT)
     print("输出目录:", out_dir)
     if args.dry_run:
         print("[dry-run] 未生图")

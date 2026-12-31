@@ -1,9 +1,11 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""整理模板库: assets/templates/{pose,style,face}/
+"""整理模板库: assets/templates/{pose,style,face}/(一次性历史整理脚本)
+
 - pose: assets/poses 全部54张
-- style: heroine_pose 的 media-generation 竖图 + painting 波普张
-- face: heroine 日常瑜伽/办公室精选 + portrait 参考图
+- style/face: 20261227 历史输出精选(旧 output/heroine* 目录,仅历史查找;
+  新生成已统一到 output/characters/heroine/<mode>/<日期>/,不要再往旧目录找新图)
+- face 参考图: assets/characters/heroine/references/(旧 assets/portrait 已移回收站)
 用法: python scripts/organize_templates.py
 """
 import shutil
@@ -37,7 +39,7 @@ for pat in ["img2img_01_*", "img2img_02_*", "img2img_06_*", "img2img_31_*",
             "img2img_4[0-7]_*"]:
     for f in daily.glob(pat):
         n["face"] += copy(f, TPL / "face")
-for f in (ROOT / "assets" / "portrait").glob("*.png"):
+for f in (ROOT / "assets" / "characters" / "heroine" / "references").glob("*.png"):
     n["face"] += copy(f, TPL / "face")
 
 print(f"模板库完成: pose={n['pose']} style={n['style']} face={n['face']} -> {TPL}")

@@ -3,12 +3,12 @@
 """女主绘画流水线: 把女主表现到古今中外各种画作里。
 
 维度: 年代/地区/流派 x 媒介 x 构图 x 场景,完全随机组合。
-脸部身份由 portrait 参考图锁定,画风随流派变化。
+脸部身份由人物参考图锁定,画风随流派变化。
 用法:
     python scripts/heroine_painting.py --count 6
     python scripts/heroine_painting.py --school 印象派 --count 4
     python scripts/heroine_painting.py --era 唐代
-输出: heroine=output/heroine_painting/<日期>/; 人物包=output/characters/<name>/painting/<日期>/; none=output/generic/painting/<日期>/
+输出: 所有人物(含 heroine)=output/characters/<name>/painting/<日期>/; none=output/generic/painting/<日期>/
 """
 import argparse
 import random

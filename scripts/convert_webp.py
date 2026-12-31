@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""把目录里 webp(有无扩展名都行)批量转 png。
-用法: python scripts/convert_webp.py output\heroine_pose\20261227
+r"""把目录里 webp(有无扩展名都行)批量转 png。
+用法: python scripts/convert_webp.py output\characters\heroine\pose\20261227
 """
 import sys
 from pathlib import Path

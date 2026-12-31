@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """漫画自动流水线: manga_script_writer 写故事 -> 云端出图(女主+男主锁脸,漫画风)
 -> manga_bubble_adder 气泡 -> manga_layout_editor 排版。每天 4 page,不生成 PDF。
-用法: python scripts/heroine_manga.py --auto --pages 4 --character2 assets/portrait_male/view_back.png
+用法: python scripts/heroine_manga.py --auto --pages 4 --character2 male
+输出: output/characters/<character>/manga/<日期>/;状态/日志同目录上一级
+      (story_state.json / daily.log),旧 output/manga/story_state.json 仅兼容读取。
 """
 import argparse, json, random, re, shutil, sys
 from datetime import date
@@ -252,13 +254,18 @@ def _episode_title(theme, panels, hook=""):
     return theme
 
 
-def load_state(state_f):
-    if state_f.exists():
-        try:
-            data = json.loads(state_f.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else {}
-        except Exception as e:
-            print(f"story_state 读取失败({e}),按新故事处理")
+def load_state(state_f, legacy_f=None):
+    """读取续写状态:新位置优先,旧位置兼容一次(只读,不回写旧位置)。"""
+    for candidate in (state_f, legacy_f):
+        if candidate is not None and candidate.exists():
+            if candidate != state_f:
+                print(f"story_state 新位置不存在,兼容读取旧位置: {candidate}")
+            try:
+                data = json.loads(candidate.read_text(encoding="utf-8"))
+                return data if isinstance(data, dict) else {}
+            except Exception as e:
+                print(f"story_state 读取失败({e}),按新故事处理")
+                return {}
     return {}
 
 
@@ -444,14 +451,15 @@ def main():
     ap.add_argument("--theme", default="")
     ap.add_argument("--character", default="heroine",
                     help="主角: heroine(默认女主) / 人物包名如 linxiaoman / none")
-    ap.add_argument("--character2", default="assets/portrait_male/view_back.png",
-                    help="第二人物: 图片路径(旧计划任务) / 人物包名 / male / none(单人漫画)")
+    ap.add_argument("--character2", default="male",
+                    help="第二人物: male(默认男主) / 人物包名 / 图片路径(旧计划任务兼容) / none(单人漫画)")
     ap.add_argument("--list-characters", action="store_true", help="列出可用人物后退出")
     ap.add_argument("--dry-run", action="store_true",
                     help="只打印人物/参考图/prompt 示例,不写故事、不生图、不推进话数")
     args = ap.parse_args()
 
     from character_resolver import (build_duo_prompt, format_character_list,
+                                    manga_log_file, manga_state_candidates,
                                     manga_state_file, output_dir,
                                     resolve_character, resolve_character2,
                                     select_refs)
@@ -482,7 +490,9 @@ def main():
 
     from markflow.cli.commands import execute_skill
     state_f = manga_state_file(character, root=ROOT)
-    prev = load_state(state_f)
+    _candidates = manga_state_candidates(character, root=ROOT)
+    prev = load_state(state_f,
+                      _candidates[1] if len(_candidates) > 1 else None)
     episode = int(prev.get("episode", 0) or 0) + 1
     theme = _theme_from_hook(prev, args.theme)
     previous = _previous_brief(prev)
@@ -507,11 +517,11 @@ def main():
     for i, p in enumerate(panels, 1):
         print(f"  第{i}页: {p['scene']} | 对白: {p.get('dialogue', '')}")
 
-    # 出图: 云端参考图锁脸
+    # 出图: 云端参考图锁脸;中间图与成品同目录,不再落 output/images
     from skills.image_generator.skill import ImageGenerator
-    gen = ImageGenerator()
     out = output_dir(character, "manga", root=ROOT)
     out.mkdir(parents=True, exist_ok=True)
+    gen = ImageGenerator({"output_dir": str(out)})
     print(f"输出目录: {out}")
     # 不用随机漫画模板参考图(会带入多格/气泡/乱字),不用瑜伽脸型图(会带入瑜伽姿势);
     # raw 每人只传1张参考图锁脸;character2=none 时单人,都 none 时文生图。
@@ -622,6 +632,17 @@ def main():
          "character2": character2.name if character2 else "none",
          "last_dialogue": last_dialogue, "scenes": panels},
         ensure_ascii=False, indent=2), encoding="utf-8")
+    # 运行日志新生成写新目录(计划任务 stdout 重定向不在此改,见报告)
+    try:
+        log_f = manga_log_file(character, root=ROOT)
+        log_f.parent.mkdir(parents=True, exist_ok=True)
+        with log_f.open("a", encoding="utf-8") as fh:
+            fh.write(f"{date.today().isoformat()} episode={episode} "
+                     f"theme={theme} character={character.name} "
+                     f"character2={character2.name if character2 else 'none'} "
+                     f"sheet={sheet}\n")
+    except Exception as e:
+        print(f"daily.log 写入失败(不影响出图): {e}")
     print(f"流水线完成: {sheet}")
 
 
