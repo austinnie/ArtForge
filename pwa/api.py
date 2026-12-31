@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit6"
+BUILD_ID = "20261231-submit7"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -161,6 +161,7 @@ if _PWA_USER and _PWA_PASS:
                 or path.startswith("/api/skills/image/")
                 or path.startswith("/api/heroine/file/")
                 or path.startswith("/api/manga/file/")
+                or path.startswith("/api/video/file/")
                 or not path.startswith("/api/")):
             return await call_next(request)
 
@@ -1880,6 +1881,7 @@ def gallery_download(idx: int):
 HEROINE_TASKS: dict = {}
 SKILL_TASKS: dict = {}
 MANGA_TASKS: dict = {}
+VIDEO_TASKS: dict = {}
 class SkillRequest(BaseModel):
     skill: str
     image: Optional[str] = None        # base64 外部上传(无原目录,落 generic/characters)
@@ -2018,7 +2020,7 @@ def list_characters():
             output_dirs[mode] = str(d.relative_to(PROJECT_ROOT)).replace("\\", "/")
         items.append({"name": profile.name, "label": profile.label,
                       "status": profile.status, "output_dirs": output_dirs})
-    return {"characters": items, "modes": list(HEROINE_MODES), "manga": True}
+    return {"characters": items, "modes": list(HEROINE_MODES), "manga": True, "video": True}
 
 
 # 自定义场景智能规划:短词(如「室内瑜伽」)只扩写环境还不够,模型会
@@ -2977,6 +2979,223 @@ async def _run_manga(tid: str, req: MangaRequest):
         t["status"] = "error"; t["error"] = str(e); t["message"] = "失败"
         t["result"] = {"character": req.character, "character2": req.character2,
                        "images": [], "error": str(e)}
+
+# ============================================================
+# ---------- 视频页:复用 skills/video_generator Agnes 引擎 ----------
+# ============================================================
+
+_VIDEO_ASPECTS = {
+    "9:16": (720, 1280), "16:9": (1280, 720), "1:1": (768, 768),
+    "3:4": (768, 1024), "4:3": (1024, 768),
+}
+
+class VideoRequest(BaseModel):
+    prompt: str = ""                 # 提示词/动作描述
+    scene: str = ""                  # 场景(可选,与 prompt 合并)
+    character: str = "none"          # none/人物包名;选人物且未上传参考图时用人物包参考图
+    reference_image: Optional[str] = None  # base64 图生视频参考图(手机上传)
+    duration: int = 10               # 目标总时长秒 10/20/30/60
+    segments: int = 1                # 段数 1-6,多段自动合并
+    aspect: str = "9:16"
+    client_request_id: Optional[str] = None
+
+@app.post("/api/video")
+async def video(req: VideoRequest):
+    if req.reference_image and len(req.reference_image) > 12_000_000:
+        raise HTTPException(413, "参考图过大，请压缩后重试（前端应自动压缩到长边1280）")
+    req.prompt = str(req.prompt or "").strip()[:500]
+    req.scene = str(req.scene or "").strip()[:200]
+    if not req.prompt and not req.scene:
+        raise HTTPException(400, "请填写提示词或场景")
+    if req.duration not in (10, 20, 30, 60):
+        raise HTTPException(400, "duration 须为 10/20/30/60 秒")
+    if not (1 <= int(req.segments) <= 6):
+        raise HTTPException(400, "segments 须为 1-6")
+    if req.aspect not in _VIDEO_ASPECTS:
+        raise HTTPException(400, "aspect 须为 " + "/".join(_VIDEO_ASPECTS))
+    character = str(req.character or "none").strip() or "none"
+    if character != "none":
+        try:
+            profile = _resolver().resolve_character(character, root=PROJECT_ROOT)
+        except Exception as e:
+            raise HTTPException(400, f"人物不存在: {character} ({e})")
+        character = profile.name
+    req.character = character
+    tid = _new_task(VIDEO_TASKS, "video")
+    _task_log("video_accepted", task_id=tid,
+              client_request_id=req.client_request_id,
+              character=req.character, duration=req.duration,
+              segments=req.segments, aspect=req.aspect,
+              has_reference=bool(req.reference_image))
+    asyncio.create_task(_run_video(tid, req))
+    out = _video_out_dir(req.character)
+    return {"task_id": tid, "build": BUILD_ID, "status": "pending",
+            "character": req.character, "duration": req.duration,
+            "segments": req.segments, "aspect": req.aspect,
+            "output_dir": str(out),
+            "client_request_id": req.client_request_id}
+
+def _video_out_dir(character: str) -> Path:
+    date = datetime.now().strftime("%Y%m%d")
+    if character and character != "none":
+        return (PROJECT_ROOT / "output" / "characters"
+                / _safe_segment(character, "character") / "video" / date)
+    return PROJECT_ROOT / "output" / "videos" / date
+
+@app.get("/api/video/task/{task_id}")
+def video_status(task_id: str):
+    return _task_response(VIDEO_TASKS, task_id)
+
+@app.get("/api/video/file/{task_id}")
+def video_file(task_id: str):
+    t = VIDEO_TASKS.get(task_id)
+    if not t or t["status"] != "done":
+        raise HTTPException(404, "not ready")
+    res = t.get("result") or {}
+    path = Path(res.get("video_path") or "")
+    if not path.exists() or path.stat().st_size == 0:
+        raise HTTPException(404, "video file missing")
+    return FileResponse(path, media_type="video/mp4",
+                        filename=res.get("download_name") or _download_name(
+                            "video", path, task_id),
+                        content_disposition_type="inline")
+
+async def _run_video(tid: str, req: VideoRequest):
+    """线程跑 VideoGenerator(Agnes 文生/图生视频,多段合并),日志映射进度。
+    引擎不可用/生成失败明确报错,不假装成功。"""
+    t = VIDEO_TASKS[tid]
+    def P(p, msg=""):
+        if p > t.get("progress", 0):
+            t["progress"] = p
+        if msg:
+            t["message"] = msg
+    try:
+        t["status"] = "running"; P(3, "视频准备中…")
+        out = _video_out_dir(req.character)
+        out.mkdir(parents=True, exist_ok=True)
+        width, height = _VIDEO_ASPECTS[req.aspect]
+        segments = int(req.segments)
+        segment_duration = max(5, min(10, -(-int(req.duration) // segments)))
+        total_duration = segment_duration * segments
+
+        def _do():
+            from PIL import Image as PILImage
+            ref_img = None
+            ref_source = ""
+            if req.reference_image:
+                raw = base64.b64decode(req.reference_image.split(",", 1)[-1])
+                ref_img = PILImage.open(io.BytesIO(raw)).convert("RGB")
+                ref_source = "upload"
+            prompt = "，".join(x for x in (req.scene, req.prompt) if x)
+            if req.character != "none":
+                sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+                from character_resolver import (build_solo_prompt,
+                                                resolve_character, select_refs)
+                profile = resolve_character(req.character, root=PROJECT_ROOT)
+                if ref_img is None:
+                    refs = select_refs(profile, scene=prompt, outfit="", count=1)
+                    if not refs:
+                        raise RuntimeError(f"人物 {req.character} 没有可用参考图")
+                    ref_img = PILImage.open(str(refs[0])).convert("RGB")
+                    ref_source = "character"
+                try:
+                    identity = build_solo_prompt(profile, scene=prompt, outfit="")
+                except Exception:
+                    identity = f"人物:{profile.label}"
+                prompt = ("参考图中的同一位人物,保持脸型五官与身份不变,单人出镜,"
+                          "不要出现第二个人或克隆人。" + identity
+                          + "。视频内容:" + prompt)
+            elif ref_img is not None:
+                prompt = ("以参考图为首帧,保持人物/主体与构图连贯自然运动。"
+                          "视频内容:" + prompt)
+            prompt += "。画面连贯,镜头运动平稳,无文字无水印无字幕。"
+            P(8, "连接 Agnes 视频引擎…")
+            from skills.video_generator.skill import VideoGenerator
+            gen = VideoGenerator({
+                "engine": "agnes", "output_dir": str(out),
+                "segment_duration": segment_duration,
+                "video_width": width, "video_height": height,
+            })
+            if not getattr(gen, "_video_engine", None):
+                raise RuntimeError(
+                    "Agnes 视频引擎不可用:请检查 .env 的 AGNES_API_KEY / "
+                    "AGNES_VIDEO_MODEL 配置后重启 PWA")
+            # 捕获引擎日志映射段进度
+            class _H(logging.Handler):
+                def emit(self, record):
+                    try:
+                        line = record.getMessage()
+                    except Exception:
+                        return
+                    logger.info("[video %s] %s", tid[:8], line)
+                    m = re.search(r"第\s*(\d+)\s*/\s*(\d+)\s*段", line)
+                    if m:
+                        n, total = int(m.group(1)), max(1, int(m.group(2)))
+                        P(10 + int(70 * (n - 1) / total),
+                          f"生成第{n}/{total}段…")
+                    elif "段完成" in line:
+                        P(min(85, t.get("progress", 0) + 5), line[:80])
+                    elif "冷却" in line:
+                        P(t.get("progress", 0), line[:80])
+                    elif "合并" in line:
+                        P(88, "合并视频片段…")
+                    elif "等待完成" in line or "任务已提交" in line:
+                        P(15, "Agnes 已受理,等待生成…")
+            handler = _H()
+            root_logger = logging.getLogger()
+            root_logger.addHandler(handler)
+            try:
+                P(10, f"提交 Agnes 视频任务({total_duration}秒/{segments}段)…")
+                result = gen.generate(
+                    prompt=prompt, duration=total_duration,
+                    segment_duration=segment_duration,
+                    width=width, height=height, reference_image=ref_img)
+            finally:
+                root_logger.removeHandler(handler)
+            return result, prompt, ref_source
+
+        loop = asyncio.get_running_loop()
+        try:
+            result, prompt, ref_source = await asyncio.wait_for(
+                loop.run_in_executor(None, _do), timeout=29 * 60)
+        except asyncio.TimeoutError:
+            raise RuntimeError(
+                "视频生成超过29分钟未返回,已停止等待;任务可能仍在后台运行,"
+                "请稍后到输出目录查看: " + str(out))
+        if not isinstance(result, dict) or result.get("status") != "success":
+            err = (result or {}).get("error") or result
+            raise RuntimeError(f"Agnes 视频生成失败: {err}")
+        data = result.get("result") or {}
+        path = Path(data.get("video_path") or "")
+        if not path.is_absolute():
+            path = (PROJECT_ROOT / path).resolve()
+        if not path.exists() or path.stat().st_size == 0:
+            raise RuntimeError("视频生成返回成功但未找到 MP4 文件: " + str(path))
+        actual_segments = int(data.get("segments") or segments)
+        base = f"video_{req.character}" if req.character != "none" else "video"
+        t["result"] = {
+            "character": req.character, "prompt": prompt,
+            "scene": req.scene, "aspect": req.aspect,
+            "width": width, "height": height,
+            "duration": data.get("duration", total_duration),
+            "segments": actual_segments, "segments_requested": segments,
+            "partial": actual_segments < segments,
+            "ref_source": ref_source,
+            "video_path": str(path), "video_name": path.name,
+            "video_url": f"/api/video/file/{tid}",
+            "download_name": _download_name(base, path, tid),
+            "size_bytes": path.stat().st_size,
+            "elapsed": data.get("elapsed"),
+            "output_dir": str(out), "output_rel": _output_rel(out),
+        }
+        t["status"] = "done"; t["progress"] = 100
+        t["message"] = ("完成" if actual_segments >= segments else
+                        f"完成(部分段失败:{actual_segments}/{segments}段)")
+    except Exception as e:
+        logger.error(f"video 失败: {e}\n{traceback.format_exc()}")
+        t["status"] = "error"; t["error"] = str(e); t["message"] = "失败"
+        t["result"] = {"character": req.character, "error": str(e)}
+
 
 async def _run_heroine(tid: str, req: HeroineRequest):
     t = HEROINE_TASKS[tid]

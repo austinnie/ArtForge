@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit6">
+<meta name="artforge-build" content="20261231-submit7">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit6</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit7</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit6</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit7</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -314,6 +314,7 @@
 	<button class="tab-btn" data-tab="gallery">📚 作品</button>
     <button class="tab-btn" data-tab="heroine">👩 女主</button>
     <button class="tab-btn" data-tab="manga">📖 漫画</button>
+    <button class="tab-btn" data-tab="video">🎬 视频</button>
     <button class="tab-btn" data-tab="game">🎮 养成</button>
     <button class="tab-btn" data-tab="skills">🧩 Skills</button>
     <button class="tab-btn" data-tab="config">⚙️ 配置</button>
@@ -682,6 +683,36 @@
   <div id="mGallery" style="display:grid;grid-template-columns:1fr;gap:10px;margin-top:10px"></div>
 </div>
 
+
+<!-- ============ 页：视频 ============ -->
+<div class="page" id="page-video">
+  <h3>🎬 视频生成</h3>
+  <div style="color:#888;font-size:13px;margin-bottom:10px">Agnes 文生视频 / 参考图图生视频。选人物且未上传参考图时,用人物包参考图锁脸;多段自动合并。生成较慢,请保持页面打开看进度。</div>
+  <div class="field"><label>人物（可选）</label>
+    <select id="vCharacter"><option value="none">无（纯文生/图生视频）</option></select></div>
+  <div class="field"><label>提示词 / 动作</label>
+    <textarea id="vPrompt" rows="3" placeholder="如:她在樱花树下转身微笑,头发被微风吹起,镜头缓慢推进"></textarea></div>
+  <div class="field"><label>场景（可选）</label>
+    <input type="text" id="vScene" list="vScenes" placeholder="如 海边日落 / 咖啡馆窗边">
+    <datalist id="vScenes"><option value="海边日落"></option><option value="樱花公园"></option><option value="咖啡馆窗边"></option><option value="雨后街道"></option><option value="图书馆"></option><option value="雪山滑雪场"></option><option value="古镇夜游"></option><option value="河边骑行"></option><option value="美术馆"></option><option value="日式茶室"></option><option value="汉服园林"></option><option value="城市夜景"></option></datalist></div>
+  <div class="field"><label>参考图片（可选,指定则图生视频）</label>
+    <input type="file" id="vRefImage" accept="image/*">
+    <img id="vRefPreview" class="ref-preview" alt="视频参考图预览" style="display:none;max-width:100%;border-radius:8px;margin-top:6px">
+    <div id="vRefInfo" style="color:#888;font-size:13px;word-break:break-all"></div></div>
+  <div class="field"><label>总时长</label>
+    <select id="vDuration"><option value="10">10 秒</option><option value="20">20 秒</option><option value="30">30 秒</option><option value="60">60 秒</option></select></div>
+  <div class="field"><label>段数（多段自动合并,段间有冷却）</label>
+    <input type="number" id="vSegments" value="1" min="1" max="6"></div>
+  <div class="field"><label>画幅</label>
+    <select id="vAspect"><option value="9:16">竖屏 9:16</option><option value="16:9">横屏 16:9</option><option value="1:1">方形 1:1</option><option value="3:4">竖版 3:4</option><option value="4:3">横版 4:3</option></select></div>
+  <div class="field"><label>输出目录</label>
+    <div id="vOutDir" style="color:#888;font-size:13px;word-break:break-all">output/videos/</div></div>
+  <button class="btn-primary" id="vBtn" onclick="runVideo()">生成视频</button>
+  <div class="progress" id="vProgress"><div class="progress-bar" id="vBar"></div></div>
+  <div class="progress-msg" id="vMsg"></div>
+  <div id="vResult" style="margin-top:10px"></div>
+</div>
+
 <!-- ============ 页：女主养成游戏 ============ -->
 <div class="page" id="page-game">
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
@@ -762,7 +793,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit6';
+const BUILD_ID = '20261231-submit7';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -1963,7 +1994,9 @@ async function loadCharacters() {
     const mSel = $('#mCharacter'), mSel2 = $('#mCharacter2');
     if (mSel) { const v=mSel.value||'heroine'; mSel.innerHTML=opts; if ([...mSel.options].some(o=>o.value===v)) mSel.value=v; }
     if (mSel2) { const v=mSel2.value||'male'; mSel2.innerHTML='<option value="none">无（单人漫画）</option>'+opts; if ([...mSel2.options].some(o=>o.value===v)) mSel2.value=v; }
-    updateHeroineOutDir(); updateMangaOutDir();
+    const vSel = $('#vCharacter');
+    if (vSel) { const v=vSel.value||'none'; vSel.innerHTML='<option value="none">无（纯文生/图生视频）</option>'+opts; if ([...vSel.options].some(o=>o.value===v)) vSel.value=v; }
+    updateHeroineOutDir(); updateMangaOutDir(); updateVideoOutDir();
   } catch (e) { if(!e.__auth_failed) $('#hMsg').textContent='人物列表加载失败(保留默认 heroine): '+e.message; }
 }
 function updateHeroineOutDir() {
@@ -2079,6 +2112,84 @@ async function runManga() {
         + (res.hook ? ' · 钩子:' + res.hook : '')
         + (res.output_dir ? ' · ' + res.output_dir : '');
       if (res.output_dir) $('#mOutDir').textContent = res.output_dir;
+      btn.disabled = false;
+    }, (err) => { msg.textContent = '失败: ' + err; btn.disabled = false; });
+  } catch (e) { if (!e.__auth_failed) msg.textContent = '失败: ' + e.message; btn.disabled = false; }
+}
+
+
+// ============================================================
+// 视频生成
+// ============================================================
+function updateVideoOutDir() {
+  const name = ($('#vCharacter')||{}).value || 'none';
+  const el = $('#vOutDir'); if (!el) return;
+  el.textContent = name === 'none' ? 'output/videos/<日期>/'
+    : 'output/characters/' + name + '/video/<日期>/';
+}
+document.addEventListener('change', (e) => {
+  if (!e.target) return;
+  if (e.target.id === 'vCharacter') updateVideoOutDir();
+  if (e.target.id === 'vRefImage') {
+    const f = e.target.files && e.target.files[0];
+    const prev = $('#vRefPreview'), info = $('#vRefInfo');
+    if (!f) { if (prev) prev.style.display='none'; if (info) info.textContent=''; return; }
+    cacheFileBlob(f); // 选图当下立即读入内存,避免之后 content URI 失效
+    if (info) info.textContent = '已选: ' + f.name + ' · ' + (f.size/1048576).toFixed(2) + ' MB（图生视频）';
+    cacheFileBlob(f).then((blob) => {
+      if (prev) { prev.src = URL.createObjectURL(blob || f); prev.style.display='block'; }
+    }).catch(() => { if (info) info.textContent += '（预览失败,提交时再试）'; });
+  }
+});
+async function runVideo() {
+  const msg = $('#vMsg'), box = $('#vResult'), btn = $('#vBtn');
+  const prompt = $('#vPrompt').value.trim(), scene = $('#vScene').value.trim();
+  if (!prompt && !scene) { msg.textContent = '失败: 请填写提示词或场景'; return; }
+  box.innerHTML = ''; btn.disabled = true;
+  setProgress('vBar','vMsg',0,'提交视频任务…');
+  try {
+    const body = {
+      prompt: prompt, scene: scene,
+      character: $('#vCharacter').value || 'none',
+      duration: parseInt($('#vDuration').value) || 10,
+      segments: Math.min(6, Math.max(1, parseInt($('#vSegments').value) || 1)),
+      aspect: $('#vAspect').value || '9:16',
+    };
+    const refFile = $('#vRefImage').files && $('#vRefImage').files[0];
+    if (refFile) {
+      setProgress('vBar','vMsg',1,'正在压缩参考图…');
+      body.reference_image = await compressImageFile(refFile, 1280, 0.82,
+        {previewEl: $('#vRefPreview'),
+         onWarn: (m) => setProgress('vBar','vMsg',1,m)});
+    }
+    setProgress('vBar','vMsg',2,'正在提交到服务器…');
+    const submit = await submitTask('/api/video', body, '提交视频任务');
+    if (submit.output_dir) $('#vOutDir').textContent = submit.output_dir;
+    setProgress('vBar','vMsg',3,'✅ 服务端已收到，任务 ' + submit.task_id.slice(0,8) + ' 生成中（Agnes 视频较慢）…');
+    pollTask('/api/video', submit.task_id, 'vBar', 'vMsg', async (tid, result) => {
+      const res = result || {};
+      const url = res.video_url || ('/api/video/file/' + tid);
+      const dlName = res.download_name || downloadName('video', tid, '.mp4');
+      const vid = document.createElement('video');
+      vid.controls = true; vid.playsInline = true; vid.preload = 'metadata';
+      vid.style.cssText = 'width:100%;border-radius:8px;background:#000;min-height:180px';
+      vid.src = url;
+      const cap = document.createElement('div');
+      cap.style.cssText = 'font-size:13px;color:#888;word-break:break-all;margin-top:6px';
+      cap.textContent = [res.character && res.character!=='none' ? '人物:'+res.character : '',
+        res.duration ? res.duration+'秒' : '',
+        res.segments ? res.segments+'段' : '',
+        res.aspect || '',
+        res.size_bytes ? (res.size_bytes/1048576).toFixed(2)+'MB' : '',
+        res.partial ? '⚠️部分段失败' : '',
+        res.output_dir || ''].filter(Boolean).join(' · ');
+      const dl = document.createElement('a');
+      dl.href = url; dl.download = dlName; dl.textContent = '下载 MP4';
+      dl.style.cssText = 'display:block;text-align:center;padding:8px';
+      vid.onerror = () => { cap.textContent = '视频在线播放加载失败,请点下方下载 MP4 查看。' + cap.textContent; };
+      box.appendChild(vid); box.appendChild(cap); box.appendChild(dl);
+      msg.textContent = '完成 · ' + dlName;
+      if (res.output_dir) $('#vOutDir').textContent = res.output_dir;
       btn.disabled = false;
     }, (err) => { msg.textContent = '失败: ' + err; btn.disabled = false; });
   } catch (e) { if (!e.__auth_failed) msg.textContent = '失败: ' + e.message; btn.disabled = false; }
