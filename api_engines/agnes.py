@@ -35,11 +35,9 @@ class AgnesEngine:
         "vision": "agnes-2.5-flash",               # ✅ 官方文档：agnes-2.5-flash 支持视觉
     }
     
-    # ✅ Agnes 官方服务路由（按优先级排序）
+    # ✅ 只用主路由，不使用中国/备用路由
     ROUTES = [
-        "https://apihub.agnes-ai.com/v1",   # 国际服务（主）
-        "https://apihub.agnes-ai.cn/v1",    # 国际服务（备用）
-        "https://api.agnes-ai.cn/v1",       # 中国服务
+        "https://apihub.agnes-ai.com/v1",   # 国际服务（主，唯一）
     ]
     
     def __init__(
@@ -66,15 +64,20 @@ class AgnesEngine:
         """
         self.api_key = api_key
         
-        # ✅ 设置基础 URL
-        if base_url:
-            self.base_url = base_url
-        else:
-            self.base_url = self.ROUTES[0]  # 默认主路由
+        # ✅ 只用主路由：外部传入的其它 base_url 一律忽略
+        if base_url and base_url.rstrip("/") != self.ROUTES[0]:
+            print(f"⚠️ 忽略非主路由 base_url={base_url}，只用主路由 {self.ROUTES[0]}")
+        self.base_url = self.ROUTES[0]
         
         # ✅ 记录当前使用的路由索引
         self._current_route_index = 0
         self._failed_routes = set()
+        self._route_cooldown_until = {}
+        self._auth_incompatible_routes = set()
+        # 成功路由记忆（进程内跨引擎实例共享；重启后仍从主路由开始）
+        if getattr(AgnesEngine, "_last_good_route", None) in self.ROUTES:
+            self._current_route_index = self.ROUTES.index(AgnesEngine._last_good_route)
+            self.base_url = AgnesEngine._last_good_route
         
         # 各能力模型配置
         self.image_model = image_model or model or self.DEFAULT_MODELS["text-to-image"]
@@ -102,39 +105,45 @@ class AgnesEngine:
         
         print(f"🔍 Agnes AI 引擎初始化")
         print(f"🔍 API 地址: {self.base_url}")
-        print(f"🔍 备用路由: {self.ROUTES[1:]}")
+        print(f"🔍 路由: 只用主路由（无备用/中国路由）")
         print(f"🔍 图像模型: {self.image_model}")
         print(f"🔍 文本模型: {self.text_model}")
         print(f"🔍 视频模型: {self.video_model}")
     
+    _last_good_route = None
+
+    def _route_order(self):
+        routes=list(self.ROUTES)
+        good=getattr(AgnesEngine,"_last_good_route",None)
+        if good in routes:
+            routes.remove(good); routes.insert(0,good)
+        elif self.base_url in routes:
+            routes.remove(self.base_url); routes.insert(0,self.base_url)
+        return routes
+
     def _get_working_route(self) -> str:
-        """获取可用的路由"""
-        # 如果有当前路由且未失败，直接使用
-        if self._current_route_index < len(self.ROUTES):
-            route = self.ROUTES[self._current_route_index]
-            if route not in self._failed_routes:
+        now=time.time()
+        for route in self._route_order():
+            if route in self._auth_incompatible_routes: continue
+            if self._route_cooldown_until.get(route,0) <= now:
+                self._current_route_index=self.ROUTES.index(route); self.base_url=route
                 return route
-        
-        # 尝试其他路由
-        for i, route in enumerate(self.ROUTES):
-            if route not in self._failed_routes:
-                self._current_route_index = i
-                self.base_url = route
-                print(f"🔄 切换到备用路由: {route}")
-                return route
-        
-        # 所有路由都失败，重置并返回第一个
-        print("⚠️ 所有路由均不可用，重置路由列表...")
-        self._failed_routes.clear()
-        self._current_route_index = 0
-        self.base_url = self.ROUTES[0]
-        return self.ROUTES[0]
-    
-    def _mark_route_failed(self, route: str):
-        """标记路由为失败"""
+        route=self._route_order()[0]
+        self._current_route_index=self.ROUTES.index(route); self.base_url=route
+        return route
+
+    def _mark_route_failed(self, route: str, cooldown: float = 30):
         self._failed_routes.add(route)
-        print(f"⚠️ 路由 {route} 已标记为不可用")
-    
+        self._route_cooldown_until[route]=time.time()+cooldown
+        print(f"⚠️ 路由 {route} 暂时不可用，冷却 {cooldown:g}s")
+
+    def _mark_route_success(self, route: str):
+        AgnesEngine._last_good_route=route
+        self.base_url=route
+        self._current_route_index=self.ROUTES.index(route)
+        self._failed_routes.discard(route)
+        self._route_cooldown_until.pop(route,None)
+
     def _get_size(self, width: int, height: int) -> str:
         """获取支持的尺寸"""
         size = f"{width}x{height}"
@@ -159,86 +168,53 @@ class AgnesEngine:
         data: Dict[str, Any],
         timeout: int = 120,
     ) -> Dict[str, Any]:
-        """发送请求到 Agnes AI API（带路由切换）"""
+        """发送请求：只走主路由；503/502/504 退避重试主路由，失败提示稍后重试。"""
         if not self.api_key:
             raise ValueError("请设置 AGNES_API_KEY")
-        
-        # 限速
         elapsed = time.time() - self.last_request_time
         if elapsed < self.min_interval:
             time.sleep(self.min_interval - elapsed)
-        
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json"
-        }
-        
-        # ✅ 尝试多个路由
-        max_attempts = len(self.ROUTES) * 2
-        for attempt in range(max_attempts):
-            route = self._get_working_route()
-            url = f"{route}/{endpoint.lstrip('/')}"
-            
-            try:
-                response = requests.post(
-                    url,
-                    headers=headers,
-                    json=data,
-                    timeout=timeout
-                )
-                
-                self.last_request_time = time.time()
-                
-                # ✅ 503 错误 - 服务不可用，切换路由
-                if response.status_code == 503:
-                    print(f"⚠️ 路由 {route} 返回 503，尝试切换...")
-                    self._mark_route_failed(route)
-                    time.sleep(1)
-                    continue
-                
-                # ✅ 429 错误 - 限流，等待后重试
-                if response.status_code == 429:
-                    print(f"⚠️ 请求限流 (429)，等待后重试...")
-                    time.sleep(3)
-                    continue
-                
-                if response.status_code != 200:
-                    error_detail = {}
-                    try:
-                        error_detail = response.json()
-                    except:
-                        pass
-                    
-                    if error_detail:
-                        error_msg = error_detail.get('error', {}).get('message', str(error_detail))
-                    else:
-                        error_msg = response.text[:200]
-                    
-                    raise Exception(f"Agnes AI API 调用失败 (状态码 {response.status_code}): {error_msg}")
-                
-                return response.json()
-                
-            except requests.exceptions.ConnectionError:
-                print(f"⚠️ 路由 {route} 连接失败，尝试切换...")
-                self._mark_route_failed(route)
-                time.sleep(1)
-                continue
-                
-            except requests.exceptions.Timeout:
-                print(f"⚠️ 路由 {route} 超时，尝试切换...")
-                self._mark_route_failed(route)
-                time.sleep(1)
-                continue
-                
-            except requests.exceptions.RequestException as e:
-                if attempt == max_attempts - 1:
-                    raise Exception(f"Agnes AI 请求失败: {e}")
-                print(f"⚠️ 请求异常 (尝试 {attempt+1}/{max_attempts}): {e}")
-                time.sleep(2)
-                continue
-        
-        raise Exception("Agnes AI 所有路由均不可用，请稍后重试")
-    
+        headers={"Authorization":f"Bearer {self.api_key}","Content-Type":"application/json"}
+        errors=[]
+        # 只走主路由，最多 2 次（首次+退避重试一次）
+        for route in self._route_order():
+            if route in self._auth_incompatible_routes:
+                errors.append(f"{route}: 令牌不通用(401/403，已跳过)"); continue
+            url=f"{route}/{endpoint.lstrip('/')}"
+            for attempt in range(2):
+                try:
+                    response=requests.post(url,headers=headers,json=data,timeout=timeout)
+                    self.last_request_time=time.time()
+                    if response.status_code==200:
+                        self._mark_route_success(route)
+                        return response.json()
+                    try: detail=response.json()
+                    except Exception: detail={}
+                    msg=(detail.get('error',{}) or {}).get('message',str(detail)) if detail else response.text[:200]
+                    if response.status_code in (502,503,504):
+                        errors.append(f"{route}: HTTP {response.status_code} {msg}")
+                        print(f"⚠️ 路由 {route} 返回 {response.status_code}（服务暂时不可用）")
+                        if attempt==0:
+                            wait=5
+                            print(f"⏳ {wait}s 后重试同一路由...")
+                            time.sleep(wait); continue
+                        self._mark_route_failed(route,cooldown=30); break
+                    if response.status_code==429:
+                        wait=float(response.headers.get('Retry-After') or (5 if attempt==0 else 15))
+                        errors.append(f"{route}: HTTP 429 限流")
+                        print(f"⚠️ 请求限流 (429)，{wait:g}s 后重试...")
+                        if attempt==0: time.sleep(wait); continue
+                        break
+                    if response.status_code in (401,403):
+                        raise Exception(f"Agnes 主路由鉴权失败 (HTTP {response.status_code}): {msg}。请检查 AGNES_API_KEY 是否有效/过期")
+                    raise Exception(f"Agnes AI API 调用失败 (路由 {route}，状态码 {response.status_code}): {msg}")
+                except (requests.exceptions.ConnectionError,requests.exceptions.Timeout) as e:
+                    errors.append(f"{route}: {type(e).__name__}")
+                    print(f"⚠️ 路由 {route} 连接/超时失败: {type(e).__name__}")
+                    if attempt==0: time.sleep(5); continue
+                    self._mark_route_failed(route,cooldown=30); break
+        raise Exception("Agnes 主路由暂时失败（多为 503 服务暂时不可用；不代表 Key 无效），请稍后重试。详情: "+"；".join(errors))
+
     def _download_image(self, image_url: str) -> Image.Image:
         """下载图片"""
         if image_url.startswith("data:image"):
