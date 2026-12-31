@@ -428,7 +428,7 @@ def cmd_prepare(args) -> int:
     candidates.sort(key=lambda c: (
         c["priority_rank"] is None,
         c["priority_rank"] if c["priority_rank"] is not None else 0,
-        -c["sharpness"]))
+        -c["sharpness"], c["path"].name))
     if max_images and max_images > 0:
         kept, overflow = candidates[:max_images], candidates[max_images:]
     else:
@@ -523,7 +523,7 @@ def cmd_prepare(args) -> int:
         if not eligible:
             eligible = pool  # 合格图不足时兜底,理由里写明
             for c in eligible:
-                if "兜底入选" not in c["_ref_reasons"]:
+                if not any("兜底入选" in r for r in c["_ref_reasons"]):
                     c["_ref_reasons"].append("合格图不足兜底入选")
         pick = max(eligible, key=_adjusted)
         pick["_ref_final"] = round(_adjusted(pick), 1)
@@ -538,13 +538,33 @@ def cmd_prepare(args) -> int:
         {"file": c["path"].name, "score": c.get("_ref_final", c["_ref_score"]),
          "reasons": c["_ref_reasons"]} for c in selected]
     # 入选 references 排到 kept 最前(写 references 取前 N),其余按清晰度
-    rest = sorted(pool, key=lambda c: -c["sharpness"])
+    rest = sorted(pool, key=lambda c: (-c["sharpness"], c["path"].name))
     kept = selected + rest
 
     refs_dir = out / "references"
     dataset_dir = out / "dataset" / f"{args.repeat}_{name}"
     for d in (refs_dir, dataset_dir, out / "training", out / "lora"):
         d.mkdir(parents=True, exist_ok=True)
+
+    # 清理上次 prepare 的生成物,避免残留混入训练/参考池:
+    # dataset/<repeat>_<name> 是 prepare 生成目录,清其中图片+caption
+    # (含旧版具名残留如 face_standard.jpg);其它扩展名/子目录不动。
+    # references 只清生成命名 <name>_NN.png,具名模板图(face_*.png 等)
+    # 保留(模板播种 input 仍可能用到),profile 不再引用即不生效。
+    # input 永不动。
+    cleaned = []
+    for f in sorted(dataset_dir.iterdir()):
+        if f.is_file() and f.suffix.lower() in IMAGE_EXTS | {".txt"}:
+            f.unlink()
+            cleaned.append(f"dataset/{dataset_dir.name}/{f.name}")
+    ref_pat = re.compile(rf"^{re.escape(name)}_\d+\.png$", re.IGNORECASE)
+    for f in sorted(refs_dir.iterdir()):
+        if f.is_file() and ref_pat.match(f.name):
+            f.unlink()
+            cleaned.append(f"references/{f.name}")
+    report["cleaned_stale"] = cleaned
+    if cleaned:
+        print(f"  清理上次生成残留 {len(cleaned)} 个文件")
 
     ref_names = []
     for i, c in enumerate(kept, 1):
@@ -695,6 +715,22 @@ def cmd_check(args) -> int:
     imgs = sorted(ds.glob("*.jpg")) if ds.exists() else []
     caps = [p for p in imgs if p.with_suffix(".txt").exists()]
     print(f"dataset: {len(imgs)} 图 / {len(caps)} caption ({cfg['dataset']})")
+    # dataset 与上次 prepare report 的 kept 一致性:残留/缺失都报错
+    report_file = out / "quality_report.json"
+    if report_file.exists():
+        try:
+            kept_items = json.loads(
+                report_file.read_text(encoding="utf-8")).get("kept", [])
+        except Exception:
+            kept_items = []
+        expected = {item.get("as") for item in kept_items if item.get("as")}
+        actual = {p.stem for p in imgs}
+        if expected and actual != expected:
+            print(f"不一致:dataset {len(actual)} 图 != report kept "
+                  f"{len(expected)} 张;多余 {sorted(actual - expected)} "
+                  f"缺失 {sorted(expected - actual)}")
+            print("重跑 prepare 清理残留后再生效")
+            ok = False
     print(f"status={cfg['status']} trigger={cfg['trigger']} glasses={cfg['glasses']} "
           f"lora={cfg['lora_path'] or '无(参考图锁脸)'}")
     if cfg["status"] == "template":
