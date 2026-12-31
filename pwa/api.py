@@ -64,7 +64,40 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit19"
+class _ConnResetNoiseFilter(logging.Filter):
+    """隧道/手机断开的 WinError 10054 是正常断连,不刷屏 traceback。"""
+    def filter(self, record):
+        msg = record.getMessage()
+        if "ConnectionResetError" in msg or "WinError 10054" in msg \
+                or "_call_connection_lost" in msg:
+            return False
+        exc = record.exc_info[1] if record.exc_info else None
+        if isinstance(exc, ConnectionResetError):
+            return False
+        return True
+
+for _h in logging.getLogger().handlers:
+    _h.addFilter(_ConnResetNoiseFilter())
+logging.getLogger("asyncio").addFilter(_ConnResetNoiseFilter())
+
+def _install_conn_reset_handler():
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    _prev = loop.get_exception_handler()
+    def _handler(loop, context):
+        exc = context.get("exception")
+        if isinstance(exc, ConnectionResetError) or \
+                "10054" in str(context.get("message", "")):
+            return  # 客户端断连,静默
+        if _prev:
+            _prev(loop, context)
+        else:
+            loop.default_exception_handler(context)
+    loop.set_exception_handler(_handler)
+
+BUILD_ID = "20261231-submit22"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -126,6 +159,11 @@ def _task_log(event: str, **fields) -> None:
 # ============================================================
 
 app = FastAPI(title="ArtForge API", version="2.0.0")
+
+@app.on_event("startup")
+async def _startup_conn_reset():
+    _install_conn_reset_handler()
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -2762,6 +2800,31 @@ def _face_crop_ref(ref_path, out_dir) -> str:
         logger.warning(f"脸部裁剪失败,回退原参考图 {src}: {e}")
         return str(src)
 
+def _video_face_crop_ref(ref_path, out_dir) -> str:
+    """视频身份参考专用紧裁剪:只留脸/发型,去掉躯干姿态和背景。
+
+    旧裁剪中央62%×顶部52%对全身瑜伽图仍含躯干/手臂/室内背景,
+    模型把姿态一起锁住。紧裁剪中央44%×顶部36%,再放大到512。
+    """
+    from PIL import Image
+    src = Path(ref_path)
+    try:
+        with Image.open(src) as im:
+            im = im.convert("RGB")
+            w, h = im.size
+            cw, ch = int(w * 0.44), int(h * 0.36)
+            x0 = max(0, (w - cw) // 2)
+            crop = im.crop((x0, 0, x0 + cw, ch))
+            crop = crop.resize((512, max(256, int(512 * crop.height / crop.width))))
+            dst_dir = Path(out_dir) / ".face_refs"
+            dst_dir.mkdir(parents=True, exist_ok=True)
+            dst = dst_dir / f"{src.stem}_video_face.jpg"
+            crop.save(dst, quality=92)
+            return str(dst)
+    except Exception as e:
+        logger.warning(f"视频脸部紧裁剪失败,回退普通裁剪 {src}: {e}")
+        return _face_crop_ref(ref_path, out_dir)
+
 class HeroineRequest(BaseModel):
     character: str = "heroine"  # 人物名(/api/characters),none=不锁人物
     mode: str = "daily"         # daily / painting / pose / portrait
@@ -3077,7 +3140,9 @@ def _video_img_strength(req):
     if getattr(req, "keep_pose", False):
         return 0.35
     ref = max(0.1, min(0.9, float(getattr(req, "ref_strength", 0.35))))
-    return round(max(0.45, min(0.9, 1.0 - ref)), 2)
+    # Agnes 对 strength 不敏感且参考图牵引强:身份模式最低0.75,
+    # ref_strength越低越按分镜(0.2->0.9, 0.35->0.83, 0.9->0.75)
+    return round(max(0.75, min(0.95, 1.0 - ref * 0.5)), 2)
 
 class VideoRequest(BaseModel):
     prompt: str = ""                 # 提示词/动作描述
@@ -3609,10 +3674,10 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         base_refs = [None, None]
         if req.reference_image:
             up = _save_upload(req.reference_image, "_upload_ref.jpg")
-            base_refs[0] = up if req.keep_pose else _face_crop_ref(up, kf_dir)
+            base_refs[0] = up if req.keep_pose else _video_face_crop_ref(up, kf_dir)
         if req.reference_image2:
             up2 = _save_upload(req.reference_image2, "_upload_ref2.jpg")
-            base_refs[1] = up2 if req.keep_pose else _face_crop_ref(up2, kf_dir)
+            base_refs[1] = up2 if req.keep_pose else _video_face_crop_ref(up2, kf_dir)
         profiles = [None, None]; identity = ""
         sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
         from character_resolver import (build_duo_prompt, build_solo_prompt,
@@ -3626,18 +3691,20 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                                    count=1)
                 if not refs:
                     raise RuntimeError(f"人物 {cname} 没有可用参考图")
-                base_refs[idx] = _face_crop_ref(refs[0], kf_dir)
+                base_refs[idx] = _video_face_crop_ref(refs[0], kf_dir)
         base_refs = [x for x in base_refs if x]
         two_people = len(base_refs) >= 2 or req.character2 != "none" \
             or bool(req.reference_image2)
-        if profiles[0] is not None and profiles[1] is not None:
-            identity = build_duo_prompt(profiles[0], profiles[1], scene="")
-        elif profiles[0] is not None or profiles[1] is not None:
-            only = profiles[0] or profiles[1]
-            try:
-                identity = build_solo_prompt(only, scene="", outfit="")
-            except Exception:
-                identity = f"人物:{only.label}"
+        # 身份只取 identity/body/negative,不带 profile 默认场景/服装/视角,
+        # 否则默认日常场景与分镜场景冲突,模型回退参考图室内姿态。
+        _id_parts = []
+        for _prof in profiles:
+            if _prof is not None:
+                _id_parts.append("。".join(x for x in (
+                    getattr(_prof, "identity", ""),
+                    getattr(_prof, "body", ""),
+                    getattr(_prof, "negative", "")) if x))
+        identity = "。".join(_id_parts)
         from skills.image_generator.skill import ImageGenerator
         img_gen = ImageGenerator({"output_dir": str(kf_dir)})
         solo = (("exactly two people in the frame, no third person, "
@@ -3650,16 +3717,38 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                  "no clone. 画面中只能有一个人,保持参考图同一人的脸型五官"
                  "与身份不变,优雅得体、美而不色情,无文字无水印。"))
 
+        def _expand_scene(scene, desc):
+            text = f"{scene} {desc}"
+            extra = []
+            if "骑行" in text:
+                extra.append("户外河边骑行道,完整自行车入镜,双手扶车把双脚踩踏板,河水树木远山,自然日光,运动休闲服装,全身动态抓拍")
+            if "游泳" in text:
+                extra.append("户外泳池边,蓝色池水和泳道线,日常泳池休闲服装,明亮日光,全身")
+            if "温泉" in text or "足汤" in text:
+                extra.append("温泉小镇休息区,木质长椅和茶杯,日常休闲服装,窗外小镇街道")
+            if "酒店" in text:
+                extra.append("酒店大堂和休息区窗边,沙发茶几,日常优雅服装")
+            if "吃饭" in text or "喝酒" in text or "餐厅" in text:
+                extra.append("餐厅餐桌,菜肴和酒杯,暖色灯光,日常优雅服装")
+            return "。".join(extra)
+
         def make_keyframe(desc, scene, ref_path, label):
-            prompt = (solo + ("" if req.keep_pose else
-                              _video_identity_prompt(two_people))
-                      + identity + f"。场景:{scene or '与故事一致'}。画面:{desc}")
+            # 场景/动作放最前面,身份约束在后;明确禁止参考图姿态场景
+            prompt = (f"场景:{scene or '与故事一致'}。{_expand_scene(scene, desc)}。画面:{desc}。"
+                      + solo + ("" if req.keep_pose else
+                                _video_identity_prompt(two_people)
+                                + "不要室内瑜伽姿态,不要复制参考图的"
+                                  "室内背景和服装,除非分镜明确要求瑜伽。")
+                      + identity)
+            logger.info(f"[keyframe {label}] strength="
+                        f"{_video_img_strength(req)} prompt={prompt[:220]}")
             refs = ref_path if isinstance(ref_path, list) else \
                 ([ref_path] if ref_path else [])
             try:
                 if refs:
                     r = img_gen.generate_from_image(
-                        prompt, refs, strength=_video_img_strength(req))
+                        prompt, refs, strength=_video_img_strength(req),
+                        width=width, height=height)
                 else:
                     r = img_gen.generate(prompt)
                 path = (r.get("result") or {}).get("image_path") \
@@ -3821,6 +3910,30 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                 if t.get("cancel_requested"):
                     raise RuntimeError("已取消整个视频任务") from e
                 logger.warning(f"story 镜头{i+1} 全部方案失败: {e}")
+                # 最后防线:ffmpeg 用 keyframe 补这一段,不整任务失败;
+                # 已有段+补段一起合并交付。补段也失败才记 failed,
+                # 后面仍用已有段合并部分成功。
+                try:
+                    seg_path = _ffmpeg_shot()
+                    seg_files.append(seg_path)
+                    shot["segment_path"] = seg_path
+                    shot["engine"] = "ffmpeg"
+                    if "ffmpeg" not in engines_used:
+                        engines_used.append("ffmpeg")
+                    t["engine"] = "+".join(engines_used)
+                    warnings.append(
+                        f"镜头{i+1} 云端失败,已用 ffmpeg keyframe 补段: {e}")
+                    _task_log("video_segment_completed", task_id=tid,
+                              segment=i + 1, provider="ffmpeg_fill",
+                              path=str(seg_path))
+                    P(32 + int(55 * (i + 1) / len(shots)),
+                      f"镜头{i+1}/{len(shots)}已用 ffmpeg 补段完成…")
+                    if i < len(shots) - 1:
+                        import time as _t; _t.sleep(3)
+                    continue
+                except Exception as fe:
+                    logger.warning(f"story 镜头{i+1} ffmpeg 补段也失败: {fe}")
+                    warnings.append(f"镜头{i+1} ffmpeg 补段失败: {fe}")
                 failed.append(i + 1)
                 _task_log("video_segment_failed", task_id=tid,
                           segment=i + 1, error=str(e))
@@ -3832,7 +3945,12 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         if not seg_files:
             raise RuntimeError("全部镜头视频生成失败: "
                                + "; ".join(warnings))
-        P(90, "合并视频片段…")
+        if failed:
+            warnings.append(
+                f"部分成功:已生成{len(seg_files)}/{len(shots)}段,"
+                f"失败镜头{failed},用已有段合并交付")
+        P(90, "合并视频片段…" if not failed else
+          f"部分成功合并已有{len(seg_files)}段…")
         final = out / f"story_{stamp}_{tid[:6]}.mp4"
         if not _merge_mp4_reencode(seg_files, final):
             warnings.append("合并失败,已交付第一段视频,各段在 segments 目录")

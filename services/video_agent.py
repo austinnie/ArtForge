@@ -279,9 +279,32 @@ class VideoAgent:
                 self.skip_event.clear()  # 每方案开始前清旧跳过信号
             self.progress(f"Agent 路由:{cand['label']}({cand['reason']})…")
             started = time.time()
+            # Agnes 队列满时不要傻等 15 分钟:后面还有 Magic Hour/ffmpeg
+            # 可用方案时,排队超过上限自动跳过切下一方案。
+            _watchdog = None
+            if pid == "agnes" and self.skip_event is not None:
+                _later = [c["id"] for c in self.plan
+                          if c["enabled"] and c["id"] not in self.dead
+                          and c["id"] in callbacks
+                          and self.plan.index(c) > self.plan.index(cand)]
+                if _later:
+                    _limit = float(os.getenv(
+                        "AGNES_QUEUE_SKIP_SEC", "60") or 60)
+                    _done = threading.Event()
+                    _watchdog = _done
+                    def _skip_later(limit=_limit, later=_later, done=_done):
+                        if not done.wait(limit):
+                            self.progress(
+                                f"Agnes 排队超过{int(limit)}秒,"
+                                f"自动跳过切下一方案({'/'.join(later)})…")
+                            self.skip_event.set()
+                    threading.Thread(
+                        target=_skip_later, daemon=True).start()
             try:
                 result = callbacks[pid]()
             except Exception as e:
+                if _watchdog is not None:
+                    _watchdog.set()
                 msg = _redact(e)
                 record_result(self.root, pid, False, msg)
                 self.decisions.append(
@@ -291,7 +314,7 @@ class VideoAgent:
                 errors.append(f"{pid}: {msg}")
                 if _is_content_filter(msg) or any(
                         k in msg for k in ("video_queue_full", "队列满",
-                                           "排队等待超过上限", "401", "403",
+                                           "排队等待超过上限", "401", "403", "429", "1305", "访问量过大",
                                            "引擎不可用", "未配置")):
                     self.dead.add(pid)
                 if "已取消" in msg:
@@ -309,6 +332,10 @@ class VideoAgent:
                                   "Agent 自动切下一可用方案…")
                     continue
                 continue
+            if _watchdog is not None:
+                _watchdog.set()
+            if self.skip_event is not None:
+                self.skip_event.clear()
             record_result(self.root, pid, True)
             self.decisions.append(
                 {"provider": pid, "label": label, "status": "ok",
