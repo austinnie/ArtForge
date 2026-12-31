@@ -1466,73 +1466,335 @@ def list_characters():
     return {"characters": items, "modes": list(HEROINE_MODES)}
 
 
-# 自定义短场景扩写:短词(如「骑行」)在图生图里太弱,会被参考图的
-# 坐姿/椅子/灰背景压过。扩写成含动作、环境、构图、光线与明确排除项
-# 的完整场景描述,再配合降低 strength 与脸部裁剪参考图。
-_CUSTOM_SCENE_EXPANSIONS = (
-    (("骑行", "骑车", "自行车", "单车", "cycling", "bicycle"),
-     "户外河边自行车道上正在骑行,她骑在一辆完整清晰的自行车上,"
-     "双手握住车把,双脚踩在脚踏上蹬踏前行,身体随骑行自然前倾,"
-     "自行车车轮、车架和把手完整入镜,背景是河面、绿树和远山,"
-     "自然日光,动态抓拍,全身构图。明确不要椅子、不要影棚、"
-     "不要灰色背景、不要办公室坐姿、不要站着摆拍"),
-    (("跑步", "晨跑", "慢跑", "running", "jogging"),
-     "户外公园步道上正在跑步,双臂自然摆动,双脚离地呈跑步动态,"
-     "背景是绿树和湖面,清晨自然光,全身动态抓拍。"
-     "明确不要椅子、不要影棚、不要灰色背景、不要站着摆拍"),
-    (("游泳", "泳池", "swimming"),
-     "户外泳池中正在游泳,身体在水面中呈游泳动作,水花自然,"
-     "背景是蓝色泳池和遮阳伞,明亮自然光,动态抓拍。"
-     "明确不要椅子、不要影棚、不要灰色背景"),
-    (("瑜伽", "yoga"),
-     "明亮瑜伽教室或户外草坪上正在做瑜伽动作,姿态舒展标准,"
-     "瑜伽垫完整入镜,柔和自然光,全身构图。"
-     "明确不要椅子、不要影棚灰背景、不要办公室"),
-    (("登山", "爬山", "徒步", "hiking"),
-     "山间步道上正在徒步登山,背着小背包迈步上行,"
-     "背景是山峦、松林和云海,自然日光,全身构图。"
-     "明确不要椅子、不要影棚、不要灰色背景"),
-    (("海边", "沙滩", "海滩", "beach"),
-     "海边沙滩上赤脚沿水线行走,海浪轻拍脚边,海风吹动发丝,"
-     "背景是海面与天空,自然日光,全身构图。"
-     "明确不要椅子、不要影棚、不要灰色背景"),
-    (("咖啡", "咖啡馆", "cafe"),
-     "温馨咖啡馆里坐在窗边小桌旁,手边有咖啡杯,窗外街道虚化,"
-     "暖色自然光,半身构图。明确不要影棚灰背景、不要办公室"),
-    (("办公室", "办公", "office"),
-     "现代办公室落地窗前站立,背景是办公桌与城市窗景,"
-     "明亮自然光,全身构图。明确不要影棚灰背景"),
-    (("厨房", "做饭", "烹饪", "kitchen"),
-     "明亮家庭厨房里正在做饭,手持锅铲,灶台与食材完整入镜,"
-     "暖色自然光,半身构图。明确不要影棚灰背景"),
-    (("滑雪", "skiing"),
-     "雪山滑雪场雪道上正在滑雪,双手持雪杖,雪板溅起雪花,"
-     "背景是雪山与松林,明亮自然光,全身动态抓拍。"
-     "明确不要椅子、不要影棚、不要灰色背景"),
-    (("跳舞", "舞蹈", "芭蕾", "dancing", "ballet"),
-     "明亮舞蹈教室里正在起舞,手臂舒展,裙摆随动作飘动,"
-     "落地镜与木地板入镜,柔和自然光,全身动态构图。"
-     "明确不要椅子、不要影棚灰背景"),
-    (("打球", "网球", "羽毛球", "篮球", "tennis"),
-     "户外球场上正在运动击球,动作舒展有力,球拍与球完整入镜,"
-     "背景是球网与绿树,自然日光,全身动态抓拍。"
-     "明确不要椅子、不要影棚、不要灰色背景"),
+# 自定义场景智能规划:短词(如「室内瑜伽」)只扩写环境还不够,模型会
+# 退化成同一种站立摆拍。每个场景类别配专属姿态池,同批姿态不重复,
+# 跨批次按历史最久未用优先;环境、机位、表情、发型同步微变化。
+# 姿态均为优雅得体、动作清晰可辨的描述,保持美而不色情。
+_CUSTOM_SCENE_PROFILES = (
+    {"label": "骑行", "keywords": ("骑行", "骑车", "自行车", "单车", "cycling", "bicycle"),
+     "outfit": "合体骑行运动装配运动鞋",
+     "avoid": "明确不要椅子、不要影棚、不要灰色背景、不要办公室坐姿、不要站着摆拍",
+     "envs": ("户外河边自行车道,河面、绿树与远山入镜,自然日光",
+              "林荫绿道,斑驳树影洒在路面,清晨柔和阳光",
+              "海滨骑行道,远处海面与蓝天白云,微风轻拂"),
+     "poses": (("侧面蹬踏", "骑在完整清晰的自行车上侧面蹬踏前行,双手握把,双脚踩脚踏,车轮车架完整入镜"),
+               ("迎面骑来", "骑着自行车迎面而来,双手握把身体微前倾,笑看镜头,整车完整入镜"),
+               ("回眸减速", "骑行中减速回眸看向镜头,一脚轻点地面保持平衡,自行车完整入镜"),
+               ("爬坡站骑", "上坡时微微站起踩踏,双手握把,姿态有力舒展,自行车完整入镜"),
+               ("转弯倾斜", "沿弯道骑行身体自然倾斜,双手握把目视前方,动态感强"),
+               ("下坡滑行", "下坡滑行双脚停在脚踏上,发丝被风吹起,表情放松愉悦"),
+               ("推车漫步", "推着自行车沿河边步道漫步,一手扶车把,侧头看向镜头"),
+               ("停车靠栏", "把自行车靠在河边栏杆旁,单手扶车座站立,背景河面开阔"))},
+    {"label": "跑步", "keywords": ("跑步", "晨跑", "慢跑", "running", "jogging"),
+     "outfit": "合体跑步运动装配跑鞋",
+     "avoid": "明确不要椅子、不要影棚、不要灰色背景、不要站着摆拍",
+     "envs": ("户外公园湖边步道,绿树与湖面入镜,清晨自然光",
+              "林荫跑道,阳光透过树叶,空气清新",
+              "河滨步道,远山与河面开阔,黄昏暖光"),
+     "poses": (("侧面大步", "侧面大步奔跑,双臂自然摆动,一脚离地,动态抓拍"),
+               ("迎面跑来", "迎面跑向镜头,步伐轻盈,笑容自然"),
+               ("回眸慢跑", "慢跑中回眸看向镜头,马尾随步伐摆动"),
+               ("起跑姿态", "起跑预备姿态,身体前倾重心压低,专注看向前方"),
+               ("冲刺瞬间", "加速冲刺,步幅打开,衣角与发丝飞扬"),
+               ("跑后拉伸", "跑后扶栏杆做小腿拉伸,姿态舒展放松"),
+               ("系鞋带", "蹲下系跑鞋鞋带,抬头看向镜头微笑"),
+               ("擦汗休息", "跑后站在湖边擦汗喝水,呼吸平复,表情满足"))},
+    {"label": "游泳", "keywords": ("游泳", "泳池", "swimming"),
+     "outfit": "得体连体泳装",
+     "avoid": "明确不要椅子、不要影棚、不要灰色背景",
+     "envs": ("户外泳池,蓝色池水与遮阳伞入镜,明亮自然光",
+              "室内恒温泳池,大窗透进天光,水面波光粼粼",
+              "度假酒店泳池,棕榈树与躺椅在远处虚化,午后阳光"),
+     "poses": (("自由泳划水", "在泳道中自由泳划水,一臂出水前伸,水花自然,脸部清晰"),
+               ("蛙泳抬头", "蛙泳中抬头换气看向镜头,双臂划水,水面齐肩"),
+               ("仰泳漂浮", "仰泳漂浮在水面,双臂交替划水,表情放松"),
+               ("池边坐姿", "坐在泳池边双脚浸在水中轻踢水花,双手撑在身侧"),
+               ("浅水站立", "站在浅水区水没过腰,双手轻拨水面,笑看镜头"),
+               ("扶梯入水", "扶着泳池扶梯缓步入水,回头看向镜头"),
+               ("出发台预备", "站在出发台上做入水预备姿态,身体微弓专注前方"),
+               ("水中回眸", "在水中转身回眸,湿发贴在肩头,水珠晶莹"))},
+    {"label": "瑜伽", "keywords": ("瑜伽", "yoga"),
+     "outfit": "合体瑜伽服",
+     "avoid": "明确不要灰墙、不要假草地、不要影棚、不要办公室、不要只是笔直站立摆拍",
+     "envs": ("明亮瑜伽教室,浅色木地板,整面大窗透进自然光,瑜伽垫完整铺开,角落有绿植",
+              "简约瑜伽工作室,镜面墙与木地板,柔和天光,瑜伽垫与瑜伽砖整齐摆放",
+              "家中客厅落地窗前,木地板与浅色地毯,阳光洒在瑜伽垫上,沙发书架在背景虚化"),
+     "envs_outdoor": ("清晨公园草坪,真实草地与大树入镜,瑜伽垫铺在草地上,柔和晨光",
+                      "湖边木质平台,湖面与远山开阔,瑜伽垫完整入镜,微风轻拂",
+                      "海边沙滩平坦处,海浪在远处,瑜伽垫铺在细沙上,清晨柔光"),
+     "poses": (("树式", "树式站立,一脚掌贴在另一腿内侧,双手在头顶合十,姿态稳定优雅,全身入镜"),
+               ("战士二式", "战士二式,双腿前后大步打开屈膝,双臂向两侧平举舒展,目光看向指尖"),
+               ("三角式", "三角式,双腿打开身体侧弯,一手扶小腿一手向上伸展,线条修长"),
+               ("下犬式", "下犬式,双手双脚撑地身体呈倒V形,背部平直延展,侧面全身入镜"),
+               ("猫牛式", "猫牛式跪姿,双手撑地,背部随呼吸起伏舒展,侧面入镜"),
+               ("坐姿扭转", "坐姿脊柱扭转,盘坐在瑜伽垫上上身转向一侧,双手轻扶膝盖,回眸看镜头"),
+               ("鸽子式", "鸽子式,一腿前屈一腿向后伸展,上身挺直双手撑地,姿态优雅,侧面入镜"),
+               ("桥式", "桥式仰卧屈膝,臀部抬起双手交握于身下,线条舒展,侧面入镜"),
+               ("半月式", "半月式单腿站立,另一腿向后抬起与身体成直线,一手扶瑜伽砖一手上举"),
+               ("眼镜蛇式", "眼镜蛇式俯卧撑起上身,双臂微屈,目光平视前方,姿态舒展"))},
+    {"label": "登山", "keywords": ("登山", "爬山", "徒步", "hiking"),
+     "outfit": "户外徒步装配登山鞋与小背包",
+     "avoid": "明确不要椅子、不要影棚、不要灰色背景",
+     "envs": ("山间步道,山峦松林与云海入镜,自然日光",
+              "溪谷木栈道,溪水与绿苔岩石,清凉林荫",
+              "山顶观景台,群山连绵云雾缭绕,视野开阔"),
+     "poses": (("迈步上行", "背小背包沿石阶迈步上行,手持登山杖,全身入镜"),
+               ("回眸等候", "在步道转弯处回眸看向镜头,单手扶背包肩带"),
+               ("山顶张臂", "站在山顶张开双臂迎风,背景云海群山"),
+               ("溪边休整", "坐在溪边岩石上休息喝水,双脚轻晃"),
+               ("扶栏远眺", "扶着观景台栏杆远眺群山,侧脸清晰"),
+               ("跨步过溪", "踩着溪中石块跨步过溪,双臂微张保持平衡"),
+               ("林间穿行", "穿行松林小径,阳光透过枝叶洒在身上"),
+               ("看地图", "站在路标旁展开地图查看路线,抬头微笑"))},
+    {"label": "海边", "keywords": ("海边", "沙滩", "海滩", "beach"),
+     "outfit": "清爽夏日连衣裙",
+     "avoid": "明确不要椅子、不要影棚、不要灰色背景",
+     "envs": ("海边沙滩,海浪轻拍岸边,海面与天空开阔,自然日光",
+              "礁石海岸,浪花拍打礁石,远处灯塔入镜",
+              "黄昏海滩,晚霞映红海面,沙滩泛着暖光"),
+     "poses": (("沿水线行走", "赤脚沿水线行走,海浪轻拍脚边,裙摆被海风吹起"),
+               ("回眸一笑", "在沙滩上转身回眸,发丝飞扬,笑容明亮"),
+               ("拾贝壳", "弯腰拾起一枚贝壳,抬头看向镜头展示"),
+               ("张臂迎风", "面对大海张开双臂,闭眼感受海风"),
+               ("坐沙滩看海", "坐在沙滩上抱膝看海,侧脸宁静"),
+               ("踩浪花", "小跑踩进浅浪里,水花溅起,表情愉悦"),
+               ("扶帽远眺", "单手扶住草帽远眺海面,海风吹动裙摆"),
+               ("礁石站立", "站在平坦礁石上,背景浪花与灯塔,姿态挺拔"))},
+    {"label": "咖啡馆", "keywords": ("咖啡", "咖啡馆", "cafe"),
+     "outfit": "温柔针织衫配长裙",
+     "avoid": "明确不要影棚灰背景、不要办公室",
+     "envs": ("温馨咖啡馆窗边,木桌与咖啡杯入镜,窗外街道虚化,暖色自然光",
+              "复古咖啡馆,书架与暖黄吊灯,皮质座椅,氛围安静",
+              "街角露天咖啡座,遮阳伞与绿植,午后阳光"),
+     "poses": (("窗边品咖", "坐在窗边双手捧咖啡杯轻啜,目光看向窗外"),
+               ("看书", "坐在桌边翻看一本书,咖啡杯在手边,神情专注"),
+               ("托腮微笑", "单手托腮看向镜头微笑,桌面有拉花咖啡"),
+               ("推门而入", "推开咖啡馆玻璃门走进来,回头看向镜头"),
+               ("吧台点单", "站在吧台前点单,侧身回眸"),
+               ("写手帐", "在桌边写手帐,笔尖停顿抬头微笑"),
+               ("抱杯取暖", "双手抱着热咖啡杯取暖,肩膀微缩,表情满足"),
+               ("窗边侧脸", "坐在窗边侧脸望向街道,光影柔和"))},
+    {"label": "办公室", "keywords": ("办公室", "办公", "office"),
+     "outfit": "干练修身职业装",
+     "avoid": "明确不要影棚灰背景",
+     "envs": ("现代办公室落地窗前,办公桌与城市窗景入镜,明亮自然光",
+              "开放式办公区,绿植与玻璃隔断,同事工位在背景虚化",
+              "会议室长桌旁,白板与投影屏入镜,光线明亮"),
+     "poses": (("窗前站立", "站在落地窗前抱臂看向镜头,姿态干练自信"),
+               ("抱文件行走", "抱着文件夹走过办公区,步伐利落,回眸微笑"),
+               ("桌边讲解", "站在会议桌边手持翻页笔讲解,目光自信"),
+               ("敲键盘", "坐在工位前敲键盘,侧头看向镜头"),
+               ("接电话", "站在窗边接电话,另一手轻扶窗框"),
+               ("端咖啡", "端着咖啡杯走过走廊,笑容明亮"),
+               ("白板书写", "在白板上写字后转身看向镜头,马克笔在手"),
+               ("伸懒腰", "在工位旁起身伸懒腰,表情放松"))},
+    {"label": "厨房", "keywords": ("厨房", "做饭", "烹饪", "kitchen"),
+     "outfit": "居家针织衫配围裙",
+     "avoid": "明确不要影棚灰背景",
+     "envs": ("明亮家庭厨房,灶台与食材完整入镜,暖色自然光",
+              "原木风厨房,吊柜与绿植,窗边阳光洒在台面",
+              "开放式厨房岛台,餐具与新鲜蔬菜摆放整齐"),
+     "poses": (("颠勺炒菜", "手持锅铲颠勺炒菜,蒸汽升腾,回头微笑"),
+               ("切菜", "在案板前切蔬菜,刀工利落,侧脸专注"),
+               ("尝味道", "用小勺尝一口汤,表情满足点头"),
+               ("端盘上桌", "双手端着菜盘走向餐桌,笑容明亮"),
+               ("揉面团", "在台面揉面团,手上沾着面粉,抬头微笑"),
+               ("洗水果", "在水槽边洗草莓,水珠晶莹,侧头看镜头"),
+               ("系围裙", "转身系围裙带子,回眸看向镜头"),
+               ("开冰箱", "打开冰箱挑选食材,探头回望"))},
+    {"label": "滑雪", "keywords": ("滑雪", "skiing"),
+     "outfit": "修身滑雪服配雪镜",
+     "avoid": "明确不要椅子、不要影棚、不要灰色背景",
+     "envs": ("雪山滑雪场雪道,雪山与松林入镜,明亮自然光",
+              "林间雪道,雪松夹道,阳光在雪面闪烁",
+              "山顶雪原,云海在脚下,视野辽阔"),
+     "poses": (("侧滑转弯", "双板侧滑转弯,雪杖点地,雪花溅起,动态抓拍"),
+               ("直滑迎面", "迎面直滑而来,双膝微屈,笑容明亮"),
+               ("回眸停驻", "横板停在雪道边回眸,雪杖撑地"),
+               ("腾空小跳", "越过小雪丘腾空,双板离地,姿态舒展"),
+               ("坐雪休息", "坐在雪地上调整雪鞋绑带,抬头微笑"),
+               ("举杖欢呼", "站在山顶高举雪杖欢呼,背景云海"),
+               ("林间穿行", "在雪松林间蛇形滑行,身姿灵活"),
+               ("摘雪镜", "停下摘下雪镜挂在额头,看向镜头"))},
+    {"label": "舞蹈", "keywords": ("跳舞", "舞蹈", "芭蕾", "dancing", "ballet"),
+     "outfit": "优雅舞蹈练功服配长裙",
+     "avoid": "明确不要椅子、不要影棚灰背景、不要只是笔直站立摆拍",
+     "envs": ("明亮舞蹈教室,落地镜与木地板入镜,柔和自然光",
+              "剧场舞台,幕布与追光,氛围优雅",
+              "落地窗舞蹈工作室,阳光洒在木地板上"),
+     "poses": (("阿拉贝斯克", "阿拉贝斯克舞姿,一腿向后高抬,双臂舒展,线条优雅"),
+               ("旋转瞬间", "旋转中裙摆飞扬,单脚点地,动态抓拍"),
+               ("踮脚伸展", "踮起脚尖双臂向上伸展,如天鹅展翅"),
+               ("侧身下腰", "侧身优雅下腰,一臂划出弧线,姿态柔美"),
+               ("把杆压腿", "扶把杆压腿拉伸,上身前倾舒展"),
+               ("跳跃腾空", "小跳腾空双腿打开,裙摆飘起"),
+               ("回眸定格", "舞步定格回眸看向镜头,一臂高举"),
+               ("坐地拉伸", "坐在木地板上劈叉拉伸,上身挺直微笑"))},
+    {"label": "球类运动", "keywords": ("打球", "网球", "羽毛球", "篮球", "tennis"),
+     "outfit": "合体运动装配运动鞋",
+     "avoid": "明确不要椅子、不要影棚、不要灰色背景、不要站着摆拍",
+     "envs": ("户外球场,球网与绿树入镜,自然日光",
+              "室内体育馆,木地板与高窗天光",
+              "黄昏球场,夕阳拉长影子,氛围热烈"),
+     "poses": (("挥拍击球", "挥拍击球瞬间,手臂舒展,球拍与球完整入镜"),
+               ("发球抛球", "抛球发球,身体后仰蓄力,目光锁定球"),
+               ("网前截击", "网前截击,身体前探球拍前伸,反应敏捷"),
+               ("底线抽球", "底线大力抽球,转体挥拍,动态感强"),
+               ("跳起扣杀", "跳起扣杀,身体腾空手臂高举"),
+               ("擦汗休息", "坐在场边长椅擦汗喝水,球拍靠在腿边"),
+               ("捡球回眸", "弯腰捡球回眸看向镜头,笑容明亮"),
+               ("胜利举拍", "赢球后高举球拍欢呼,表情兴奋"))},
 )
 
+# 机位/表情/发型微变化池:同批不重复轮换,避免同批图一个模子。
+_CUSTOM_CAMERAS = ("侧前方全身机位,环境完整入镜", "正面偏侧全身机位",
+                   "侧面全身机位,线条清晰", "三分之二侧脸机位,背景清晰",
+                   "稍低角度全身机位,线条修长", "远景全身机位,场景氛围突出",
+                   "近距离陪伴视角,如同站在她身旁", "背面回眸机位,脸部清晰")
+_CUSTOM_EXPRESSIONS = ("自然微笑看向镜头", "专注投入的神情", "放松愉悦的笑容",
+                       "目光望向远方,神情宁静", "回眸浅笑", "闭眼感受的宁静表情")
+_CUSTOM_HAIRSTYLES = ("高马尾,发丝整洁", "丸子头,碎发自然", "侧编发垂在肩头",
+                      "低马尾,温柔利落", "长发自然披肩,发丝柔顺", "半扎发,清爽自然")
+_GENERIC_POSES = (("自然行走", "在场景中自然行走,步伐轻盈,回眸看向镜头"),
+                  ("侧身回眸", "侧身站立转头回眸,姿态自然舒展"),
+                  ("伸手互动", "伸手与场景中的物件自然互动,动作真实"),
+                  ("远眺", "站在场景中远眺,侧脸清晰,神情宁静"),
+                  ("整理发丝", "抬手整理被风吹乱的发丝,笑容自然"),
+                  ("抱臂站立", "抱臂站立看向镜头,姿态自信放松"),
+                  ("弯腰拾取", "弯腰拾起地上的小物,抬头微笑"),
+                  ("张臂舒展", "张开双臂舒展身体,表情放松愉悦"))
+
+
+def _custom_profile(text: str):
+    """短场景词匹配类别档案;长描述返回 None(保留用户细节不改写)。"""
+    if not text or len(text) > 24:
+        return None
+    low = text.lower()
+    for profile in _CUSTOM_SCENE_PROFILES:
+        if any(k in low for k in profile["keywords"]):
+            return profile
+    return None
+
+
+def _history_ordered(items, key_fn, rng, history):
+    """按历史最久未用优先排序:未用过的在前(随机),用过的按上次位置升序。"""
+    last = {}
+    for idx, key in enumerate(history):
+        last[key] = idx
+    decorated = []
+    for item in items:
+        pos = last.get(key_fn(item))
+        decorated.append((0 if pos is None else 1,
+                          -1 if pos is None else pos,
+                          rng.random(), item))
+    decorated.sort(key=lambda x: x[:3])
+    return [x[3] for x in decorated]
+
+
+def _cycle_ordered(items, count, key_fn, rng, history):
+    """取 count 个不重复轮换:先按历史排序,超过池大小时重洗续轮,
+    且相邻两张不相同。"""
+    if not items:
+        return []
+    ordered = _history_ordered(items, key_fn, rng, history)
+    out = []
+    while len(out) < count:
+        for item in ordered:
+            if len(out) >= count:
+                break
+            if out and item == out[-1] and len(items) > 1:
+                continue
+            out.append(item)
+        if len(out) < count:
+            ordered = items[:]
+            rng.shuffle(ordered)
+            if ordered[0] == out[-1] and len(ordered) > 1:
+                ordered[0], ordered[1] = ordered[1], ordered[0]
+    return out
+
+
+def _plan_custom_picks(scene_text, outfit_text, count, rng, history):
+    """自定义场景智能规划:返回 (picks, new_keys, expanded_for_log)。
+
+    picks 为 [(类别, 完整场景描述, 服装)];同批姿态/环境/机位/表情/
+    发型均不重复,跨批次靠 custompose/customenv 历史键最久未用优先。
+    用户在场景里点名具体姿态时只用该姿态,靠环境与机位变化区分。
+    """
+    text = (scene_text or "").strip()
+    profile = _custom_profile(text)
+    if profile is None and len(text) > 24:
+        # 长描述:保留原文,只补排除项 + 机位/表情/发型微变化
+        base = _expand_custom_scene(text)
+        cams = _cycle_ordered(list(_CUSTOM_CAMERAS), count,
+                               lambda c: f"customcam|{c}", rng, history)
+        exprs = _cycle_ordered(list(_CUSTOM_EXPRESSIONS), count,
+                                lambda c: f"customexpr|{c}", rng, history)
+        hairs = _cycle_ordered(list(_CUSTOM_HAIRSTYLES), count,
+                                lambda c: f"customhair|{c}", rng, history)
+        picks = [("自定义", f"{base}。{cams[i]},{exprs[i]},{hairs[i]}",
+                  outfit_text or "日常修身服装") for i in range(count)]
+        keys = ([f"customcam|{c}" for c in cams]
+                + [f"customexpr|{c}" for c in exprs]
+                + [f"customhair|{c}" for c in hairs])
+        return picks, keys, base
+    if profile is None:
+        profile = {"label": "通用", "outfit": "日常修身服装",
+                   "avoid": "明确不要影棚、不要纯灰色背景、不要无关的椅子坐姿摆拍",
+                   "envs": (f"{text}的真实场景环境完整清晰入镜,背景细节丰富真实,自然光线",),
+                   "poses": _GENERIC_POSES}
+    label = profile["label"]
+    # 环境:用户写了室内/户外时严格按其选;瑜伽默认室内教室,不再出假草地
+    if any(w in text for w in ("户外", "室外", "草坪", "公园", "海边", "湖边")) \
+            and profile.get("envs_outdoor"):
+        env_pool = list(profile["envs_outdoor"])
+    else:
+        env_pool = list(profile["envs"])
+    pose_pool = list(profile["poses"])
+    named = [p for p in pose_pool if p[0] in text]
+    if named:
+        pose_pool = named
+    poses = _cycle_ordered(pose_pool, count,
+                            lambda p: f"custompose|{label}|{p[0]}",
+                            rng, history)
+    envs = _cycle_ordered(env_pool, count,
+                           lambda e: f"customenv|{label}|{e[:24]}",
+                           rng, history)
+    cams = _cycle_ordered(list(_CUSTOM_CAMERAS), count,
+                           lambda c: f"customcam|{c}", rng, history)
+    exprs = _cycle_ordered(list(_CUSTOM_EXPRESSIONS), count,
+                            lambda c: f"customexpr|{c}", rng, history)
+    hairs = _cycle_ordered(list(_CUSTOM_HAIRSTYLES), count,
+                            lambda c: f"customhair|{c}", rng, history)
+    outfit = outfit_text or profile["outfit"]
+    picks = []
+    for i in range(count):
+        pose_name, pose_desc = poses[i]
+        scene = (f"{text}:{envs[i]}。她正在做「{pose_name}」:"
+                 f"{pose_desc},姿态必须清晰可辨,不要退化成普通站立摆拍。"
+                 f"{cams[i]},{exprs[i]},{hairs[i]}。{profile['avoid']}")
+        picks.append((f"自定义·{label}·{pose_name}", scene, outfit))
+    keys = ([f"custompose|{label}|{p[0]}" for p in poses]
+            + [f"customenv|{label}|{e[:24]}" for e in envs]
+            + [f"customcam|{c}" for c in cams]
+            + [f"customexpr|{c}" for c in exprs]
+            + [f"customhair|{c}" for c in hairs])
+    expanded = f"{text}:{envs[0]}。姿态池{len(profile['poses'])}种"
+    return picks, keys, expanded
+
+
 def _expand_custom_scene(scene: str) -> str:
-    """短场景词扩写为详细描述;长描述保留原文并补构图与排除项。"""
+    """短场景词扩写为详细描述;长描述保留原文并补构图与排除项。
+
+    实际生成走 _plan_custom_picks 的姿态池规划;本函数保留给日志与
+    长描述补排除项使用。
+    """
     text = (scene or "").strip()
     if not text:
         return text
-    low = text.lower()
-    # 仅短场景词走关键词扩写;长描述已有细节,扩写会改掉用户的时间/
-    # 光线等设定(如夜景被扩成日光),只在下方补排除项
-    if len(text) <= 18:
-        for keywords, expanded in _CUSTOM_SCENE_EXPANSIONS:
-            if any(k in low for k in keywords):
-                # 用户原文在前保留意图,扩写紧随其后强化动作与环境
-                return f"{text}:{expanded}"
-    if len(text) <= 18:
+    profile = _custom_profile(text)
+    if profile is not None:
+        return f"{text}:{profile['envs'][0]}。{profile['avoid']}"
+    if len(text) <= 24:
         return (f"{text},场景环境完整清晰入镜,她正在该场景中自然活动,"
                 f"动作与场景一致,背景细节丰富真实,自然光线,"
                 f"全身或中景构图,真实生活照片。明确不要影棚、"
@@ -1544,6 +1806,7 @@ def _expand_custom_scene(scene: str) -> str:
     if not any(w in text for w in ("椅子", "坐姿", "办公室")):
         extra += ",不要无关的椅子坐姿摆拍"
     return text + extra
+
 
 def _custom_strength(requested: float, has_scene: bool) -> float:
     """自定义时压低 strength,避免参考图姿态/背景锁死画面。
@@ -1671,21 +1934,11 @@ async def _run_heroine(tid: str, req: HeroineRequest):
             is_custom = bool(custom_scene or custom_outfit)
             expanded_scene = _expand_custom_scene(custom_scene)
             if custom_scene:
-                # 自定义按 count 生成:扩写后场景/服装不变,仅机位构图微变化。
-                # 机位词不得引入与场景矛盾的姿态(如坐姿休息/半身近景
-                # 会把骑行拉回椅子影棚),只变镜头位置与景别。
-                variants = ["侧前方全身机位,环境完整入镜",
-                            "正面偏侧全身机位,自然看向镜头",
-                            "侧面全身动态抓拍机位",
-                            "三分之二侧脸全身机位,背景清晰",
-                            "稍低角度全身机位,线条修长",
-                            "远景全身机位,场景氛围突出",
-                            "近距离陪伴视角全身机位,如同站在她身旁",
-                            "背面回眸全身机位,脸部清晰,场景动作不变"]
-                picks = [("自定义",
-                          f"{expanded_scene}。{variants[i % len(variants)]}",
-                          custom_outfit or "日常修身服装")
-                         for i in range(count)]
+                # 自定义智能规划:类别姿态池同批不重复、跨批次历史去重,
+                # 环境/机位/表情/发型同步微变化(见 _plan_custom_picks)
+                picks, custom_keys, expanded_scene = _plan_custom_picks(
+                    custom_scene, custom_outfit, count, rng, history)
+                new_keys += custom_keys
             elif mode == "painting":
                 import heroine_painting as hp
                 avoid_schools = {k.split("|")[1] for k in history
@@ -1751,7 +2004,11 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                 new_keys += [f"pose|{tpl_queue[i % len(tpl_queue)].name}"
                              for i in range(len(picks))] if tpl_queue else []
             if new_keys:
-                save_history(history_path, history + new_keys)
+                # 重复 key 移到末尾刷新新近度,否则去重排序会把刚用过的
+                # 姿态误判为最久未用
+                _nk = set(new_keys)
+                save_history(history_path,
+                             [k for k in history if k not in _nk] + new_keys)
             images = []
             for i, (cat, scene, outfit) in enumerate(picks):
                 P(int(5 + 90 * i / len(picks)),
@@ -1771,7 +2028,7 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                     if any(w in outfit_text for w in ("性感", "紧身")):
                         outfit_text += ",合体修身、优雅得体、美而不色情"
                     priority = (f"最高优先级指定内容,必须原样呈现:"
-                                f"场景是「{expanded_scene or scene}」,"
+                                f"场景是「{scene}」,"
                                 f"服装是「{outfit_text}」。"
                                 f"参考图只用于锁定她的脸,不要复制参考图的"
                                 f"姿态、椅子、服装和背景。"
