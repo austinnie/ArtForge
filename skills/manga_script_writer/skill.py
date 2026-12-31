@@ -211,10 +211,16 @@ class MangaScriptWriter:
     【上一话结尾/摘要】{previous or '这是第一话，从两人相约出发开始'}
 
     故事要求：
-    1. 必须承接上一话，不要复述上一话，不要换主角。
-    2. 正好写 {pages} 个连续分镜段落，每段换一个具体地点、动作和镜头感，时间从清晨推进到傍晚或夜晚。
-    3. 每段都要有一句用中文引号“”包住的短对白，女主和男主轮流说话。
-    4. 有起承转合，最后一格留一个下一话钩子。
+    1. 必须承接上一话，不要复述上一话，不要换主角。上一话结尾钩子必须原样回应：
+       第一格就前往或回应钩子指明的时间、地点和约定，本话主题是承接钩子后的
+       主要场景，不要另起一个无关的日常主题重新开始。
+    2. 正好写 {pages} 段，每段严格用这个格式：
+       【场景】画面：一个具体地点和一个核心动作。旁白：一句完整旁白。“一句短对白”
+       每段只写一个地点、一个核心画面，80-140字；四段地点、动作、镜头感不同，
+       时间从清晨推进到傍晚或夜晚。
+    3. 每段都要有一句用中文引号“”包住的短对白，女主和男主轮流说话；
+       对白必须与本段画面对应。
+    4. 有起承转合，最后一格留一个下一话钩子，钩子写成完整对白。
     5. 只写故事正文，不要标题、不要分镜编号、不要解释。
 
     请用小说叙述方式写这个故事。"""
@@ -290,66 +296,271 @@ class MangaScriptWriter:
             return ""
         
         
+    # ---- 分镜解析:按【场景】拆块,每页一个核心画面,字段从正文推导 ----
+    @staticmethod
+    def _clean(value):
+        return re.sub(r"\s+", " ", str(value or "")).strip()
+
+    @classmethod
+    def _cap_complete(cls, text, limit):
+        text = cls._clean(text)
+        if len(text) <= limit:
+            return text
+        out = ""
+        for part in re.split(r"(?<=[。！？!?])", text):
+            if part and len(out) + len(part) <= limit:
+                out += part
+            elif out:
+                break
+        return out or text[:limit].rstrip("，、；： ")
+
+    @staticmethod
+    def _strip_quotes(text):
+        text = re.sub(r"“[^”]*”|\"[^\"]*\"|「[^」]*」", "", str(text or ""))
+        return MangaScriptWriter._clean(
+            text.replace("【场景】", "").replace("画面：", "").replace("旁白：", ""))
+
+    def _split_scene_blocks(self, text):
+        chunks = re.split(r"【场景】", str(text or "").replace("\r\n", "\n"))
+        blocks = []
+        for chunk in chunks:
+            chunk = chunk.strip(" \n")
+            if len(chunk) < 8:
+                continue
+            m = re.search(r"画面：(.+?)(?=旁白：|“|\"|「|$)", chunk, re.S)
+            core = self._cap_complete(
+                self._strip_quotes(m.group(1) if m else chunk), 90)
+            m = re.search(r"旁白：(.+)$", chunk, re.S)
+            narration = self._cap_complete(
+                self._strip_quotes(m.group(1)), 90) if m else ""
+            dialogues = self._all_dialogues(chunk)
+            dialogue = ""
+            if dialogues:
+                dialogue = next((q for q in reversed(dialogues) if any(
+                    w in q for w in ("明晚", "明天", "老宅", "井边", "约定", "下一话"))), "")
+                dialogue = dialogue or next((q for q in dialogues if any(
+                    w in q for w in ("第七页", "裁走", "划掉", "姓苏", "残纸", "不对", "线索"))), "")
+                dialogue = dialogue or dialogues[-1]
+            blocks.append({"raw": chunk, "scene": core, "narration": narration,
+                           "dialogue": dialogue,
+                           "complete": chunk.rstrip().endswith(
+                               ("。", "！", "？", "”", '"', "」"))})
+        return blocks
+
+    @staticmethod
+    def _all_dialogues(text):
+        found = []
+        for pat in (r"“([^”]{1,80})”", r'"([^"\n]{1,80})"', r"「([^」]{1,80})」"):
+            found += [x.strip() for x in re.findall(pat, str(text or "")) if x.strip()]
+        out = []
+        for q in sorted(found, key=lambda q: str(text).find(q)):
+            if q not in out:
+                out.append(q)
+        return out
+
+    def _derive_fields(self, block, theme, setting, index):
+        text = block.get("raw") or block.get("scene") or ""
+        core = block.get("scene") or setting
+        bg_rules = [
+            (("青石小径", "走向图书馆"), "图书馆外青石小径与薄雾"),
+            (("玻璃门",), "图书馆入口玻璃门与暖光"),
+            (("古籍区", "函套", "残纸"), "图书馆古籍区书架与函套"),
+            (("登记簿", "涂黑", "姓苏"), "图书馆阅览桌与登记簿"),
+            (("阅览桌", "台灯"), "图书馆阅览桌与台灯"),
+            (("纸条", "地址", "第七口井"), "图书馆门口与展开的纸条"),
+            (("大门", "门口", "梧桐"), "图书馆大门与夜色梧桐"),
+            (("老宅", "后院", "井边"), "老宅后院与第七口井"),
+            (("大厅", "第七区", "书架"), f"{setting}大厅与书架"),
+        ]
+        background = next((v for keys, v in bg_rules
+                           if any(k in text for k in keys)),
+                          self._cap_complete(core, 36) or setting)
+        act_rules = [
+            (("青石小径", "走向图书馆"), "两人沿青石小径并肩走向图书馆"),
+            (("玻璃门",), "男主推开玻璃门，女主走进图书馆"),
+            (("指向尽头", "第七区"), "女主指向第七区书架，男主顺着看去"),
+            (("蹲下", "翻检", "残纸", "函套"), "两人蹲在古籍区翻检函套，抽出残纸查看"),
+            (("登记簿", "划掉", "涂黑"), "女主指着登记簿上被涂黑的名字，男主俯身查看"),
+            (("姓苏",), "两人盯着登记簿透出的苏字偏旁低声讨论"),
+            (("展开纸条", "第七口井"), "女主展开纸条念出地址，男主站在旁边倾听"),
+            (("摸到一张", "摸到折起"), "女主抱着旧书，在函套底部摸到折起的纸条"),
+            (("合上登记簿",), "男主合上登记簿站起来，女主抱书看向门口"),
+            (("老宅", "井边"), "两人站在老宅后院井边查看四周线索"),
+        ]
+        action = next((v for keys, v in act_rules
+                       if any(k in text for k in keys)), "")
+        if not action:
+            clauses = [c.strip() for c in re.split(
+                r"[。；]", self._strip_quotes(core)) if c.strip()]
+            action = self._cap_complete(clauses[-1] if clauses else core, 42)
+            if len(action) < 8:
+                action = f"两人在{setting}中查看眼前景物并交谈"
+        when = next((w for w in ("清晨", "上午", "下午", "黄昏", "夜晚", "明晚")
+                     if w in text), ["清晨", "上午", "下午", "夜晚"][min(index, 3)])
+        cameras = ["远景建立镜头", "中景双人镜头", "近景双人互动", "中近景收尾镜头"]
+        return {"scene": core, "background": background, "action": action,
+                "camera": cameras[min(index, 3)],
+                "outfit": "浅色针织衫配长裙", "time": when,
+                "narration": block.get("narration", ""),
+                "dialogue": block.get("dialogue", "")}
+
+    def _select_blocks(self, blocks, pages, theme, setting):
+        plot_words = ("残纸", "第七页", "裁走", "登记簿", "划掉", "姓苏",
+                      "纸条", "明晚", "老宅", "第七口井", "发现", "线索")
+        chosen = []
+        for i in range(pages):
+            lo = i * len(blocks) // pages
+            hi = max(lo + 1, (i + 1) * len(blocks) // pages)
+            segment = list(enumerate(blocks))[lo:hi] or [(len(blocks) - 1, blocks[-1])]
+
+            def score(item, i=i):
+                idx, b = item
+                value = 3 if b.get("dialogue") else 0
+                value += 2 if b.get("complete") else -4
+                value += min(8, 2 * sum(w in b.get("raw", "") for w in plot_words))
+                value += 2 if i == 0 and idx == 0 else 0
+                value += 6 if i == pages - 1 and any(
+                    w in b.get("dialogue", "")
+                    for w in ("明晚", "老宅", "井边", "约定")) else 0
+                return value
+
+            _, best = max(segment, key=score)
+            chosen.append(self._derive_fields(best, theme, setting, i))
+        return chosen
+
     def _episode_beats(self, theme, setting, previous='', episode=1):
-        """本话四拍：地点/动作/镜头/服装/时间/对白都不同，并承接上一话。"""
-        opening = f"承接上一话的{previous}，两人来到{setting}" if previous else f"两人相约来到{setting}"
+        """兜底四拍:与主题/钩子一致,不用热饮/击掌等无关通用模板。"""
+        hook = ""
+        for q in reversed(self._all_dialogues(previous)):
+            if any(w in q for w in ("明晚", "老宅", "井边", "约定")):
+                hook = q
+                break
+        opening = (f"两人按上一话钩子“{hook}”来到{setting}" if hook
+                   else f"两人相约来到{setting}")
         return [
-            {"scene": f"{opening}入口，女主指着远处的标志回头招呼男主",
-             "background": f"{setting}入口与远景", "action": "女主回头招手，男主快步跟上",
-             "camera": "远景建立镜头", "outfit": "浅色针织衫配长裙", "time": "清晨金光",
-             "emotion": "excited", "pose": "walking", "dialogue": "快看，今天从这里开始！"},
-            {"scene": f"{setting}深处的小路，男主递给女主一杯热饮，两人边走边聊",
-             "background": f"{setting}小路与树影", "action": "男主递热饮，女主双手接过",
-             "camera": "中景侧面跟拍", "outfit": "风衣配围巾", "time": "上午柔光",
-             "emotion": "happy", "pose": "walking", "dialogue": "你居然还记得我喜欢这个。"},
-            {"scene": f"{setting}最热闹的角落，两人一起完成一个小挑战后相视大笑",
-             "background": f"{setting}人群与摊位/展品", "action": "两人合力完成小挑战，击掌大笑",
-             "camera": "近景双人互动", "outfit": "衬衫裙配薄外套", "time": "午后明亮阳光",
-             "emotion": "happy", "pose": "jumping", "dialogue": "成功了！我就说我们能行。"},
-            {"scene": f"{setting}出口外的观景处，两人并肩看夕阳，约定下一站",
-             "background": f"{setting}出口与夕阳天空", "action": "并肩看远方，女主指向下一站方向",
-             "camera": "背影远景收尾", "outfit": "针织裙配披肩", "time": "黄昏逆光",
-             "emotion": "calm", "pose": "standing", "dialogue": "下一话，我们去更远的地方。"},
+            {"scene": f"{opening}入口，停下观察周围标志与去路",
+             "background": f"{setting}入口与远景",
+             "action": "女主指向前方标志，男主站在旁边确认方向",
+             "camera": "远景建立镜头", "outfit": "浅色针织衫配长裙",
+             "time": "清晨", "emotion": "curious", "pose": "standing",
+             "narration": "", "dialogue": "就是这里，先看清楚再进去。"},
+            {"scene": f"{setting}核心区域，两人查看与上一话线索有关的具体物件",
+             "background": f"{setting}核心区域与陈设",
+             "action": "女主俯身查看物件细节，男主扶着旁边记录",
+             "camera": "中景双人镜头", "outfit": "浅色针织衫配长裙",
+             "time": "上午", "emotion": "focused", "pose": "standing",
+             "narration": "", "dialogue": "你看，这个细节和上一话对上了。"},
+            {"scene": f"{setting}安静角落，两人对照刚发现的细节低声讨论",
+             "background": f"{setting}角落与柔和光线",
+             "action": "两人并排对照细节，女主指着关键处说明",
+             "camera": "近景双人互动", "outfit": "浅色针织衫配长裙",
+             "time": "下午", "emotion": "serious", "pose": "standing",
+             "narration": "", "dialogue": "原来线索一直藏在这里。"},
+            {"scene": f"{setting}出口附近，两人回望来路并约定下一步去向",
+             "background": f"{setting}出口与傍晚天空",
+             "action": "两人并肩回望，女主指向下一站方向",
+             "camera": "中近景收尾镜头", "outfit": "浅色针织衫配长裙",
+             "time": "黄昏", "emotion": "calm", "pose": "standing",
+             "narration": "", "dialogue": "下一话，我们按这个线索继续走。"},
         ]
 
     def _generate_with_template(self, genre, theme, characters, setting, pages, previous='', episode=1):
         beats = self._episode_beats(theme, setting, previous, episode)
         return "\n\n".join(
-            f"{b['scene']}。{b['action']}。“{b['dialogue']}”" for b in beats[:pages])
+            f"【场景】画面：{b['scene']}。旁白：{b['action']}。“{b['dialogue']}”"
+            for b in beats[:pages])
 
     def _create_script(self, story, pages, characters, setting, genre, theme, previous='', episode=1, title=''):
         char_list = [c.strip() for c in characters.split(',') if c.strip()]
-        beats = self._episode_beats(theme, setting, previous, episode)
-        # 把正文句子均匀分到各页，而不是只取开头几段
-        sentences = [x.strip() for x in re.split(r'(?<=[。！？!?])\s*', story.replace('\n', ' ')) if len(x.strip()) > 4]
-        chunks = []
-        if sentences:
+        blocks = self._split_scene_blocks(story)
+        if len(blocks) >= pages:
+            panels = self._select_blocks(blocks, pages, theme, setting)
+        elif blocks:
+            panels = [self._derive_fields(b, theme, setting, i)
+                      for i, b in enumerate(blocks)]
+            for beat in self._episode_beats(theme, setting, previous, episode):
+                if len(panels) >= pages:
+                    break
+                if beat["scene"] not in {p["scene"] for p in panels}:
+                    panels.append(dict(beat))
+        else:
+            # 无【场景】标记:按完整句子分段,每页取核心句,不塞整段小说。
+            sentences = [x.strip() for x in re.split(
+                r"(?<=[。！？!?])\s*", str(story).replace("\n", " "))
+                if len(x.strip()) > 4]
+            panels = []
             for i in range(pages):
-                lo = i * len(sentences) // pages
-                hi = max(lo + 1, (i + 1) * len(sentences) // pages)
-                chunks.append(''.join(sentences[lo:hi])[:220])
+                lo = i * len(sentences) // pages if sentences else 0
+                hi = max(lo + 1, (i + 1) * len(sentences) // pages) if sentences else 0
+                chunk = "".join(sentences[lo:hi]) if sentences else ""
+                block = {"raw": chunk,
+                         "scene": self._cap_complete(self._strip_quotes(chunk), 90),
+                         "narration": self._cap_complete(self._strip_quotes(chunk), 90),
+                         "dialogue": self._extract_dialogue(chunk),
+                         "complete": True}
+                panels.append(self._derive_fields(block, theme, setting, i)
+                              if block["scene"] else
+                              dict(self._episode_beats(theme, setting, previous, episode)[i]))
         scenes_data = []
-        for i in range(pages):
-            beat = beats[i % len(beats)]
-            desc = chunks[i] if i < len(chunks) and chunks[i] else beat["scene"]
-            dialogue = self._extract_dialogue(desc) or beat["dialogue"]
+        for i, panel in enumerate(panels[:pages]):
             scenes_data.append({
                 "page": i + 1,
-                "scene": desc,
-                "description": desc,
+                "scene": panel["scene"],
+                "description": panel["scene"],
                 "characters_in_scene": char_list,
-                "emotion": beat["emotion"],
-                "pose": beat["pose"],
-                "action": beat["action"],
-                "camera": beat["camera"],
-                "outfit": beat["outfit"],
-                "time": beat["time"],
-                "dialogue": dialogue,
-                "background": beat["background"],
+                "emotion": panel.get("emotion", "calm"),
+                "pose": panel.get("pose", "standing"),
+                "action": panel["action"],
+                "camera": panel["camera"],
+                "outfit": panel["outfit"],
+                "time": panel["time"],
+                "narration": panel.get("narration", ""),
+                "dialogue": panel.get("dialogue", ""),
+                "background": panel["background"],
             })
+        # summary 完整保留关键发现/最后一句/钩子,供下一话续写。
+        texts = []
+        for p in scenes_data:
+            texts += [p["scene"], p["narration"], p["dialogue"]]
+        key_words = ("残纸", "第七页", "裁走", "登记簿", "划掉", "姓苏",
+                     "纸条", "发现", "线索", "老宅", "第七口井")
+        findings = []
+        for p in scenes_data:
+            for sent in re.split(r"(?<=[。！？])", self._strip_quotes(
+                    (p["narration"] or ""))):
+                sent = self._clean(sent)
+                if sent and any(w in sent for w in key_words) and sent not in findings:
+                    findings.append(self._cap_complete(sent, 70).rstrip("。；："))
+        last_dialogue = scenes_data[-1]["dialogue"] if scenes_data else ""
+        hook = ""
+        for q in reversed(self._all_dialogues(" ".join(texts))):
+            if any(w in q for w in ("明晚", "明天", "老宅", "井边", "约定", "下一话")):
+                hook = q
+                break
+        hook = hook or last_dialogue
+        parts = [f"第{episode}话《{theme}》"]
+        if findings:
+            parts.append("关键发现：" + "；".join(findings[:2]))
+        if last_dialogue:
+            parts.append(f"最后一句对白：“{last_dialogue}”")
+        if hook:
+            parts.append(f"结尾钩子：“{hook}”")
+        summary = parts[0] + "：" + "。".join(parts[1:]) + "。"
+        all_text = hook + " ".join(texts)
+        if theme == "老宅后院":
+            episode_title = "明晚的井边之约"
+        elif "第七口井" in all_text:
+            episode_title = "第七口井之约"
+        elif "第七页" in all_text or "残纸" in all_text:
+            episode_title = "被裁走的第七页"
+        elif any(w in all_text for w in ("线索", "纸条", "登记簿")):
+            episode_title = f"{theme}的线索"
+        else:
+            episode_title = theme
         return {
             "title": title or f"{genre}{theme}故事",
             "episode": episode,
+            "episode_title": episode_title,
             "previous": previous,
             "total_pages": pages,
             "characters": char_list,
@@ -357,7 +568,9 @@ class MangaScriptWriter:
             "genre": genre,
             "theme": theme,
             "scenes": scenes_data,
-            "summary": f"第{episode}话《{theme}》：" + "；".join(x["scene"][:40] for x in scenes_data),
+            "summary": summary,
+            "hook": hook,
+            "last_dialogue": last_dialogue,
         }
 
     def _create_default_script(self, genre, theme, pages, characters, setting, previous='', episode=1, title=''):

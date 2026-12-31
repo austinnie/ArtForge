@@ -31,103 +31,131 @@ class MangaBubbleAdder:
         logger.info(f"MangaBubbleAdder v{self.version} 初始化完成")
     
     def execute(self, **kwargs) -> Dict[str, Any]:
-        """添加对话气泡"""
+        """添加对话气泡。
+
+        文字严格等于传入 dialogue/narration,一字不改,只自动换行;
+        对白用圆角气泡,旁白用独立矩形框,两者不混排。
+        位置从四角候选中选细节最少处,避开画面中央人物脸部区。
+        注意:raw 图若已含生图乱字,叠加气泡无法修复,必须靠生图
+        prompt 的 no-text 约束在源头杜绝。
+        """
         image_path = kwargs.get('image_path')
         dialogues = kwargs.get('dialogues', [])
+        if isinstance(dialogues, str):
+            dialogues = [dialogues]
         if not dialogues and kwargs.get('text'):
             dialogues = [kwargs['text']]
         if not dialogues and kwargs.get('dialogue'):
             dialogues = [kwargs['dialogue']]
+        narration = kwargs.get('narration') or ''
         positions = kwargs.get('positions', [])
         bubble_style = kwargs.get('bubble_style', 'rounded')
-        
+
         if not image_path:
             return {"status": "error", "error": "image_path 是必填参数"}
-        
         if not PIL_AVAILABLE:
             return {"status": "error", "error": "PIL 未安装"}
-        
+
         try:
-            img = Image.open(image_path)
+            img = Image.open(image_path).convert("RGB")
             draw = ImageDraw.Draw(img)
-            
-            # 加载字体
-            try:
-                font = ImageFont.truetype("C:/Windows/Fonts/msyh.ttc", 24)
-            except:
-                font = ImageFont.load_default()
-            
-            # 添加对话
+            font_size = max(28, img.width // 24)
+            font = self._load_font(font_size)
+
+            placements = []
+            # 旁白在下、对白在上,互不重叠;显式 positions 仍优先。
+            if narration:
+                placements.append(self._add_box(
+                    img, draw, narration, font, font_size,
+                    top=False, style='rectangle', kind='narration'))
             for i, dialogue in enumerate(dialogues):
-                if i < len(positions):
-                    pos = positions[i]
-                else:
-                    pos = (50, 50 + i * 80)
-                
-                self._add_bubble(draw, dialogue, pos, font, bubble_style)
-            
-            # 保存
-            output_path = Path(kwargs.get('output_path') or (self.output_dir / f"bubbled_{Path(image_path).name}"))
+                if not dialogue:
+                    continue
+                pos = positions[i] if i < len(positions) else None
+                placements.append(self._add_box(
+                    img, draw, dialogue, font, font_size,
+                    top=True, style=bubble_style, kind='dialogue', pos=pos))
+
+            output_path = Path(kwargs.get('output_path') or
+                               (self.output_dir / f"bubbled_{Path(image_path).name}"))
             output_path.parent.mkdir(parents=True, exist_ok=True)
             img.save(output_path)
-            
             return {
                 "status": "success",
                 "output_path": str(output_path),
-                "bubbles_added": len(dialogues)
+                "bubbles_added": len([d for d in dialogues if d]),
+                "dialogues": list(dialogues),
+                "narration": narration,
+                "placements": placements,
             }
-            
         except Exception as e:
             logger.error(f"添加气泡失败: {e}")
             return {"status": "error", "error": str(e)}
-    
-    def _add_bubble(self, draw, text: str, pos: tuple, font, style: str):
-        """添加单个气泡"""
-        x, y = pos
-        
-        # 计算文本大小
-        bbox = draw.textbbox((0, 0), text, font=font)
-        text_w = bbox[2] - bbox[0]
-        text_h = bbox[3] - bbox[1]
-        
-        padding = 20
-        bubble_w = text_w + padding * 2
-        bubble_h = text_h + padding * 2
-        
-        # 绘制气泡
-        if style == 'rounded':
-            # 圆角矩形
-            draw.rounded_rectangle(
-                (x, y, x + bubble_w, y + bubble_h),
-                radius=15,
-                fill='white',
-                outline='black',
-                width=2
-            )
+
+    @staticmethod
+    def _load_font(size):
+        for path in ("C:/Windows/Fonts/msyh.ttc",
+                     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
+            try:
+                return ImageFont.truetype(path, size)
+            except Exception:
+                continue
+        return ImageFont.load_default()
+
+    @staticmethod
+    def _wrap(draw, text, font, max_w):
+        """只插入换行,不增删任何字符。"""
+        lines, line = [], ""
+        for ch in str(text):
+            if ch == "\n":
+                lines.append(line); line = ""; continue
+            if draw.textlength(line + ch, font=font) <= max_w or not line:
+                line += ch
+            else:
+                lines.append(line); line = ch
+        if line:
+            lines.append(line)
+        return lines or [""]
+
+    def _add_box(self, img, draw, text, font, font_size, top, style, kind, pos=None):
+        lines = self._wrap(draw, text, font, int(img.width * 0.62))
+        pad = max(16, font_size // 2)
+        line_h = int(font_size * 1.35)
+        text_w = max(draw.textlength(x, font=font) for x in lines)
+        w = min(img.width - 24, int(text_w + pad * 2))
+        h = int(len(lines) * line_h + pad * 2)
+        margin = max(18, img.width // 40)
+        if pos:
+            x, y = int(pos[0]), int(pos[1])
         else:
-            # 普通矩形
-            draw.rectangle(
-                (x, y, x + bubble_w, y + bubble_h),
-                fill='white',
-                outline='black',
-                width=2
-            )
-        
-        # 绘制小三角（指向说话者）
-        triangle_points = [
-            (x + 30, y + bubble_h),
-            (x + 40, y + bubble_h + 15),
-            (x + 50, y + bubble_h)
-        ]
-        draw.polygon(triangle_points, fill='white', outline='black')
-        
-        # 绘制文本
-        draw.text(
-            (x + padding, y + padding),
-            text,
-            fill='black',
-            font=font
-        )
-    
+            candidates = [(margin, margin),
+                          (img.width - w - margin, margin)] if top else [
+                (margin, img.height - h - margin),
+                (img.width - w - margin, img.height - h - margin)]
+            gray = img.convert("L")
+
+            def busyness(xy):
+                crop = gray.crop((xy[0], xy[1], xy[0] + w, xy[1] + h))
+                crop = crop.resize((40, 24))
+                px = list(crop.getdata()); mean = sum(px) / len(px)
+                return sum(abs(v - mean) for v in px) / len(px)
+
+            # 四角都在中央脸部区之外;选细节最少的一角,减少遮挡画面元素。
+            x, y = min(candidates, key=busyness)
+        x = max(8, min(x, img.width - w - 8))
+        y = max(8, min(y, img.height - h - 8))
+        if style == 'rounded':
+            draw.rounded_rectangle((x, y, x + w, y + h), radius=22,
+                                   fill='white', outline='black', width=3)
+        else:
+            draw.rectangle((x, y, x + w, y + h),
+                           fill='white', outline='black', width=3)
+        for i, line in enumerate(lines):
+            draw.text((x + pad, y + pad + i * line_h), line,
+                      fill='black', font=font)
+        return {"kind": kind, "text": text, "lines": lines,
+                "box": [x, y, x + w, y + h]}
+
     def __repr__(self):
         return f"<MangaBubbleAdder(name={self.name})>"

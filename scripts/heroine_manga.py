@@ -3,17 +3,253 @@
 -> manga_bubble_adder 气泡 -> manga_layout_editor 排版。每天 4 page,不生成 PDF。
 用法: python scripts/heroine_manga.py --auto --pages 4 --character2 assets/portrait_male/view_back.png
 """
-import argparse, json, random, shutil, sys
+import argparse, json, random, re, shutil, sys
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "scripts"))
 
-STYLE = "日系漫画插画,赛璐璐上色,粗黑描边,平涂色块,非写实,非照片,漫画分镜,夸张表情"
+STYLE = "日系漫画插画,赛璐璐上色,粗黑描边,平涂色块,非写实,非照片,单幅完整场景,自然表情"
+# raw 图必须无字:所有对白/旁白只能由本地 bubble_adder 后期添加。
+# 若 raw 仍出现乱字,叠加气泡无法修复,只能靠这里的 prompt 层杜绝。
+NO_TEXT = ("single scene, one continuous scene only, no multi-panel, no comic collage, "
+           "no grid, no split screen, no text, no Chinese characters, no letters, "
+           "no numbers, no speech bubbles, no captions, no narration boxes, "
+           "no signs, no labels, no watermark, 无字画面,禁止任何文字、字母、"
+           "对白框、旁白框、招牌和水印")
+GENERIC_BAD = ("递热饮", "小挑战", "击掌大笑", "人群与摊位", "分享小吃", "互相投喂", "举手机自拍")
 THEMES = ["海边日常", "樱花之约", "雨后街道", "汉服园林", "夜市美食",
           "图书馆", "雪山滑雪", "古镇夜游", "山顶日出", "咖啡馆",
           "水族馆", "植物园", "老街市集", "河边骑行", "美术馆", "温泉小镇"]
+
+
+def _clean(value):
+    return re.sub(r"\s+", " ", str(value or "")).strip()
+
+
+def _quotes(text):
+    text = str(text or "")
+    found = []
+    for pat in (r"“([^”]{1,80})”", r'"([^"\n]{1,80})"', r"「([^」]{1,80})」"):
+        found += [x.strip() for x in re.findall(pat, text) if x.strip()]
+    # 按原文出现顺序去重
+    out = []
+    for q in sorted(found, key=lambda q: text.find(q)):
+        if q not in out:
+            out.append(q)
+    return out
+
+
+def _cap_complete(text, limit):
+    """按完整句子截断,绝不截在半句;无完整句时才硬截。"""
+    text = _clean(text)
+    if len(text) <= limit:
+        return text
+    parts = re.split(r"(?<=[。！？!?])", text)
+    out = ""
+    for part in parts:
+        if part and len(out) + len(part) <= limit:
+            out += part
+        elif out:
+            break
+    return out or text[:limit].rstrip("，、；： ")
+
+
+def _strip_quotes(text):
+    text = re.sub(r"“[^”]*”|\"[^\"]*\"|「[^」]*」", "", str(text or ""))
+    return _clean(text.replace("【场景】", "").replace("画面：", "").replace("旁白：", ""))
+
+
+def _split_scene_blocks(text):
+    """把编剧正文按【场景】拆块;每块只取一个核心画面+旁白+对白。"""
+    text = str(text or "").replace("\r\n", "\n")
+    if not text.strip():
+        return []
+    chunks = re.split(r"【场景】", text)
+    blocks = []
+    for chunk in chunks:
+        chunk = chunk.strip(" \n")
+        if len(chunk) < 8:
+            continue
+        core = ""
+        m = re.search(r"画面：(.+?)(?=旁白：|“|\"|「|$)", chunk, re.S)
+        if m:
+            core = _cap_complete(_strip_quotes(m.group(1)), 90)
+        narration = ""
+        m = re.search(r"旁白：(.+)$", chunk, re.S)
+        if m:
+            narration = _cap_complete(_strip_quotes(m.group(1)), 90)
+        if not core:
+            core = _cap_complete(_strip_quotes(chunk), 90)
+        dialogues = _quotes(chunk)
+        dialogue = ""
+        if dialogues:
+            hook_words = ("明晚", "明天", "老宅", "井边", "约定", "下一话", "地址")
+            plot_words = ("第七页", "裁走", "划掉", "姓苏", "残纸", "不对", "线索")
+            dialogue = next((q for q in reversed(dialogues)
+                             if any(w in q for w in hook_words)), "")
+            dialogue = dialogue or next((q for q in dialogues
+                                         if any(w in q for w in plot_words)), "")
+            dialogue = dialogue or dialogues[-1]
+        complete = chunk.rstrip().endswith(("。", "！", "？", "”", '"', "」"))
+        blocks.append({"raw": chunk, "scene": core, "narration": narration,
+                       "dialogue": dialogue, "complete": complete})
+    return blocks
+
+
+def _derive_fields(block, theme, index, outfit="浅色针织衫配长裙"):
+    text = block.get("raw") or block.get("scene") or ""
+    core = block.get("scene") or theme
+    bg_rules = [
+        (("青石小径", "走向图书馆"), "图书馆外青石小径与薄雾"),
+        (("玻璃门",), "图书馆入口玻璃门与暖光"),
+        (("古籍区", "函套", "残纸"), "图书馆古籍区书架与函套"),
+        (("登记簿", "涂黑", "姓苏"), "图书馆阅览桌与登记簿"),
+        (("阅览桌", "台灯"), "图书馆阅览桌与台灯"),
+        (("纸条", "地址", "第七口井"), "图书馆门口与展开的纸条"),
+        (("大门", "门口", "梧桐"), "图书馆大门与夜色梧桐"),
+        (("老宅", "后院", "井边"), "老宅后院与第七口井"),
+        (("大厅", "第七区", "书架"), f"{theme}大厅与书架"),
+    ]
+    background = next((v for keys, v in bg_rules if any(k in text for k in keys)),
+                      _cap_complete(core, 36) or theme)
+    act_rules = [
+        (("青石小径", "走向图书馆"), "两人沿青石小径并肩走向图书馆"),
+        (("玻璃门",), "男主推开玻璃门，女主走进图书馆"),
+        (("指向尽头", "第七区"), "女主指向第七区书架，男主顺着看去"),
+        (("蹲下", "翻检", "残纸", "函套"), "两人蹲在古籍区翻检函套，抽出残纸查看"),
+        (("登记簿", "划掉", "涂黑"), "女主指着登记簿上被涂黑的名字，男主俯身查看"),
+        (("姓苏",), "两人盯着登记簿透出的苏字偏旁低声讨论"),
+        (("展开纸条", "第七口井"), "女主展开纸条念出地址，男主站在旁边倾听"),
+        (("摸到一张", "摸到折起"), "女主抱着旧书，在函套底部摸到折起的纸条"),
+        (("合上登记簿",), "男主合上登记簿站起来，女主抱书看向门口"),
+        (("老宅", "井边"), "两人站在老宅后院井边查看四周线索"),
+    ]
+    action = next((v for keys, v in act_rules if any(k in text for k in keys)), "")
+    if not action:
+        clauses = [c.strip() for c in re.split(r"[。；]", _strip_quotes(core)) if c.strip()]
+        action = _cap_complete(clauses[-1] if clauses else core, 42)
+        if len(action) < 8:
+            action = f"两人在{theme}中查看眼前景物并交谈"
+    when = next((w for w in ("清晨", "上午", "下午", "黄昏", "夜晚", "明晚")
+                 if w in text), ["清晨", "上午", "下午", "夜晚"][min(index, 3)])
+    cameras = ["远景建立镜头", "中景双人镜头", "近景双人互动", "中近景收尾镜头"]
+    return {"scene": core, "background": background, "action": action,
+            "camera": cameras[min(index, len(cameras) - 1)],
+            "outfit": outfit, "time": when,
+            "narration": block.get("narration", ""),
+            "dialogue": block.get("dialogue", "")}
+
+
+def _select_blocks(blocks, pages, theme):
+    """每页从对应剧情段选最佳完整块,保证正好 pages 页且保留结尾钩子。"""
+    if not blocks:
+        return []
+    plot_words = ("残纸", "第七页", "裁走", "登记簿", "划掉", "姓苏",
+                  "纸条", "明晚", "老宅", "第七口井", "发现", "线索")
+    chosen = []
+    for i in range(pages):
+        lo = i * len(blocks) // pages
+        hi = max(lo + 1, (i + 1) * len(blocks) // pages)
+        segment = list(enumerate(blocks))[lo:hi] or [(len(blocks) - 1, blocks[-1])]
+
+        def score(item):
+            idx, b = item
+            text = b.get("raw", "")
+            value = 0
+            value += 3 if b.get("dialogue") else 0
+            value += 2 if b.get("complete") else -4
+            value += min(8, 2 * sum(w in text for w in plot_words))
+            value += 2 if i == 0 and idx == 0 else 0
+            value += 6 if i == pages - 1 and any(
+                w in b.get("dialogue", "") for w in ("明晚", "老宅", "井边", "约定")) else 0
+            return value
+
+        _, best = max(segment, key=score)
+        chosen.append(_derive_fields(best, theme, i))
+    return chosen
+
+
+def _extract_hook(texts):
+    quotes = []
+    for text in texts:
+        quotes += _quotes(text)
+    for q in reversed(quotes):
+        if any(w in q for w in ("明晚", "明天", "老宅", "井边", "约定", "下一话", "地址")):
+            return q
+    return quotes[-1] if quotes else ""
+
+
+def _build_summary(episode, theme, panels):
+    texts = []
+    for p in panels:
+        texts += [p.get("scene", ""), p.get("narration", ""), p.get("dialogue", "")]
+    key_words = ("残纸", "第七页", "裁走", "登记簿", "划掉", "姓苏",
+                 "纸条", "发现", "线索", "老宅", "第七口井")
+    findings = []
+    for p in panels:
+        for sent in re.split(r"(?<=[。！？])", _strip_quotes(
+                (p.get("narration") or ""))):
+            sent = _clean(sent)
+            if sent and any(w in sent for w in key_words) and sent not in findings:
+                findings.append(_cap_complete(sent, 70).rstrip("。；："))
+    last_dialogue = panels[-1].get("dialogue", "") if panels else ""
+    hook = _extract_hook(texts) or last_dialogue
+    parts = [f"第{episode}话《{theme}》"]
+    if findings:
+        parts.append("关键发现：" + "；".join(findings[:2]))
+    if last_dialogue:
+        parts.append(f"最后一句对白：“{last_dialogue}”")
+    if hook:
+        parts.append(f"结尾钩子：“{hook}”")
+    return parts[0] + "：" + "。".join(parts[1:]) + "。", hook, last_dialogue
+
+
+def _previous_brief(prev):
+    """从旧 state 重建完整续写简报;钩子即使只在 last_scene 也完整保留。"""
+    if not prev:
+        return ""
+    theme = prev.get("theme") or ""
+    summary = prev.get("summary") or prev.get("previous") or ""
+    last_dialogue = prev.get("last_dialogue") or ""
+    hook = prev.get("hook") or _extract_hook(
+        [prev.get("last_scene", "")] + list(prev.get("last_scenes") or [])
+        + [summary, prev.get("previous", ""), last_dialogue])
+    parts = []
+    if theme:
+        parts.append(f"上一话主题：{theme}")
+    if summary:
+        parts.append("上一话摘要：" + _cap_complete(_strip_quotes(summary), 220))
+    if last_dialogue:
+        parts.append(f"上一话最后一句对白：“{last_dialogue}”")
+    if hook:
+        parts.append(f"上一话结尾钩子：“{hook}”")
+        parts.append("本话必须从回应这个钩子开始，前往钩子指明的地点/时间，"
+                     "不要换个日常主题重新开始")
+    return "。".join(parts) + ("。" if parts else "")
+
+
+def _theme_from_hook(prev, requested=""):
+    if requested:
+        return requested
+    hook = _previous_brief(prev)
+    if "老宅" in hook or "第七口井" in hook or "井边" in hook:
+        return "老宅后院"
+    return choose_theme(prev)
+
+
+def _episode_title(theme, panels, hook=""):
+    text = hook + " ".join(p.get("scene", "") + p.get("dialogue", "") for p in panels)
+    if theme == "老宅后院":
+        return "明晚的井边之约"
+    if "第七口井" in text:
+        return "第七口井之约"
+    if "第七页" in text or "残纸" in text:
+        return "被裁走的第七页"
+    if any(w in text for w in ("线索", "纸条", "登记簿")):
+        return f"{theme}的线索"
+    return theme
 
 
 def load_state(state_f):
@@ -35,37 +271,30 @@ def choose_theme(prev, requested="", rng=None):
 
 
 def fallback_panels(theme, prev, pages):
-    """编剧失败时的完整一话:4 个不同地点/动作/镜头/服装/时间/对白。"""
-    previous = prev.get("summary") or prev.get("previous") or prev.get("last_scene") or ""
-    opening = f"承接上一话的{previous}，两人来到{theme}" if previous else f"两人相约来到{theme}"
+    """编剧失败时的完整一话:与主题/钩子一致的 4 个不同分镜。"""
+    hook = _extract_hook([prev.get("last_scene", ""), prev.get("summary", ""),
+                          prev.get("previous", ""), prev.get("last_dialogue", "")])
+    opening = (f"两人按上一话钩子“{hook}”来到{theme}" if hook
+               else f"两人相约来到{theme}")
     beats = [
-        dict(scene=f"{opening}入口，女主指着远处的标志回头招呼男主",
-             background=f"{theme}入口与远景", action="女主回头招手，男主快步跟上",
-             camera="远景建立镜头", outfit="浅色针织衫配长裙", time="清晨金光",
-             dialogue="快看，今天从这里开始！"),
-        dict(scene=f"{theme}深处的小路，男主递给女主一杯热饮，两人边走边聊",
-             background=f"{theme}小路与树影", action="男主递热饮，女主双手接过",
-             camera="中景侧面跟拍", outfit="风衣配围巾", time="上午柔光",
-             dialogue="你居然还记得我喜欢这个。"),
-        dict(scene=f"{theme}最热闹的角落，两人一起完成一个小挑战后相视大笑",
-             background=f"{theme}人群与摊位/展品", action="两人合力完成小挑战，击掌大笑",
-             camera="近景双人互动", outfit="衬衫裙配薄外套", time="午后明亮阳光",
-             dialogue="成功了！我就说我们能行。"),
-        dict(scene=f"{theme}出口外的观景处，两人并肩看夕阳，约定下一站",
-             background=f"{theme}出口与夕阳天空", action="并肩看远方，女主指向下一站方向",
-             camera="背影远景收尾", outfit="针织裙配披肩", time="黄昏逆光",
-             dialogue="下一话，我们去更远的地方。"),
-        dict(scene=f"{theme}旁的长椅边，两人分享刚买的小吃，女主把第一口递给男主",
-             background=f"{theme}长椅与街灯", action="分享小吃，互相投喂",
-             camera="特写双人侧脸", outfit="连衣裙配小外套", time="傍晚暖光",
-             dialogue="第一口给你，不许嫌烫。"),
-        dict(scene=f"离开{theme}的路上，女主举起手机自拍，男主在她身后比手势",
-             background=f"{theme}归途街道", action="举手机自拍，男主比手势",
-             camera="自拍视角近景", outfit="休闲衬衫裙", time="夜晚霓虹",
-             dialogue="这一张，要留到下一话开头。"),
+        dict(scene=f"{opening}入口，停下观察周围标志与去路",
+             background=f"{theme}入口与远景", action="女主指向前方标志，男主站在旁边确认方向",
+             camera="远景建立镜头", outfit="浅色针织衫配长裙", time="清晨",
+             narration="", dialogue="就是这里，先看清楚再进去。"),
+        dict(scene=f"{theme}核心区域，两人查看与上一话线索有关的具体物件",
+             background=f"{theme}核心区域与陈设", action="女主俯身查看物件细节，男主扶着旁边记录",
+             camera="中景双人镜头", outfit="浅色针织衫配长裙", time="上午",
+             narration="", dialogue="你看，这个细节和上一话对上了。"),
+        dict(scene=f"{theme}安静角落，两人对照刚发现的细节低声讨论",
+             background=f"{theme}角落与柔和光线", action="两人并排对照细节，女主指着关键处说明",
+             camera="近景双人互动", outfit="浅色针织衫配长裙", time="下午",
+             narration="", dialogue="原来线索一直藏在这里。"),
+        dict(scene=f"{theme}出口附近，两人回望来路并约定下一步去向",
+             background=f"{theme}出口与傍晚天空", action="两人并肩回望，女主指向下一站方向",
+             camera="中近景收尾镜头", outfit="浅色针织衫配长裙", time="黄昏",
+             narration="", dialogue="下一话，我们按这个线索继续走。"),
     ]
     return [dict(beats[i % len(beats)]) for i in range(pages)]
-
 
 def _dialogue_text(value):
     if isinstance(value, str):
@@ -78,7 +307,7 @@ def _dialogue_text(value):
 
 
 def parse_script_result(result, theme, prev, pages):
-    """解析编剧返回;失败时打印原始返回关键信息,再用完整兜底一话补齐。"""
+    """解析编剧返回;多【场景】长段重拆为正好 pages 个单场景分镜。"""
     script = {}
     raw_panels = []
     if isinstance(result, dict):
@@ -101,32 +330,53 @@ def parse_script_result(result, theme, prev, pages):
     elif isinstance(script, dict):
         raw_panels = (script.get("panels") or script.get("scenes")
                       or script.get("pages") or [])
-    panels, seen = [], set()
+
+    # 先把所有 panel 里的正文拼回再按【场景】重拆,避免一页塞多个场景。
+    blocks = []
     for item in raw_panels if isinstance(raw_panels, list) else []:
         if isinstance(item, str):
-            panel = {"scene": item, "dialogue": ""}
+            blocks += _split_scene_blocks(item)
         elif isinstance(item, dict):
-            panel = {
-                "scene": str(item.get("scene") or item.get("description")
-                             or item.get("background") or "").strip(),
-                "background": str(item.get("background") or "").strip(),
-                "action": str(item.get("action") or item.get("pose") or "").strip(),
-                "camera": str(item.get("camera") or item.get("shot") or "").strip(),
-                "outfit": str(item.get("outfit") or "").strip(),
-                "time": str(item.get("time") or "").strip(),
+            text = item.get("raw") or item.get("scene") or item.get("description") or ""
+            blocks += _split_scene_blocks(text)
+    panels = _select_blocks(blocks, pages, theme) if len(blocks) >= pages else []
+
+    if len(panels) < pages:
+        seen = {(p["scene"], p["dialogue"]) for p in panels}
+        for item in raw_panels if isinstance(raw_panels, list) else []:
+            if isinstance(item, str):
+                item = {"scene": item}
+            if not isinstance(item, dict):
+                continue
+            block_list = _split_scene_blocks(item.get("scene") or item.get("description") or "")
+            base = block_list[0] if block_list else {
+                "raw": str(item.get("scene") or ""), "scene": _cap_complete(
+                    _strip_quotes(item.get("scene") or item.get("background") or ""), 90),
+                "narration": str(item.get("narration") or ""),
                 "dialogue": _dialogue_text(item.get("dialogue") or item.get("text")),
-            }
-        else:
-            continue
-        key = (panel["scene"], panel["dialogue"])
-        if panel["scene"] and key not in seen:
-            seen.add(key)
-            panels.append(panel)
+                "complete": True}
+            panel = _derive_fields(base, theme, len(panels))
+            # 结构化字段可信时保留;通用模板动作/背景一律不用。
+            for field in ("background", "action", "camera", "outfit", "time"):
+                value = str(item.get(field) or "").strip()
+                if value and not any(bad in value for bad in GENERIC_BAD):
+                    panel[field] = value
+            dialogue = _dialogue_text(item.get("dialogue") or item.get("text"))
+            if dialogue and not panel["dialogue"]:
+                panel["dialogue"] = dialogue
+            panel["narration"] = str(item.get("narration") or panel.get("narration") or "")
+            key = (panel["scene"], panel["dialogue"])
+            if panel["scene"] and key not in seen:
+                seen.add(key)
+                panels.append(panel)
+            if len(panels) >= pages:
+                break
     if len(panels) < pages:
         keys = list(result.keys()) if isinstance(result, dict) else type(result).__name__
         print(f"剧本只有 {len(panels)} 格可用(原始返回类型/键: {keys},"
               f"script 键: {list(script.keys()) if isinstance(script, dict) else type(script).__name__}),"
-              f"用完整兜底分镜补齐")
+              f"用主题一致的完整兜底分镜补齐")
+        seen = {(p["scene"], p["dialogue"]) for p in panels}
         for panel in fallback_panels(theme, prev, pages):
             if len(panels) >= pages:
                 break
@@ -134,34 +384,30 @@ def parse_script_result(result, theme, prev, pages):
             if key not in seen:
                 seen.add(key)
                 panels.append(panel)
+    panels = panels[:pages]
     title = script.get("title") if isinstance(script, dict) else ""
-    summary = script.get("summary") if isinstance(script, dict) else ""
-    return panels[:pages], title or "", summary or ""
-
+    episode_title = script.get("episode_title") if isinstance(script, dict) else ""
+    return panels, title or "", episode_title or ""
 
 def build_page_prompt(panel, theme, episode, index, build_prompt):
-    cameras = ["远景建立镜头", "中景侧面跟拍", "近景双人互动", "背影远景收尾",
-               "特写双人侧脸", "自拍视角近景"]
-    actions = ["并肩行走", "递东西互动", "一起看远方", "相视大笑",
-               "一前一后回眸", "牵手散步"]
-    outfits = ["白裙", "针织裙", "汉服", "浴衣", "运动装", "风衣", "衬衫裙", "晚礼服"]
-    times = ["清晨金光", "上午柔光", "午后明亮阳光", "黄昏逆光", "夜晚霓虹", "雨后清新光线"]
-    off = (episode + index) % len(cameras)
-    camera = panel.get("camera") or cameras[off]
-    action = panel.get("action") or actions[off]
-    outfit = panel.get("outfit") or outfits[(episode * 2 + index) % len(outfits)]
-    when = panel.get("time") or times[off]
-    scene = panel.get("scene") or theme
-    background = panel.get("background") or theme
+    """只用本页核心画面生图;对白/旁白绝不进 prompt,raw 必须无字单场景。"""
+    camera = panel.get("camera") or "中景双人镜头"
+    action = panel.get("action") or f"两人在{theme}中查看眼前景物并交谈"
+    outfit = panel.get("outfit") or "浅色针织衫配长裙"
+    when = panel.get("time") or "白天"
+    scene = _cap_complete(_strip_quotes(panel.get("scene") or theme), 90)
+    background = _cap_complete(_strip_quotes(panel.get("background") or theme), 40)
+    action = _cap_complete(_strip_quotes(action), 48)
     prompt = build_prompt(
-        f"第{episode}话第{index + 1}页,{theme},{scene},背景:{background},"
-        f"动作:{action},镜头:{camera},时间:{when},{STYLE},"
-        f"画面中两个人:女主不戴眼镜,男主戴细框眼镜,不要第三人",
-        f"女主{outfit},男主休闲衬衫")
+        f"单幅完整场景,第{episode}话第{index + 1}页,{theme},{scene},背景:{background},"
+        f"动作严格按本页:{action},镜头:{camera},时间:{when},{STYLE},"
+        f"画面中只有女主和男主两个人,女主不戴眼镜,男主戴细框眼镜,不要第三人,"
+        f"不要瑜伽姿势,不要运动姿势,不要多格拼图,{NO_TEXT}",
+        f"{outfit},男主休闲衬衫")
     return (prompt.replace("单人照片", "双人漫画")
                   .replace("不要出现第二个人。", "")
-                  .replace("、第二个人", ""))
-
+                  .replace("、第二个人", "")
+                  .replace("真实照片质感", "漫画插画质感"))
 
 def main():
     ap = argparse.ArgumentParser()
@@ -179,8 +425,8 @@ def main():
     state_f = ROOT / "output" / "manga" / "story_state.json"
     prev = load_state(state_f)
     episode = int(prev.get("episode", 0) or 0) + 1
-    theme = choose_theme(prev, args.theme)
-    previous = prev.get("summary") or prev.get("previous") or prev.get("last_scene", "")
+    theme = _theme_from_hook(prev, args.theme)
+    previous = _previous_brief(prev)
     title_hint = args.title or prev.get("title") or ""
     print(f"续写第{episode}话,本话主题: {theme},上一话: {previous or '(无)'}")
     try:
@@ -191,11 +437,13 @@ def main():
     except Exception as e:
         print(f"编剧调用异常: {type(e).__name__}: {e}")
         result = {"status": "error", "error": str(e)}
-    panels, script_title, summary = parse_script_result(result, theme, prev, args.pages)
+    panels, script_title, script_episode_title = parse_script_result(
+        result, theme, prev, args.pages)
     title = title_hint or script_title or f"日常{theme}故事"
-    if not summary:
-        summary = f"第{episode}话《{theme}》：" + "；".join(p["scene"][:40] for p in panels)
-    print(f"故事: 《{title}》第{episode}话 / 主题={theme}")
+    summary, hook, last_dialogue = _build_summary(episode, theme, panels)
+    episode_title = script_episode_title or _episode_title(theme, panels, hook)
+    print(f"故事: 《{title}》第{episode}话《{episode_title}》 / 主题={theme}")
+    print("raw 生图要求: 无字单场景;对白只由本地 bubble_adder 后期添加")
     for i, p in enumerate(panels, 1):
         print(f"  第{i}页: {p['scene']} | 对白: {p.get('dialogue', '')}")
 
@@ -206,12 +454,13 @@ def main():
     out = ROOT / "output" / "manga" / date.today().strftime("%Y%m%d")
     out.mkdir(parents=True, exist_ok=True)
     c2 = ROOT / args.character2
-    tpl = list((ROOT / "assets/templates/style").rglob("*.png"))
+    # 不用随机漫画模板参考图(会带入多格/气泡/乱字),不用瑜伽脸型图(会带入瑜伽姿势);
+    # raw 只用女主脸部标准图 + 男主参考图锁脸。
     rng = random.Random(f"{date.today().isoformat()}-{episode}-{theme}")
     page_files = []
     for i, panel in enumerate(panels, 1):
         prompt = build_page_prompt(panel, theme, episode, i - 1, pr.build_prompt)
-        refs = ([str(rng.choice(tpl))] if tpl else []) + pr.refs() + ([str(c2)] if c2.exists() else [])
+        refs = [str(x) for x in pr.refs()[:1]] + ([str(c2)] if c2.exists() else [])
         res = gen.generate_from_image(prompt, refs, strength=0.55)
         raw = out / f"page_{i:02d}_raw.png"
         img = res.get("image") if isinstance(res, dict) else res
@@ -230,9 +479,11 @@ def main():
         done = False
         if dialogue:
             try:
+                # 文字只在这里添加,严格等于 script 该页 dialogue;旁白保留在
+                # script.json 的 narration 字段,不塞进对白框。
                 br = execute_skill("manga_bubble_adder", image_path=str(raw),
                                    dialogues=[dialogue], text=dialogue,
-                                   output_path=str(page))
+                                   narration="", output_path=str(page))
                 if not page.exists() and isinstance(br, dict) and br.get("output_path"):
                     src = Path(br["output_path"])
                     if src.exists():
@@ -251,12 +502,14 @@ def main():
         print(f"第{i}格完成: {page}")
 
     # 排版: manga_layout_editor skill,失败本地拼图
-    sheet = out / f"{title}.png"
+    safe_episode_title = re.sub(r'[\\/:*?"<>|]', "_", episode_title)
+    sheet = out / f"{title}_第{episode:02d}话_{safe_episode_title}.png"
     try:
         lr = execute_skill("manga_layout_editor",
                            image_paths=[str(p) for p in page_files],
                            images=[str(p) for p in page_files],
-                           title=title, output_path=str(sheet))
+                           title=f"{title} 第{episode}话 {episode_title}",
+                           output_path=str(sheet))
         if not sheet.exists() and isinstance(lr, dict) and lr.get("output_path"):
             src = Path(lr["output_path"])
             if src.exists():
@@ -283,7 +536,9 @@ def main():
         "episode": episode,
         "theme": theme,
         "last_scene": panels[-1]["scene"] if panels else "",
-        "last_dialogue": panels[-1].get("dialogue", "") if panels else "",
+        "episode_title": episode_title,
+        "hook": hook,
+        "last_dialogue": last_dialogue,
         "summary": summary,
         "previous": summary,
         "last_scenes": [p["scene"] for p in panels],
@@ -292,26 +547,63 @@ def main():
     state_f.parent.mkdir(parents=True, exist_ok=True)
     state_f.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "script.json").write_text(json.dumps(
-        {"title": title, "episode": episode, "theme": theme,
-         "summary": summary, "scenes": panels},
+        {"title": title, "episode": episode, "episode_title": episode_title,
+         "theme": theme, "summary": summary, "hook": hook,
+         "last_dialogue": last_dialogue, "scenes": panels},
         ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"流水线完成: {sheet}")
 
 
-def draw_bubble(src, text, dst):
-    """本地气泡兜底(兼容旧版接口)。"""
+def draw_bubble(src, text, dst, narration=""):
+    """本地气泡兜底:文字与 script dialogue 一字不改,只换行不改字。"""
     from PIL import Image, ImageDraw, ImageFont
     im = Image.open(src).convert("RGB"); d = ImageDraw.Draw(im)
+    font_size = max(28, im.width // 24)
     try:
-        font = ImageFont.truetype("C:/Windows/Fonts/msyh.ttc", max(24, im.width // 28))
+        font = ImageFont.truetype("C:/Windows/Fonts/msyh.ttc", font_size)
     except Exception:
         font = ImageFont.load_default()
-    tw = d.textlength(text, font=font); x1, y1 = im.width - tw - 60, 30
-    d.rounded_rectangle([x1, y1, im.width - 30, y1 + font.size + 36], 24,
-                        fill="white", outline="black", width=3)
-    d.text((x1 + 15, y1 + 18), text, fill="black", font=font)
-    im.save(dst)
 
+    def wrap(value, max_w):
+        lines, line = [], ""
+        for ch in str(value):
+            if d.textlength(line + ch, font=font) <= max_w or not line:
+                line += ch
+            else:
+                lines.append(line); line = ch
+        if line:
+            lines.append(line)
+        return lines
+
+    def box(value, top):
+        lines = wrap(value, int(im.width * 0.62))
+        tw = max(d.textlength(x, font=font) for x in lines)
+        th = len(lines) * int(font_size * 1.35)
+        pad = max(16, font_size // 2)
+        w, h = int(tw + pad * 2), int(th + pad * 2)
+        # 候选角落避开画面中央人物脸部区,选边缘/细节最少的一角。
+        margin = max(18, im.width // 40)
+        candidates = [(margin, margin), (im.width - w - margin, margin)] if top else [
+            (margin, im.height - h - margin),
+            (im.width - w - margin, im.height - h - margin)]
+        gray = im.convert("L")
+        def busyness(xy):
+            crop = gray.crop((xy[0], xy[1], xy[0] + w, xy[1] + h)).resize((40, 24))
+            px = list(crop.getdata()); mean = sum(px) / len(px)
+            return sum(abs(x - mean) for x in px) / len(px)
+        x, y = min(candidates, key=busyness)
+        d.rounded_rectangle([x, y, x + w, y + h], 22, fill="white",
+                            outline="black", width=3)
+        for i, line in enumerate(lines):
+            d.text((x + pad, y + pad + i * int(font_size * 1.35)), line,
+                   fill="black", font=font)
+        return [x, y, x + w, y + h]
+
+    if narration:
+        box(narration, top=False)
+    if text:
+        box(text, top=True)
+    im.save(dst)
 
 if __name__ == "__main__":
     main()
