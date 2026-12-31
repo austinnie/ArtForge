@@ -75,8 +75,11 @@ def _safety_blocked(text):
         ok, _reason = SafetyFilter().check(text)
         if not ok:
             return True
-    except Exception:
-        pass
+    except Exception as e:
+        # submit33 fail-closed:过滤异常明确报错停止该次生成,不静默放行
+        raise RuntimeError(
+            f"安全过滤异常,停止该次生成(fail-closed): "
+            f"{type(e).__name__}: {e}") from e
     return bool(_EXPLICIT_RE.search(text))
 
 def _apply_safety_presentation(panels, title, episode_title, theme,
