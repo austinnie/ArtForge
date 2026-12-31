@@ -1,0 +1,215 @@
+{
+  "name": "bai_zhixi",
+  "trigger": "bai_zhixi",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\bai_zhixi\\input",
+  "kept": [
+    {
+      "file": "03.webp",
+      "as": "bai_zhixi_01",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1831.0,
+      "caption": "bai_zhixi, vertical portrait photo, bai_zhixi, 青色长裙, 双环发髻, 竹林抚琴, 45度侧脸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "02.webp",
+      "as": "bai_zhixi_02",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 2227.0,
+      "caption": "bai_zhixi, vertical portrait photo, bai_zhixi, 粉色襦裙, 双环发髻, 樱花树下, 春日柔光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "bai_zhixi_03",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 813.9,
+      "caption": "bai_zhixi, vertical portrait photo, 墨绿旗袍,老上海弄堂侧身回眸,全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "04.webp",
+      "as": "bai_zhixi_04",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 829.9,
+      "caption": "bai_zhixi, vertical portrait photo, bai_zhixi, 红色汉服, 双环发髻, 灯笼古街夜景",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "bai_zhixi_05",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 2783.7,
+      "caption": "bai_zhixi, vertical portrait photo, 鹅黄唐装半臂襦裙,秋千上裙摆飞扬,全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "bai_zhixi_06",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 2434.8,
+      "caption": "bai_zhixi, vertical portrait photo, 浅蓝和服纸伞,京都老街侧身,全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "13.webp",
+      "as": "bai_zhixi_07",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 2375.9,
+      "caption": "bai_zhixi, vertical portrait photo, 绛红斗篷白裙,雪地梅树捧雪,全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "12.webp",
+      "as": "bai_zhixi_08",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1721.3,
+      "caption": "bai_zhixi, vertical portrait photo, 天青宋制褙子,江南雨巷油纸伞,全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "11.webp",
+      "as": "bai_zhixi_09",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1293.3,
+      "caption": "bai_zhixi, vertical portrait photo, 藕荷明制马面裙,窗边绣花,全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "07.webp",
+      "as": "bai_zhixi_10",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 901.2,
+      "caption": "bai_zhixi, vertical portrait photo, 白色网球裙,网球场挥拍跳跃,全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "bai_zhixi_11",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 702.8,
+      "caption": "bai_zhixi, vertical portrait photo, bai_zhixi, 白色古装长裙竹叶刺绣, 双环发髻, 山间薄雾全身站立, 清晨暖金逆光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "05.webp",
+      "as": "bai_zhixi_12",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 646.6,
+      "caption": "bai_zhixi, vertical portrait photo, bai_zhixi, 现代日常装, 现代咖啡馆, 自然光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "bai_zhixi_13",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 544.1,
+      "caption": "bai_zhixi, vertical portrait photo, 月白广袖流仙裙,湖边木桥提灯回眸,全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "08.webp": "existing",
+    "09.webp": "existing",
+    "13.webp": "existing",
+    "02.webp": "existing",
+    "03.webp": "existing",
+    "12.webp": "existing",
+    "11.webp": "existing",
+    "07.webp": "existing",
+    "04.webp": "existing",
+    "06.webp": "existing",
+    "01.webp": "existing",
+    "05.webp": "existing",
+    "10.webp": "existing"
+  },
+  "references_selection": [
+    {
+      "file": "03.webp",
+      "score": 63.3,
+      "reasons": [
+        "清晰度百分位66",
+        "补角度:45度,侧脸"
+      ]
+    },
+    {
+      "file": "02.webp",
+      "score": 15.0,
+      "reasons": [
+        "清晰度百分位75"
+      ]
+    },
+    {
+      "file": "06.webp",
+      "score": 15.0,
+      "reasons": [
+        "清晰度百分位25",
+        "全身构图降权",
+        "补角度:回眸"
+      ]
+    },
+    {
+      "file": "04.webp",
+      "score": 6.7,
+      "reasons": [
+        "清晰度百分位33"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}

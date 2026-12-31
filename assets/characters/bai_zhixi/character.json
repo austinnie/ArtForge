@@ -1,0 +1,37 @@
+{
+  "id": "bai_zhixi",
+  "name": "白芷溪",
+  "display_name": "白芷溪",
+  "age": 22,
+  "nationality": "中国",
+  "role": "古风生成人物 / 日常生成人物",
+  "appearance": "AI生成虚构成年女性，圆润鹅蛋脸，杏眼，双环发髻，腮红古妆，身材娇小匀称，灵动俏皮",
+  "personality": "灵动俏皮、娇憨可爱，带古风灵气",
+  "outfit": "白色古装长裙竹叶刺绣",
+  "scene": "山间薄雾 / 江南古镇",
+  "scenes": [
+    "山间薄雾，白色古装长裙，清晨暖金逆光",
+    "樱花树下，粉色襦裙，春日柔光",
+    "江南雨巷，天青宋制褙子撑油纸伞"
+  ],
+  "trigger": "bai_zhixi",
+  "status": "ready",
+  "origin": "fictional",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；AI生成虚构成年女性，圆润鹅蛋脸，杏眼，双环发髻，腮红古妆，身材娇小匀称，灵动俏皮",
+  "default_outfit_zh": "白色古装长裙竹叶刺绣",
+  "default_scene_zh": "山间薄雾 / 江南古镇",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/bai_zhixi_01.png",
+    "references/bai_zhixi_02.png",
+    "references/bai_zhixi_03.png",
+    "references/bai_zhixi_04.png"
+  ],
+  "dataset": "dataset/10_bai_zhixi",
+  "lora_path": "",
+  "authorized": true,
+  "lora_weight": 0.8
+}
