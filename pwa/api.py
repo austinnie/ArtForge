@@ -1465,6 +1465,119 @@ def list_characters():
                       "status": profile.status, "output_dirs": output_dirs})
     return {"characters": items, "modes": list(HEROINE_MODES)}
 
+
+# 自定义短场景扩写:短词(如「骑行」)在图生图里太弱,会被参考图的
+# 坐姿/椅子/灰背景压过。扩写成含动作、环境、构图、光线与明确排除项
+# 的完整场景描述,再配合降低 strength 与脸部裁剪参考图。
+_CUSTOM_SCENE_EXPANSIONS = (
+    (("骑行", "骑车", "自行车", "单车", "cycling", "bicycle"),
+     "户外河边自行车道上正在骑行,她骑在一辆完整清晰的自行车上,"
+     "双手握住车把,双脚踩在脚踏上蹬踏前行,身体随骑行自然前倾,"
+     "自行车车轮、车架和把手完整入镜,背景是河面、绿树和远山,"
+     "自然日光,动态抓拍,全身构图。明确不要椅子、不要影棚、"
+     "不要灰色背景、不要办公室坐姿、不要站着摆拍"),
+    (("跑步", "晨跑", "慢跑", "running", "jogging"),
+     "户外公园步道上正在跑步,双臂自然摆动,双脚离地呈跑步动态,"
+     "背景是绿树和湖面,清晨自然光,全身动态抓拍。"
+     "明确不要椅子、不要影棚、不要灰色背景、不要站着摆拍"),
+    (("游泳", "泳池", "swimming"),
+     "户外泳池中正在游泳,身体在水面中呈游泳动作,水花自然,"
+     "背景是蓝色泳池和遮阳伞,明亮自然光,动态抓拍。"
+     "明确不要椅子、不要影棚、不要灰色背景"),
+    (("瑜伽", "yoga"),
+     "明亮瑜伽教室或户外草坪上正在做瑜伽动作,姿态舒展标准,"
+     "瑜伽垫完整入镜,柔和自然光,全身构图。"
+     "明确不要椅子、不要影棚灰背景、不要办公室"),
+    (("登山", "爬山", "徒步", "hiking"),
+     "山间步道上正在徒步登山,背着小背包迈步上行,"
+     "背景是山峦、松林和云海,自然日光,全身构图。"
+     "明确不要椅子、不要影棚、不要灰色背景"),
+    (("海边", "沙滩", "海滩", "beach"),
+     "海边沙滩上赤脚沿水线行走,海浪轻拍脚边,海风吹动发丝,"
+     "背景是海面与天空,自然日光,全身构图。"
+     "明确不要椅子、不要影棚、不要灰色背景"),
+    (("咖啡", "咖啡馆", "cafe"),
+     "温馨咖啡馆里坐在窗边小桌旁,手边有咖啡杯,窗外街道虚化,"
+     "暖色自然光,半身构图。明确不要影棚灰背景、不要办公室"),
+    (("办公室", "办公", "office"),
+     "现代办公室落地窗前站立,背景是办公桌与城市窗景,"
+     "明亮自然光,全身构图。明确不要影棚灰背景"),
+    (("厨房", "做饭", "烹饪", "kitchen"),
+     "明亮家庭厨房里正在做饭,手持锅铲,灶台与食材完整入镜,"
+     "暖色自然光,半身构图。明确不要影棚灰背景"),
+    (("滑雪", "skiing"),
+     "雪山滑雪场雪道上正在滑雪,双手持雪杖,雪板溅起雪花,"
+     "背景是雪山与松林,明亮自然光,全身动态抓拍。"
+     "明确不要椅子、不要影棚、不要灰色背景"),
+    (("跳舞", "舞蹈", "芭蕾", "dancing", "ballet"),
+     "明亮舞蹈教室里正在起舞,手臂舒展,裙摆随动作飘动,"
+     "落地镜与木地板入镜,柔和自然光,全身动态构图。"
+     "明确不要椅子、不要影棚灰背景"),
+    (("打球", "网球", "羽毛球", "篮球", "tennis"),
+     "户外球场上正在运动击球,动作舒展有力,球拍与球完整入镜,"
+     "背景是球网与绿树,自然日光,全身动态抓拍。"
+     "明确不要椅子、不要影棚、不要灰色背景"),
+)
+
+def _expand_custom_scene(scene: str) -> str:
+    """短场景词扩写为详细描述;长描述保留原文并补构图与排除项。"""
+    text = (scene or "").strip()
+    if not text:
+        return text
+    low = text.lower()
+    # 仅短场景词走关键词扩写;长描述已有细节,扩写会改掉用户的时间/
+    # 光线等设定(如夜景被扩成日光),只在下方补排除项
+    if len(text) <= 18:
+        for keywords, expanded in _CUSTOM_SCENE_EXPANSIONS:
+            if any(k in low for k in keywords):
+                # 用户原文在前保留意图,扩写紧随其后强化动作与环境
+                return f"{text}:{expanded}"
+    if len(text) <= 18:
+        return (f"{text},场景环境完整清晰入镜,她正在该场景中自然活动,"
+                f"动作与场景一致,背景细节丰富真实,自然光线,"
+                f"全身或中景构图,真实生活照片。明确不要影棚、"
+                f"不要纯灰色背景、不要无关的椅子坐姿摆拍")
+    # 长描述:不改写,只补排除项(用户明确要影棚/椅子/办公室时不排除)
+    extra = ""
+    if not any(w in text for w in ("影棚", "灰背景", "灰色背景")):
+        extra += "。不要影棚纯灰背景"
+    if not any(w in text for w in ("椅子", "坐姿", "办公室")):
+        extra += ",不要无关的椅子坐姿摆拍"
+    return text + extra
+
+def _custom_strength(requested: float, has_scene: bool) -> float:
+    """自定义时压低 strength,避免参考图姿态/背景锁死画面。
+
+    strength 越低越像参考图;0.6 会把坐姿椅子灰背景一起锁住。
+    自定义场景上限 0.45,只指定服装上限 0.5。
+    """
+    cap = 0.45 if has_scene else 0.5
+    return min(float(requested), cap)
+
+def _face_crop_ref(ref_path, out_dir) -> str:
+    """裁剪参考图上部中央脸部区域,去掉椅子/背景对生成的牵引。
+
+    无人脸检测依赖的保守裁剪:横向中央 62%、纵向顶部 52%。
+    裁剪失败时明确打印并回退原图,不静默吞错。
+    """
+    from PIL import Image
+    src = Path(ref_path)
+    try:
+        with Image.open(src) as im:
+            im = im.convert("RGB")
+            w, h = im.size
+            cw, ch = int(w * 0.62), int(h * 0.52)
+            x0 = max(0, (w - cw) // 2)
+            crop = im.crop((x0, 0, x0 + cw, ch))
+            dst_dir = Path(out_dir) / ".face_refs"
+            dst_dir.mkdir(parents=True, exist_ok=True)
+            dst = dst_dir / f"{src.stem}_custom_face.jpg"
+            crop.save(dst, quality=92)
+            return str(dst)
+    except Exception as e:
+        logger.warning(f"脸部裁剪失败,回退原参考图 {src}: {e}")
+        return str(src)
+
 class HeroineRequest(BaseModel):
     character: str = "heroine"  # 人物名(/api/characters),none=不锁人物
     mode: str = "daily"         # daily / painting / pose / portrait
@@ -1556,15 +1669,21 @@ async def _run_heroine(tid: str, req: HeroineRequest):
             custom_scene = (req.scene or "").strip()
             custom_outfit = (req.outfit or "").strip()
             is_custom = bool(custom_scene or custom_outfit)
+            expanded_scene = _expand_custom_scene(custom_scene)
             if custom_scene:
-                # 自定义按 count 生成:场景/服装不变,仅角度构图微变化
-                variants = ["正面中景,自然看向镜头", "侧前方视角,回眸微笑",
-                            "全身构图,动作自然舒展", "半身近景,浅景深",
-                            "低角度全身,线条修长", "侧面动态抓拍",
-                            "三分之二侧脸,环境完整入镜", "远景全身,场景氛围突出",
-                            "近距离陪伴视角,如同站在她身旁", "背面回眸,脸部清晰",
-                            "坐姿休息瞬间,姿态放松", "行进中抓拍,发丝微动"]
-                picks = [("自定义", f"{custom_scene},{variants[i % len(variants)]}",
+                # 自定义按 count 生成:扩写后场景/服装不变,仅机位构图微变化。
+                # 机位词不得引入与场景矛盾的姿态(如坐姿休息/半身近景
+                # 会把骑行拉回椅子影棚),只变镜头位置与景别。
+                variants = ["侧前方全身机位,环境完整入镜",
+                            "正面偏侧全身机位,自然看向镜头",
+                            "侧面全身动态抓拍机位",
+                            "三分之二侧脸全身机位,背景清晰",
+                            "稍低角度全身机位,线条修长",
+                            "远景全身机位,场景氛围突出",
+                            "近距离陪伴视角全身机位,如同站在她身旁",
+                            "背面回眸全身机位,脸部清晰,场景动作不变"]
+                picks = [("自定义",
+                          f"{expanded_scene}。{variants[i % len(variants)]}",
                           custom_outfit or "日常修身服装")
                          for i in range(count)]
             elif mode == "painting":
@@ -1652,20 +1771,30 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                     if any(w in outfit_text for w in ("性感", "紧身")):
                         outfit_text += ",合体修身、优雅得体、美而不色情"
                     priority = (f"最高优先级指定内容,必须原样呈现:"
-                                f"场景是「{custom_scene or scene}」,"
+                                f"场景是「{expanded_scene or scene}」,"
                                 f"服装是「{outfit_text}」。"
+                                f"参考图只用于锁定她的脸,不要复制参考图的"
+                                f"姿态、椅子、服装和背景。"
                                 f"不要改成其他场景或服装,不要泳池泳装。")
                     prompt = (solo + priority
                               + build_solo_prompt(profile, scene=scene,
                                                   outfit=outfit_text)
                               + priority + solo)
+                    eff_strength = _custom_strength(
+                        req.strength, bool(custom_scene))
+                    logger.info(
+                        f"custom scene={custom_scene!r} "
+                        f"expanded={expanded_scene[:60]!r} "
+                        f"strength {req.strength}->{eff_strength}")
                     if profile.is_none:
                         r = gen.generate(prompt)
                     else:
-                        images_in = [str(x) for x in select_refs(
-                            profile, scene=scene, outfit=outfit, count=1)]
+                        refs = select_refs(profile, scene=scene,
+                                           outfit=outfit, count=1)
+                        # 只传脸部裁剪图:整图会把坐姿/椅子/灰背景锁进画面
+                        images_in = [_face_crop_ref(refs[0], out)]
                         r = gen.generate_from_image(
-                            prompt, images_in, strength=req.strength)
+                            prompt, images_in, strength=eff_strength)
                 elif tpl:
                     # 单人只传1张图:模板图里已有人,再加脸参考图会被模型
                     # 拼成两个人(克隆)。女主模板本身就是女主,只传模板;
