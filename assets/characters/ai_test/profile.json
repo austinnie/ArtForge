@@ -4,6 +4,7 @@
   "display_name": "ai_test",
   "trigger": "aitest",
   "status": "ready",
+  "origin": "fictional",
   "authorized": true,
   "glasses": "never",
   "identity_zh": "严格保留参考图中同一个人的真实样貌,不要美化、不要改变脸型",
