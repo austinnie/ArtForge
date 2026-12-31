@@ -1,7 +1,9 @@
 """Video Agent router: multiple providers, free-first/quality routing.
 
-Providers (no China routes):
-  agnes      free promo, main route only, queue wait handled by agnes.py
+Providers:
+  bigmodel   CogVideoX-Flash free, first in free-first routing,
+             enabled only with BIGMODEL_API_KEY or ZHIPU_API_KEY
+  agnes      free promo, overseas main route only, queue wait in agnes.py
   magichour  free credits (480p), enabled only with MAGIC_HOUR_API_KEY
   fal        paid, enabled only with FAL_KEY and allow_paid
   replicate  paid/free runs, enabled only with REPLICATE_API_TOKEN and allow_paid
@@ -22,6 +24,12 @@ from pathlib import Path
 import requests
 
 PROVIDERS = {
+    "bigmodel": {"label": "BigModel CogVideoX-Flash 免费", "cost": "free",
+                 "quality": 60, "env_key": "BIGMODEL_API_KEY",
+                 "env_keys": ["BIGMODEL_API_KEY", "ZHIPU_API_KEY"],
+                 "paid": False, "model_env": "BIGMODEL_VIDEO_MODEL",
+                 "model_default": "cogvideox-flash",
+                 "note": "免费文生/图生视频,需 BIGMODEL_API_KEY 或 ZHIPU_API_KEY,无 Key 跳过"},
     "agnes": {"label": "Agnes 主路由", "cost": "free", "quality": 70,
               "env_key": "AGNES_API_KEY", "paid": False,
               "model_env": "AGNES_VIDEO_MODEL",
@@ -50,11 +58,11 @@ PROVIDERS = {
 
 STRATEGY_ORDER = {
     # free first: free/credits before paid, ffmpeg last resort
-    "free_first": ["agnes", "magichour", "fal", "replicate", "ffmpeg"],
+    "free_first": ["bigmodel", "agnes", "magichour", "fal", "replicate", "ffmpeg"],
     # balanced: free first but paid before long queue when allowed
-    "balanced": ["agnes", "magichour", "fal", "replicate", "ffmpeg"],
+    "balanced": ["bigmodel", "agnes", "magichour", "fal", "replicate", "ffmpeg"],
     # quality: paid high quality first (still gated by allow_paid)
-    "quality": ["fal", "replicate", "agnes", "magichour", "ffmpeg"],
+    "quality": ["fal", "replicate", "agnes", "bigmodel", "magichour", "ffmpeg"],
 }
 
 _LOCK = threading.Lock()
@@ -87,7 +95,9 @@ def provider_status(root) -> list:
     out = []
     for pid, meta in PROVIDERS.items():
         key_env = meta["env_key"]
-        has_key = True if not key_env else bool(os.getenv(key_env))
+        key_envs = meta.get("env_keys") or ([key_env] if key_env else [])
+        has_key = True if not key_envs else any(os.getenv(k) for k in key_envs)
+        key_env = "/".join(key_envs) if key_envs else None
         h = health.get(pid) or {}
         cooldown = float(h.get("cooldown_until") or 0)
         out.append({
@@ -384,13 +394,82 @@ def _replicate_segment(prompt, duration, ref_path, end_ref_path, out_path,
     return _download(url, out_path)
 
 
-CLOUD_SEGMENT = {"magichour": _magichour_segment, "fal": _fal_segment,
+
+def _bigmodel_size(width, height):
+    sizes = [(720, 480), (1024, 1024), (1280, 960), (960, 1280),
+             (1920, 1080), (1080, 1920), (2048, 1080)]
+    if not width or not height:
+        return "1080x1920"
+    ratio = width / height
+    w, h = min(sizes, key=lambda x: abs(x[0] / x[1] - ratio))
+    return f"{w}x{h}"
+
+
+def _bigmodel_segment(prompt, duration, ref_path, end_ref_path, out_path,
+                      progress=None, width=None, height=None):
+    """BigModel CogVideoX-Flash: free text/image-to-video, async polling.
+
+    Official: POST https://open.bigmodel.cn/api/paas/v4/videos/generations
+    then GET /async-result/{id}; SUCCESS -> video_result[0].url.
+    Key from BIGMODEL_API_KEY or ZHIPU_API_KEY only, never returned.
+    """
+    key = os.getenv("BIGMODEL_API_KEY") or os.getenv("ZHIPU_API_KEY")
+    if not key:
+        raise RuntimeError("未配置 BIGMODEL_API_KEY/ZHIPU_API_KEY,跳过 BigModel")
+    headers = {"Authorization": f"Bearer {key}",
+               "Content-Type": "application/json"}
+    base = os.getenv("BIGMODEL_BASE_URL",
+                     "https://open.bigmodel.cn/api/paas/v4").rstrip("/")
+    body = {"model": os.getenv("BIGMODEL_VIDEO_MODEL", "cogvideox-flash"),
+            "prompt": prompt[:1000],
+            "quality": os.getenv("BIGMODEL_VIDEO_QUALITY", "quality"),
+            "with_audio": os.getenv("BIGMODEL_VIDEO_AUDIO", "0") == "1",
+            "size": _bigmodel_size(width, height),
+            "fps": int(os.getenv("BIGMODEL_VIDEO_FPS", "30")),
+            "duration": 5 if duration <= 5 else 10}
+    if ref_path:
+        body["image_url"] = _data_uri(ref_path)
+    r = requests.post(f"{base}/videos/generations", headers=headers,
+                      json=body, timeout=120)
+    if r.status_code >= 400:
+        raise RuntimeError(
+            f"BigModel HTTP {r.status_code}: {r.text[:240]}")
+    task_id = r.json().get("id")
+    if not task_id:
+        raise RuntimeError(f"BigModel 未返回任务 id: {r.text[:240]}")
+    if progress:
+        progress("BigModel CogVideoX-Flash 已受理,轮询生成结果…")
+
+    def _get():
+        resp = requests.get(f"{base}/async-result/{task_id}",
+                            headers=headers, timeout=60)
+        if resp.status_code >= 400:
+            raise RuntimeError(
+                f"BigModel 查询 HTTP {resp.status_code}: {resp.text[:240]}")
+        data = resp.json()
+        data["status"] = data.get("task_status") or data.get("status") or ""
+        return data
+
+    data = _poll(_get, {"success"}, {"fail", "failed", "error"},
+                 progress=progress, label="BigModel")
+    results = data.get("video_result") or []
+    url = results[0].get("url") if results and isinstance(results[0], dict) else None
+    if not url:
+        raise RuntimeError(f"BigModel 完成但无视频地址: {str(data)[:240]}")
+    return _download(url, out_path)
+
+
+CLOUD_SEGMENT = {"bigmodel": _bigmodel_segment,
+                 "magichour": _magichour_segment, "fal": _fal_segment,
                  "replicate": _replicate_segment}
 
 
 def cloud_segment(provider, prompt, duration, ref_path, end_ref_path,
-                  out_path, progress=None):
+                  out_path, progress=None, width=None, height=None):
     fn = CLOUD_SEGMENT.get(provider)
     if not fn:
         raise RuntimeError(f"未知云端视频方案: {provider}")
+    if provider == "bigmodel":
+        return fn(prompt, duration, ref_path, end_ref_path, out_path,
+                  progress, width=width, height=height)
     return fn(prompt, duration, ref_path, end_ref_path, out_path, progress)
