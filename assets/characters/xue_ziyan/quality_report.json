@@ -4,8 +4,104 @@
   "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\xue_ziyan\\input",
   "kept": [
     {
-      "file": "01.webp",
+      "file": "02.webp",
       "as": "xue_ziyan_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 623.8,
+      "caption": "xue_ziyan, vertical portrait photo, 正面半身近景，单独站立，古典室内山水屏风前，淡紫色交领汉服配宽袖外衫，锁脸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "03.webp",
+      "as": "xue_ziyan_02",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1107.6,
+      "caption": "xue_ziyan, vertical portrait photo, 45度侧脸，单独站立，古典室内山水屏风旁，淡紫色交领汉服配宽袖外衫，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "05.webp",
+      "as": "xue_ziyan_03",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 2010.5,
+      "caption": "xue_ziyan, vertical portrait photo, 回眸，单独站立，古典园林回廊旁，淡紫色交领汉服配宽袖外衫，全身锁脸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "xue_ziyan_04",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 480.4,
+      "caption": "xue_ziyan, vertical portrait photo, 微笑特写，单独头肩近景，古典室内窗边，淡紫色交领汉服，温柔微笑锁脸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "07.webp",
+      "as": "xue_ziyan_05",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 2428.2,
+      "caption": "xue_ziyan, vertical portrait photo, 行走，单独行走于古典园林石径，淡紫色交领汉服配宽袖外衫，全身锁脸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "xue_ziyan_06",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1760.0,
+      "caption": "xue_ziyan, vertical portrait photo, 换汉服颜色款式，单独站立，古典园林庭院中，深青绿色交领汉服配淡金刺绣宽袖外衫，全身锁脸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "xue_ziyan_07",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1756.2,
+      "caption": "xue_ziyan, vertical portrait photo, 不同场景，单独站立，晨雾湖畔亭台柳树旁，淡紫色交领汉服配宽袖外衫，全身锁脸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "xue_ziyan_08",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1172.9,
+      "caption": "xue_ziyan, vertical portrait photo, 坐姿，单独端坐于雕花木椅，古典书房内，淡紫色交领汉服配宽袖外衫，全身锁脸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "xue_ziyan_09",
       "size": [
         976,
         2192
@@ -14,25 +110,75 @@
       "caption": "xue_ziyan, vertical portrait photo, 正面，单独站立，古典室内山水屏风前，淡紫色交领古装长裙配宽袖外衫，全身",
       "caption_source": "existing",
       "reference_protected": false
+    },
+    {
+      "file": "04.webp",
+      "as": "xue_ziyan_10",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 652.7,
+      "caption": "xue_ziyan, vertical portrait photo, 侧身全身，单独站立，古典室内山水屏风前，淡紫色交领汉服配宽袖外衫，锁脸",
+      "caption_source": "existing",
+      "reference_protected": false
     }
   ],
   "rejected": [],
   "max_images": 30,
   "references_protected": [],
   "caption_sources": {
-    "01.webp": "existing"
+    "07.webp": "existing",
+    "05.webp": "existing",
+    "08.webp": "existing",
+    "09.webp": "existing",
+    "06.webp": "existing",
+    "03.webp": "existing",
+    "01.webp": "existing",
+    "04.webp": "existing",
+    "02.webp": "existing",
+    "10.webp": "existing"
   },
   "references_selection": [
     {
-      "file": "01.webp",
-      "score": 22.0,
+      "file": "02.webp",
+      "score": 57.2,
       "reasons": [
-        "脸部/半身近景(正面)",
-        "清晰度百分位0",
-        "全身构图降权",
+        "脸部/半身近景(正面,半身,近景)",
+        "清晰度百分位11",
         "补角度:正面"
+      ]
+    },
+    {
+      "file": "03.webp",
+      "score": 27.9,
+      "reasons": [
+        "清晰度百分位44",
+        "全身构图降权",
+        "补角度:45度,侧脸"
+      ]
+    },
+    {
+      "file": "05.webp",
+      "score": 19.8,
+      "reasons": [
+        "清晰度百分位88",
+        "全身构图降权",
+        "补角度:回眸"
+      ]
+    },
+    {
+      "file": "10.webp",
+      "score": 16.0,
+      "reasons": [
+        "脸部/半身近景(特写,近景)",
+        "清晰度百分位0"
       ]
     }
   ],
-  "cleaned_stale": []
+  "cleaned_stale": [
+    "dataset/10_xue_ziyan/xue_ziyan_01.jpg",
+    "dataset/10_xue_ziyan/xue_ziyan_01.txt",
+    "references/xue_ziyan_01.png"
+  ]
 }
