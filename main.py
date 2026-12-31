@@ -35,7 +35,9 @@ except ImportError:
     pass
 
 from core.prompt_builder import PromptBuilder
-from core.safety import check_safety
+from core.safety import (SafetyBlockedError, art_nude_allowed,
+                         format_safety_status, gate_prompt,
+                         is_art_nude_category)
 from api_engines import create_engine
 from compose_artwork import (
     InscriptionRenderer, pick_size, theme_from_preset, load_config,
@@ -57,6 +59,14 @@ CATEGORIES = {
     "tang":      "🏯 唐风（敦煌/飞天/唐仕女/宫苑/唐马）",
     "art_nude":  "🎨 艺术裸体（浮世绘春画/能剧面具/花魁）",
 }
+def visible_categories() -> dict:
+    """submit35 第3层: ALLOW_ART_NUDE=false 时 art_nude 分类不可见/不可选。"""
+    if art_nude_allowed():
+        return dict(CATEGORIES)
+    return {k: v for k, v in CATEGORIES.items()
+            if not is_art_nude_category(k)}
+
+
 ENGINES = {
     "pollinations":  "✅ Pollinations（免费，无需 Key）",
     "agnes":         "✅ Agnes AI（推荐，需注册）",
@@ -112,9 +122,11 @@ def interactive_mode():
 
     # 1. 分类（多选）
     print("\n📚 请选择主题分类（输入编号，用逗号或空格分隔，如 1,3,5）：")
-    cat_keys = list(CATEGORIES.keys())
+    print(f"🛡️ {format_safety_status()}")
+    visible = visible_categories()
+    cat_keys = list(visible.keys())
     for i, k in enumerate(cat_keys, 1):
-        print(f"  {i}. {CATEGORIES[k]}")
+        print(f"  {i}. {visible[k]}")
     categories = parse_multi_choice("\n请输入编号 [1]: ", cat_keys)
     print(f"✅ 已选分类: {categories}")
 
@@ -216,6 +228,11 @@ def run_pipeline(
     print("\n" + "=" * 70)
     print("   开始创作")
     print("=" * 70)
+    print(f"🛡️ {format_safety_status()}")
+    if is_art_nude_category(category) and not art_nude_allowed():
+        print(f"❌ art_nude 分类已禁用(ALLOW_ART_NUDE=false): {category},"
+              "终止生成")
+        return
     builder = PromptBuilder()
     
     # 1. 组 prompt
@@ -253,11 +270,17 @@ def run_pipeline(
         )
         negative = f"{negative}, {NO_TEXT_NEGATIVE}"
 
-    is_safe, reason = check_safety(prompt, detail.get("style", ""), detail.get("subject", ""))
-    print(f"\n🛡️ 安全检查: {reason}")
-    if not is_safe:
+    # submit35 第3层: 统一门(硬黑名单恒拦;effective 时替换+黑名单拦;
+    # 未生效原样放行并在日志显示过滤未生效)
+    try:
+        prompt, _safety_info = gate_prompt(
+            prompt, detail.get("style", ""), detail.get("subject", ""))
+    except SafetyBlockedError as e:
+        print(f"\n🛡️ 安全检查: {e}({format_safety_status()})")
         print("❌ 终止生成")
         return
+    print(f"\n🛡️ 安全检查: {_safety_info['status']},"
+          f"替换命中 {_safety_info['hit_count']} 处")
 
     width, height = pick_size(detail)
     print(f"\n🖼️  画幅: {width}x{height} ({composition})")
@@ -370,7 +393,7 @@ def main():
     
     # 核心参数（支持多选）
     ap.add_argument("--preset", nargs='+', default=None, help="预设名（可传多个，如 --preset tengu dunhuang）")
-    ap.add_argument("--category", nargs='+', default=["yokai"], choices=list(CATEGORIES.keys()), help="主题分类（可传多个）")
+    ap.add_argument("--category", nargs='+', default=["yokai"], choices=list(visible_categories().keys()), help="主题分类（可传多个;art_nude 需 ALLOW_ART_NUDE=true）")
     ap.add_argument("--engine", default="pollinations", choices=list(ENGINES.keys()), help="API 引擎")
     ap.add_argument("--composition", default="vertical", choices=list(COMPOSITIONS.keys()), help="画幅")
     ap.add_argument("--seed", type=int, default=None, help="随机种子")

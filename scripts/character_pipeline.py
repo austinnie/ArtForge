@@ -61,7 +61,9 @@ DATASET_MAX_SIDE = 1024
 MAX_IMAGES = 30
 MIN_IMAGES = 10
 DEFAULT_REPEAT = 10
-# 不做性化/人体艺术流水线:场景/服装出现这些词直接拒绝
+# 真人人物包普通敏感词(submit35 读开关):硬黑名单恒拒;
+# 过滤 effective 时先经 core.safety 替换,残留命中拒绝;
+# 未生效放行并日志说明;ALLOW_ART_NUDE 永不接真人链路
 BLOCKED_TERMS = ["nude", "naked", "lingerie", "underwear", "bikini",
                  "裸", "内衣", "比基尼", "泳装", "性感", "透视"]
 
@@ -562,10 +564,45 @@ def cmd_check(args) -> int:
 
 # ---------------------------------------------------------------- generate
 def build_prompt(cfg: dict, scene: str, outfit: str, pose: str) -> str:
-    for text in (scene, outfit, pose):
-        for term in BLOCKED_TERMS:
-            if term.lower() in text.lower():
-                raise SystemExit(f"拒绝性化/人体艺术生成: 命中「{term}」")
+    sys.path.insert(0, str(ROOT))
+    from core.safety import (SafetyBlockedError, format_safety_status,
+                             gate_prompt, get_safety_settings)
+    settings = get_safety_settings()
+    status = format_safety_status(settings)
+    print(f"[safety] {status}")
+
+    def _gate(text, label):
+        if settings["effective"]:
+            hit = [term for term in BLOCKED_TERMS
+                   if term.lower() in (text or "").lower()]
+            if hit:
+                raise SystemExit(
+                    f"拒绝性化/人体艺术生成: {label} 命中「{hit[0]}」（{status}）")
+        try:
+            gated, info = gate_prompt(text or "", real_person=True)
+        except SafetyBlockedError as e:
+            raise SystemExit(f"拒绝生成(安全拦截 {label}): {e}（{status}）")
+        if info["hit_count"]:
+            print(f"[safety] {label} 替换命中 {info['hit_count']} 处: {info['hits']}")
+        remaining = [term for term in BLOCKED_TERMS
+                     if term.lower() in gated.lower()]
+        if remaining and settings["effective"]:
+            raise SystemExit(
+                f"拒绝性化/人体艺术生成: {label} 命中「{remaining[0]}」（{status}）")
+        if remaining:
+            print(f"[safety] 过滤未生效,{label} 普通敏感词 {remaining} "
+                  f"按当前开关放行（{status}）;供应商自身审核仍在")
+        return gated
+
+    scene = _gate(scene, "scene")
+    outfit = _gate(outfit, "outfit")
+    pose = _gate(pose, "pose")
+    # cfg 默认文案同样过门(negative_zh 是负面词,不查普通词表)
+    cfg = dict(cfg)
+    for key in ("default_view_zh", "identity_zh",
+                "default_outfit_zh", "default_scene_zh"):
+        if cfg.get(key):
+            cfg[key] = _gate(cfg[key], key)
     glasses = {"always": "戴细框眼镜", "never": "无眼镜",
                "as_reference": "眼镜与参考图一致"}.get(cfg["glasses"], "无眼镜")
     # 多张参考图曾被 Agnes 理解成多人克隆:prompt 必须双语强约束单人

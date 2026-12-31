@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from core.safety import SafetyBlockedError, format_safety_status, gate_prompt
+
 # 流派库: 名称 -> (年代地区, 画风描述, 服饰, 典型场景)
 SCHOOLS = {
     # ---- 中国 ----
@@ -132,6 +134,7 @@ def main():
         profile = resolve_character(args.character)
     except ValueError as e:
         ap.error(str(e))
+    print(f"[safety] {format_safety_status()}")
 
     from skills.image_generator.skill import ImageGenerator
     out = output_dir(profile, "painting", root=ROOT)
@@ -160,6 +163,18 @@ def main():
         elif profile.name != "heroine":
             scene = scene.replace("画中人物是参考图中的同一个女人,保留她的面部特征",
                                   "画中人物是参考图中的同一个人,保留其面部特征")
+        # submit35 第3层: scene/costume 过统一门(real_person=True,
+        # ALLOW_ART_NUDE 永不接真人);拦截明确报错跳过该项,不静默
+        try:
+            scene, _s_info = gate_prompt(scene, real_person=True)
+            costume, _o_info = gate_prompt(costume, real_person=True)
+        except SafetyBlockedError as e:
+            print(f"🚫 安全拦截,跳过该项 [{name}]: {e} "
+                  f"({format_safety_status()})")
+            continue
+        _hits = _s_info["hits"] + _o_info["hits"]
+        if _hits:
+            print(f"[safety] [{name}] 替换命中 {len(_hits)} 处: {_hits}")
         if args.dry_run:
             prompt = build_solo_prompt(profile, scene=scene, outfit=costume)
             ref_list = select_refs(profile, scene=scene, outfit=costume)

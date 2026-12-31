@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from core.safety import SafetyBlockedError, format_safety_status, gate_prompt
+
 # 类别 -> (场景库, 服装库, 姿势库)
 LIFE = {
     "办公室": (
@@ -337,6 +339,7 @@ def main():
         profile = resolve_character(args.character)
     except ValueError as e:
         ap.error(str(e))
+    print(f"[safety] {format_safety_status()}")
 
     from skills.image_generator.skill import ImageGenerator
     out = output_dir(profile, "daily", root=ROOT)
@@ -394,6 +397,18 @@ def main():
         save_history(history_path, history + new_keys)
     for cat, scene, outfit in picks:
         outfit = outfit or "与场景搭配的服装"
+        # submit35 第3层: scene/outfit 过统一门(real_person=True,
+        # ALLOW_ART_NUDE 永不接真人);拦截明确报错跳过该项,不静默
+        try:
+            scene, _s_info = gate_prompt(scene, real_person=True)
+            outfit, _o_info = gate_prompt(outfit, real_person=True)
+        except SafetyBlockedError as e:
+            print(f"🚫 安全拦截,跳过该项 [{cat}]: {e} "
+                  f"({format_safety_status()})")
+            continue
+        _hits = _s_info["hits"] + _o_info["hits"]
+        if _hits:
+            print(f"[safety] [{cat}] 替换命中 {len(_hits)} 处: {_hits}")
         if args.dry_run:
             prompt = build_solo_prompt(profile, scene=scene, outfit=outfit)
             ref_list = select_refs(profile, scene=scene, outfit=outfit)

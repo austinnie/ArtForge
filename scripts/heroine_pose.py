@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from core.safety import SafetyBlockedError, format_safety_status, gate_prompt
+
 POSE_INSTRUCTION = (
     "严格按照第一张参考图的人物姿态、身体朝向、手臂和腿部动作生成,"
     "姿态不要改变;面部严格按照第二张参考图中的同一个人,保留其面部特征。"
@@ -60,6 +62,7 @@ def main():
         profile = resolve_character(args.character)
     except ValueError as e:
         ap.error(str(e))
+    print(f"[safety] {format_safety_status()}")
 
     exts = (".png", ".jpg", ".jpeg", ".webp")
     tpl_base = ROOT / "assets" / "templates" / "style"
@@ -157,6 +160,17 @@ def main():
             prompt = solo + build_solo_prompt(
                 profile, scene=f"{pose_img.stem}姿态,{scene}",
                 outfit=outfit) + solo
+        # submit35 第3层: 真人锁脸链路过统一门(real_person=True,
+        # ALLOW_ART_NUDE 永不接真人);拦截明确报错跳过该项,不静默
+        try:
+            prompt, _info = gate_prompt(prompt, real_person=True)
+        except SafetyBlockedError as e:
+            print(f"🚫 安全拦截,跳过该项 [{cat}]: {e} "
+                  f"({format_safety_status()})")
+            continue
+        if _info["hit_count"]:
+            print(f"[safety] [{cat}] 替换命中 {_info['hit_count']} 处: "
+                  f"{_info['hits']}")
         if args.dry_run:
             print(f"[{cat}] character={profile.name} refs={all_refs}")
             print(f"prompt: {prompt}")
