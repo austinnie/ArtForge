@@ -1,0 +1,34 @@
+{
+  "id": "sato_misaki",
+  "name": "佐藤美咲",
+  "display_name": "佐藤美咲",
+  "age": 34,
+  "nationality": "日本",
+  "role": "家庭生活顾问 / 家政统筹",
+  "appearance": "虚构成年女性，身材高挑丰满，温柔知性，干练优雅，成熟家庭主妇气质",
+  "personality": "温柔体贴、细致可靠、善于统筹家庭事务，带知性与干练感",
+  "outfit": "优雅大胆的针织连衣裙",
+  "scene": "明亮整洁的家庭客厅 / 厨房",
+  "scenes": [
+    "明亮整洁的家庭客厅 / 厨房，优雅大胆的针织连衣裙",
+    "日式庭院茶室，深蓝针织连衣裙，手持茶盘"
+  ],
+  "trigger": "sato_misaki",
+  "status": "template",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个人的真实样貌，不要美化、不要改变脸型；虚构成年女性，身材高挑丰满，温柔知性，干练优雅，成熟家庭主妇气质",
+  "default_outfit_zh": "优雅大胆的针织连衣裙",
+  "default_scene_zh": "明亮整洁的家庭客厅 / 厨房",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/sato_misaki_01.png",
+    "references/sato_misaki_02.png"
+  ],
+  "dataset": "dataset/10_sato_misaki",
+  "lora_path": "",
+  "note": "只有 2 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
+  "authorized": true,
+  "lora_weight": 0.8
+}
