@@ -5,10 +5,10 @@
   "name": "女主",
   "negative_zh": "不要大眼睛、厚嘴唇、圆脸、黄暗肤色、粗短手指、眼镜、第二个人",
   "voice": {
-    "api": "http://127.0.0.1:9880",
+    "api": "http://127.0.0.1:9881",
     "gpt_weights": "GPT_weights_v2Pro/female-e15.ckpt",
-    "ref_audio": "E:\\SD_OpenVINO\\GPT-SoVITS\\female-voice-dataset\\wavs\\f_0004.wav",
-    "ref_text": "是吧,但是这种他们之前跟我说就随便用一个就好了",
+    "ref_audio": "E:\\SD_OpenVINO\\GPT-SoVITS\\female-voice-dataset\\wavs\\f_0063.wav",
+    "ref_text": "是好像都用谷歌的,只有第五那种好像是自己去定制的",
     "sovits_weights": "SoVITS_weights_v2Pro/female_e8_s240.pth"
   },
   "id": "heroine",
@@ -40,6 +40,5 @@
     "office_4_meeting"
   ],
   "dataset": "dataset/10_heroine",
-  "lora_path": "",
-  "legacy_source": "assets/portrait/portrait.json"
+  "lora_path": ""
 }

@@ -15,9 +15,20 @@
   "references": [
     "references/view_back.png",
     "references/view_front.png",
-    "references/view_side.png"
+    "references/view_side.png",
+    "references/男主_和服.png",
+    "references/男主_汉服.png",
+    "references/男主_运动装.png",
+    "references/男主_西装.png",
+    "references/男主_坐姿.png",
+    "references/男主_侧面站立.png",
+    "references/男主_正面站立.png",
+    "references/正面.png",
+    "references/男主_骑车.png",
+    "references/running.png",
+    "references/drive.png",
+    "references/walk.png"
   ],
   "dataset": "dataset/10_male",
-  "lora_path": "",
-  "legacy_source": "assets/portrait_male/"
+  "lora_path": ""
 }

@@ -17,6 +17,7 @@ output/characters/<name>/<mode>/<YYYYMMDD>/   生成结果(mode=daily/painting/p
   `python scripts\character_pipeline.py prepare --name <name> --i-have-authorization`
   自动转 ready(可省略 --input)。
 - status=ready:正式人物包,可在 daily/painting/pose/manga 用 `--character <name>` 切换。
-- heroine 默认女主、male 男主也在此目录;旧 `assets/portrait*` 仅 fallback。
+- heroine 默认女主、male 男主也在此目录;旧 `assets/portrait*` 已移回收站,代码仅保留 fallback,不依赖其存在。
+- 输出统一 `output/characters/<name>/<mode>/<YYYYMMDD>/`(heroine 亦然);历史 `output/heroine*`、`output/manga/<日期>` 不移动。漫画状态 `output/characters/<name>/manga/story_state.json`(旧位置仅兼容读取)。
 - character.json 仅旧脚本兼容副本,新配置只改 profile.json。
 - 只处理本人或书面授权人物/虚构人物,不做性化生成。
