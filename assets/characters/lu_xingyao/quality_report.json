@@ -1,0 +1,36 @@
+{
+  "name": "lu_xingyao",
+  "trigger": "lu_xingyao",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\lu_xingyao\\input",
+  "kept": [
+    {
+      "file": "01.webp",
+      "as": "lu_xingyao_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1620.2,
+      "caption": "lu_xingyao, vertical portrait photo, lu_xingyao, 象牙白黑花刺绣礼服长裙, 深棕长发束起, 深蓝背景墙前全身站立, 活动灯光",
+      "caption_source": "existing",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "01.webp": "existing"
+  },
+  "references_selection": [
+    {
+      "file": "01.webp",
+      "score": -15.0,
+      "reasons": [
+        "清晰度百分位0",
+        "全身构图降权"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}

@@ -1,0 +1,35 @@
+{
+  "id": "lu_xingyao",
+  "name": "陆星瑶",
+  "display_name": "陆星瑶",
+  "age": 25,
+  "nationality": "中国",
+  "role": "现代日常生成人物",
+  "appearance": "AI生成虚构成年女性，鹅蛋脸，大眼睛，深棕长发束起配碎发，身材修长匀称，气质明艳大方",
+  "personality": "明艳大方、自信从容，带舞台气场",
+  "outfit": "象牙白黑花刺绣礼服长裙",
+  "scene": "活动红毯 / 深蓝背景墙前",
+  "scenes": [
+    "深蓝背景墙前，象牙白黑花刺绣礼服长裙",
+    "城市夜景天台，黑色修身长裙",
+    "美术馆大厅，浅色礼服长裙"
+  ],
+  "trigger": "lu_xingyao",
+  "status": "template",
+  "origin": "fictional",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；AI生成虚构成年女性，鹅蛋脸，大眼睛，深棕长发束起配碎发，身材修长匀称，气质明艳大方",
+  "default_outfit_zh": "象牙白黑花刺绣礼服长裙",
+  "default_scene_zh": "活动红毯 / 深蓝背景墙前",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/lu_xingyao_01.png"
+  ],
+  "dataset": "dataset/10_lu_xingyao",
+  "lora_path": "",
+  "note": "只有 1 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
+  "authorized": true,
+  "lora_weight": 0.8
+}
