@@ -1,4 +1,1 @@
 requests
-json
-logging
-pathlib
