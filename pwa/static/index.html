@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit30">
+<meta name="artforge-build" content="20261231-submit31">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit30</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit31</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit30</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit31</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -686,7 +686,7 @@
 <!-- ============ 页：漫画 ============ -->
 <div class="page" id="page-manga">
   <h3>📖 漫画生成</h3>
-  <div style="color:#888;font-size:13px;margin-bottom:10px">编剧续写 → 人物锁脸出图 → 本地对白气泡 → 排版拼图。主题留空则按上一话钩子续写。编剧与锁脸图生图固定 Agnes。</div>
+  <div style="color:#888;font-size:13px;margin-bottom:10px">编剧续写 → 人物锁脸出图 → 本地对白气泡 → 排版拼图。手动输入主题优先逐格完成（留空才按上一话钩子续写）。编剧与锁脸图生图固定 Agnes。</div>
   <div class="field"><label>主角人物</label>
     <select id="mCharacter"><option value="heroine">女主 (heroine)</option></select></div>
   <div class="field"><label>第二人物</label>
@@ -694,10 +694,10 @@
   <div class="field"><label>页数</label>
     <input type="number" id="mPages" value="4" min="2" max="8"></div>
   <div class="field"><label>主题（可选，留空续写）</label>
-    <input type="text" id="mTheme" list="mThemes" placeholder="如 图书馆 / 海边日常">
+    <input type="text" id="mTheme" list="mThemes" placeholder="如 一起去河边游泳，然后去酒店住（按顺序逐格完成）">
     <datalist id="mThemes"><option value="海边日常"></option><option value="樱花之约"></option><option value="雨后街道"></option><option value="汉服园林"></option><option value="夜市美食"></option><option value="图书馆"></option><option value="雪山滑雪"></option><option value="古镇夜游"></option><option value="山顶日出"></option><option value="咖啡馆"></option><option value="水族馆"></option><option value="植物园"></option><option value="老街市集"></option><option value="河边骑行"></option><option value="美术馆"></option><option value="温泉小镇"></option></datalist></div>
   <div class="field"><label>系列标题（可选）</label>
-    <input type="text" id="mTitle" placeholder="留空用上一话/自动标题"></div>
+    <input type="text" id="mTitle" placeholder="可选；手动主题时本话标题自动生成"></div>
   <div class="field"><label>输出目录</label>
     <div id="mOutDir" style="color:#888;font-size:13px;word-break:break-all">output/characters/heroine/manga/</div></div>
   <button class="btn-primary" id="mBtn" onclick="runManga()">生成漫画</button>
@@ -937,7 +937,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit30';
+const BUILD_ID = '20261231-submit31';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -2283,7 +2283,12 @@ async function runManga() {
       }
       const head = [res.title ? '《'+res.title+'》' : '', res.episode ? '第'+res.episode+'话' : '',
                     res.episode_title || '', res.theme ? '主题:'+res.theme : ''].filter(Boolean).join(' ');
-      msg.textContent = '完成 ' + okCount + '/' + images.length + ' 张 ' + head
+      const sheetN = images.filter(x => x.kind === 'sheet').length;
+      const pageN = images.filter(x => x.kind === 'page').length;
+      const beatTxt = (res.beats && res.beats.length) ? ' · 必达情节:' + res.beats.join('→') : '';
+      const covTxt = (res.beat_coverage && res.beat_coverage.length)
+        ? ' · beat覆盖:' + res.beat_coverage.filter(x => x.ok).length + '/' + res.beat_coverage.length : '';
+      msg.textContent = '完成 拼图' + sheetN + '张+单页' + pageN + '格 ' + head + beatTxt + covTxt
         + (res.engine ? ' · 实际引擎:' + res.engine + '（固定）' : '')
         + (res.hook ? ' · 钩子:' + res.hook : '')
         + (res.output_dir ? ' · ' + res.output_dir : '');

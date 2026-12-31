@@ -44,7 +44,221 @@ _STAGE_DEFS = [
         ("酒店餐厅清晨，两人坐在窗边吃早餐看旅行照片", "酒店餐厅与晨光窗边", "女主翻看手机里的骑行照片，男主把咖啡推到她面前", "吃完早餐，我们慢慢往回骑。", "清晨", "浅色针织衫配长裙"),
     ]),
 ]
-_EXPLICIT_RE = re.compile(r"做爱|性爱|上床|裸|内衣|亲热")
+_EXPLICIT_RE = re.compile(r"做爱|性爱|上床|高潮|裸体|裸|内衣|亲热|缠绵|房事")
+
+# --- 手动主题 beat:优先级最高,旧标题/钩子不得覆盖 -------------------------
+def _beat_category(seg):
+    if _EXPLICIT_RE.search(seg) or "亲密" in seg:
+        return "hotel_intimate" if ("酒店" in seg or "房间" in seg or "住" in seg) else "intimate"
+    if any(k in seg for k in ("游泳", "泳池", "下水", "戏水", "浮潜")):
+        return "swimming"
+    if any(k in seg for k in ("酒店", "旅馆", "民宿", "入住", "住宿")):
+        return "hotel_checkin"
+    if any(k in seg for k in ("图书馆", "书店", "看书", "借书")):
+        return "library"
+    if any(k in seg for k in ("咖啡", "茶馆", "奶茶")):
+        return "cafe"
+    if any(k in seg for k in ("温泉", "足汤", "汤屋")):
+        return "onsen"
+    if any(k in seg for k in ("骑行", "自行车", "单车")):
+        return "cycling"
+    if any(k in seg for k in ("吃饭", "餐厅", "晚餐", "午餐", "早餐", "美食")):
+        return "meal"
+    if any(k in seg for k in ("海边", "沙滩", "看海")):
+        return "seaside"
+    return "generic"
+
+_BEAT_DEFS = {
+    "swimming": ("河边游泳", ["游泳", "泳装", "河水", "下水", "水中", "泳池"]),
+    "hotel_checkin": ("酒店入住", ["酒店", "入住", "大堂", "前台", "房卡", "行李"]),
+    "hotel_intimate": ("酒店后续情节", ["酒店", "房间", "落地窗", "床", "窗边夜景"]),
+    "intimate": ("后续情节", ["房间", "窗边", "休息"]),
+    "library": ("图书馆", ["图书馆", "书架", "借书", "看书", "书本"]),
+    "cafe": ("咖啡馆", ["咖啡馆", "咖啡", "窗边座位", "茶点"]),
+    "onsen": ("温泉小镇", ["温泉", "足汤", "汤屋", "浴衣"]),
+    "cycling": ("骑行", ["骑行", "自行车", "单车", "河堤"]),
+    "meal": ("一起吃饭", ["餐厅", "餐桌", "吃饭", "菜肴", "晚餐", "早餐"]),
+    "seaside": ("海边", ["海边", "沙滩", "海浪", "海岸"]),
+}
+
+def _manual_beats(theme):
+    """手动主题拆有序必达 beat;露骨尾巴并入前一亲密 beat,不单独成格。"""
+    raw = _clean(theme)
+    if not raw:
+        return []
+    parts = [x.strip(" 。") for x in re.split(
+        r"然后|接着|随后|最后|并且|再(?=去|到|一起)|，|,|；|;|、", raw) if x.strip(" 。")]
+    beats = []
+    for part in parts:
+        cat = _beat_category(part)
+        # “做的高潮迭起”这类露骨修饰没有新地点/动作,并入上一 beat
+        if beats and _EXPLICIT_RE.search(part) and not any(
+                k in part for k in ("酒店", "房间", "河边", "海边", "图书馆", "咖啡")):
+            beats[-1]["source"] = beats[-1]["source"] + "，" + part
+            continue
+        label, keywords = _BEAT_DEFS.get(cat, (None, None))
+        safe = part
+        if cat == "generic":
+            core = re.sub(r"^(一起|再一起|再|去|到|在)+", "", safe)[:14] or safe[:14]
+            label = core
+            keywords = [core] + [core[i:i+2] for i in range(0, max(0, len(core)-1), 2)]
+        if cat == "swimming" and "河" not in part and "泳池" in part:
+            label = "泳池游泳"
+        beat = {"label": label, "category": cat, "source": safe,
+                "keywords": list(dict.fromkeys(keywords))}
+        if beats and beats[-1]["category"] == cat and cat != "generic":
+            beats[-1]["source"] = beats[-1]["source"] + "，" + part
+            continue
+        beats.append(beat)
+    return beats
+
+def _allocate_beats(beats, pages):
+    """每格分配 beat 列表;beat 多于页数时合并,少于页数时末格收尾延展。"""
+    if not beats:
+        return [[] for _ in range(pages)]
+    if len(beats) >= pages:
+        groups = []
+        for i in range(pages):
+            lo = i * len(beats) // pages
+            hi = max(lo + 1, (i + 1) * len(beats) // pages)
+            groups.append(beats[lo:hi])
+        return groups
+    groups = [[b] for b in beats]
+    # 多出的格:先给最后一个 beat 做收尾延展(夜景/次日),再轮流给靠前 beat
+    extra = pages - len(beats)
+    order = [len(beats) - 1] + list(range(len(beats) - 1))
+    inserts = []
+    for i in range(extra):
+        inserts.append(order[i % len(order)])
+    # 按原顺序重组:每个 beat 的延展格紧跟其后
+    result = []
+    for idx, beat in enumerate(beats):
+        result.append([beat])
+        result += [[beat] for x in inserts if x == idx]
+    return result[:pages]
+
+def _beat_panel(beat, index, phase=0, solo=False, lead_name="女主"):
+    cat = beat["category"]; label = beat["label"]
+    templates = {
+        "swimming": [
+            ("河边浅水区，两人穿正常运动泳装在清澈河水中游泳，水花四溅，绿树与河岸在旁",
+             "河边浅水区、河水与绿树河岸", "女主在水中向前游动回头微笑，男主在旁边游泳跟上",
+             "河水比想象中清凉，我们游到前面那棵树。", "上午", "正常连体运动泳装加防晒外搭"),
+            ("河边浅水区，两人游累了扶着岸边礁石休息聊天",
+             "河边礁石、河水与树荫", "女主坐在浅水礁石边擦水珠，男主递上毛巾",
+             "游完这一段，整个人都轻快了。", "中午", "正常连体运动泳装加防晒外搭")],
+        "hotel_checkin": [
+            ("酒店大堂前台，两人拖着行李办理入住，女主接过房卡",
+             "酒店大堂、前台与行李", "女主接过房卡回头微笑，男主拖着行李站在旁边",
+             "房间在楼上，先把行李放下休息。", "傍晚", "浅色针织衫配长裙"),
+            ("酒店走廊，两人拖着行李走向房间门口",
+             "酒店走廊与房门", "女主拿房卡开门，男主提着行李跟在后面",
+             "到了，今天就在这里好好休息。", "傍晚", "浅色针织衫配长裙")],
+        "hotel_intimate": [
+            ("酒店房间内，落地窗边夜景，两人按手动主题推进酒店后续情节，床与行李在旁",
+             "酒店房间内景、落地窗、床与行李", "两人在酒店房间窗边停留，推进手动主题的后续情节",
+             "窗边的夜景，比照片里还安静。", "夜晚", "整齐的浅色家居服"),
+            ("酒店房间清晨，阳光洒进落地窗，两人坐在窗边吃早餐看夜里拍的照片",
+             "酒店房间落地窗与晨光、床与行李", "女主翻看照片，男主把咖啡推到她面前",
+             "睡醒看窗外，今天慢慢来。", "清晨", "浅色家居服")],
+        "intimate": [
+            ("房间窗边，两人按手动主题推进后续情节，看夜景聊天",
+             "窗边夜景与柔和灯光", "两人在窗边停留，推进手动主题的后续情节",
+             "就这样坐一会儿，什么都不用赶。", "夜晚", "整齐的浅色家居服")],
+        "library": [
+            ("图书馆高大书架之间，两人一起找书，女主抽出一本书翻看",
+             "图书馆书架与阅读桌", "女主翻开书页指给男主看，男主站在旁边认真听",
+             "这本正好是我们要找的。", "上午", "浅色针织衫配长裙"),
+            ("图书馆窗边阅读桌，两人并排看书做笔记",
+             "图书馆窗边与书桌", "女主低头写笔记，男主把书推到她面前",
+             "这一页写得真好，记下来。", "下午", "浅色针织衫配长裙")],
+        "cafe": [
+            ("咖啡馆窗边座位，两人端着咖啡和茶点聊天",
+             "咖啡馆窗边、咖啡杯与茶点", "女主捧着咖啡微笑，男主指着窗外街景说话",
+             "这家咖啡馆的窗边位置最好。", "下午", "浅色针织衫配长裙"),
+            ("咖啡馆柜台前，两人挑选甜点准备带走",
+             "咖啡馆柜台与甜点柜", "女主指着甜点柜挑选，男主端着咖啡站在旁边",
+             "带一块回去，晚上慢慢吃。", "傍晚", "浅色针织衫配长裙")],
+        "onsen": [
+            ("温泉小镇街道，两人走向木质汤屋，休息区庭院在旁",
+             "温泉小镇街道与汤屋外观", "女主抬头看汤屋，男主走在旁边",
+             "到了，先在休息区把气息放慢。", "黄昏", "浅色针织衫配长裙")],
+        "cycling": [
+            ("河边自行车道，两人并肩骑行，河面与绿树在旁",
+             "河边自行车道与河面", "女主扶着车把回头微笑，男主骑在旁边",
+             "沿河慢慢骑，风刚刚好。", "上午", "浅色针织衫配长裙")],
+        "meal": [
+            ("温馨餐厅餐桌旁，两人一起吃饭聊天，菜肴摆在桌上",
+             "餐厅餐桌与菜肴", "女主夹菜放到男主碗里，男主笑着道谢",
+             "这道菜要趁热吃。", "傍晚", "浅色针织衫配长裙")],
+        "seaside": [
+            ("海边沙滩上，两人沿着海岸散步看海浪",
+             "沙滩、海浪与海岸线", "女主指向远处海面，男主走在旁边",
+             "海风一吹，烦恼都散了。", "下午", "浅色连衣裙加防晒外搭")],
+    }
+    options = templates.get(cat) or [
+        (f"{label}，两人按计划推进这一段行程，周围环境清晰可见",
+         f"{label}的场景环境", f"女主指向{label}的方向，男主站在旁边一起行动",
+         f"这一段就按{label}来，慢慢走。", "白天", "浅色针织衫配长裙"),
+        (f"{label}的安静角落，两人停下来休息聊天",
+         f"{label}角落与柔和光线", "两人并排坐着，女主微笑说话",
+         "休息一下，再继续下一段。", "黄昏", "浅色针织衫配长裙")]
+    scene, background, action, dialogue, when, outfit = options[min(phase, len(options)-1)]
+    cameras = ["远景建立镜头", "中景双人镜头", "近景双人互动", "中近景收尾镜头"]
+    panel = {"scene": scene, "background": background, "action": action,
+             "camera": cameras[min(index, 3)], "outfit": outfit, "time": when,
+             "narration": "", "dialogue": dialogue, "stage": label,
+             "beat": label, "beat_category": cat,
+             "must_show": "、".join(beat["keywords"][:4])}
+    if solo:
+        for key in ("scene", "action", "camera"):
+            panel[key] = re.sub(r"[，,]?男主[^，。；]*", "", panel[key])                 .replace("两人", lead_name).replace("女主", lead_name)                 .replace("双人镜头", "单人镜头").replace("双人互动", "单人近景")
+    elif lead_name != "女主":
+        panel["scene"] = panel["scene"].replace("女主", lead_name)
+        panel["action"] = panel["action"].replace("女主", lead_name)
+    return panel
+
+def _beat_panels(beats, pages, solo=False, lead_name="女主"):
+    groups = _allocate_beats(beats, pages)
+    panels, seen = [], {}
+    for i, group in enumerate(groups):
+        beat = group[-1]
+        phase = seen.get(beat["category"], 0)
+        seen[beat["category"]] = phase + 1
+        panel = _beat_panel(beat, i, phase, solo, lead_name)
+        if len(group) > 1:
+            panel["scene"] = "→".join(b["label"] for b in group) + "：" + panel["scene"]
+            panel["beat"] = "→".join(b["label"] for b in group)
+            panel["must_show"] = "、".join(
+                k for b in group for k in b["keywords"][:3])
+        panels.append(panel)
+    return panels
+
+def _validate_beat_coverage(panels, beats, pages):
+    """逐格校验必达 beat;返回 (是否全覆盖, 明细列表)。"""
+    groups = _allocate_beats(beats, pages)
+    details, ok_all = [], True
+    for i, group in enumerate(groups):
+        panel = panels[i] if i < len(panels) else {}
+        text = " ".join(str(panel.get(k, "")) for k in
+                        ("scene", "background", "action", "dialogue", "narration"))
+        for beat in group:
+            hit = [k for k in beat["keywords"] if k and k in text]
+            ok = bool(hit)
+            ok_all = ok_all and ok
+            details.append({"page": i + 1, "beat": beat["label"],
+                            "ok": ok, "hit": hit[:3]})
+    return ok_all, details
+
+def _manual_episode_title(beats):
+    labels = [b["label"] for b in beats]
+    cats = [b["category"] for b in beats]
+    if "swimming" in cats and any(c.startswith("hotel") for c in cats):
+        return "河边游泳与酒店之夜"
+    if len(labels) >= 2:
+        return f"{labels[0]}到{labels[-1]}"[:24]
+    return labels[0] if labels else "日常故事"
+
 
 def _sanitize_stage(text):
     text = _clean(text)
@@ -473,8 +687,10 @@ def choose_theme(prev, requested="", rng=None):
 
 
 def fallback_panels(theme, prev, pages, solo=False, lead_name="女主",
-                    title="", episode=1, run_seed=0):
-    """回退分镜:按标题场景链逐页推进,按话数/历史/运行种子换变体,不按天固定。"""
+                    title="", episode=1, run_seed=0, manual_beats=None):
+    """回退分镜:手动主题按 beat 确定性构造;否则按标题场景链推进。"""
+    if manual_beats:
+        return _beat_panels(manual_beats, pages, solo=solo, lead_name=lead_name)
     chain, aftermath = _effective_chain(title, theme, prev)
     same_count = sum(1 for e in _history_entries(prev)
                      if e.get("title") == title or e.get("theme") == theme)
@@ -527,7 +743,7 @@ def _dialogue_text(value):
 
 
 def parse_script_result(result, theme, prev, pages, solo=False, lead_name="女主",
-                        title="", episode=1, run_seed=0):
+                        title="", episode=1, run_seed=0, manual_beats=None):
     """解析编剧返回;多【场景】长段重拆为正好 pages 个单场景分镜。"""
     script = {}
     raw_panels = []
@@ -613,7 +829,7 @@ def parse_script_result(result, theme, prev, pages, solo=False, lead_name="女�
               f"script 键: {list(script.keys()) if isinstance(script, dict) else type(script).__name__}),"
               f"用主题一致的完整兜底分镜补齐")
         seen = {(p["scene"], p["dialogue"]) for p in panels}
-        for panel in fallback_panels(theme, prev, pages, solo=solo, lead_name=lead_name, title=title, episode=episode, run_seed=run_seed):
+        for panel in fallback_panels(theme, prev, pages, solo=solo, lead_name=lead_name, title=title, episode=episode, run_seed=run_seed, manual_beats=manual_beats):
             if len(panels) >= pages:
                 break
             key = (panel["scene"], panel["dialogue"])
@@ -621,6 +837,18 @@ def parse_script_result(result, theme, prev, pages, solo=False, lead_name="女�
                 seen.add(key)
                 panels.append(panel)
     panels = panels[:pages]
+    if manual_beats:
+        groups = _allocate_beats(manual_beats, pages)
+        for i, panel in enumerate(panels):
+            group = groups[i] if i < len(groups) else []
+            if group:
+                panel["beat"] = "→".join(b["label"] for b in group)
+                panel["stage"] = panel["beat"]
+                panel["must_show"] = "、".join(
+                    k for b in group for k in b["keywords"][:3])
+        title = script.get("title") if isinstance(script, dict) else ""
+        episode_title = script.get("episode_title") if isinstance(script, dict) else ""
+        return panels, title or "", episode_title or ""
     # 主题推进 + 历史去重门:LLM/模板任一来源都必须过这一关。
     chain, _aftermath = _effective_chain(title, theme, prev)
     fallback = fallback_panels(theme, prev, pages, solo=solo,
@@ -680,11 +908,14 @@ def build_page_prompt(panel, theme, episode, index, character=None,
         action = re.sub(r"[，,]?男主[^，。；]*", "", action)
         scene = re.sub(r"[，,]?男主[^，。；]*", "", scene)
         camera = camera.replace("双人", "单人")
-    extra = (f"单幅完整场景,第{episode}话第{index + 1}页,{theme},{scene},"
+    must = panel.get("must_show") or ""
+    beat_label = panel.get("beat") or panel.get("stage") or ""
+    extra = (f"本格必达情节:{beat_label},画面必须明确出现:{must}。"
+             f"单幅完整场景,第{episode}话第{index + 1}页,{scene},"
              f"背景:{background},动作严格按本页:{action},镜头:{camera},"
-             f"时间:{when},不要瑜伽姿势,不要运动姿势,不要多格拼图,{NO_TEXT}")
+             f"时间:{when},不要瑜伽姿势,不要多格拼图,{NO_TEXT}")
     outfit2 = character2.default_outfit if character2 else ""
-    prompt = build_duo_prompt(character, character2, scene=theme,
+    prompt = build_duo_prompt(character, character2, scene=scene,
                               outfit=outfit, outfit2=outfit2,
                               extra=extra, style=STYLE)
     return prompt.replace("真实照片质感", "漫画插画质感")
@@ -743,27 +974,88 @@ def main():
     prev = load_state(state_f,
                       _candidates[1] if len(_candidates) > 1 else None)
     episode = int(prev.get("episode", 0) or 0) + 1
-    theme = _theme_from_hook(prev, args.theme)
+    manual_theme = _clean(args.theme)
+    manual_beats = _manual_beats(manual_theme) if manual_theme else []
+    theme = manual_theme if manual_theme else _theme_from_hook(prev, "")
     previous = _previous_brief(prev)
-    title_hint = args.title or prev.get("title") or ""
+    if manual_beats:
+        # 手动主题优先级最高:上一话只作背景,不得覆盖/稀释必达 beat。
+        previous = ("【背景,不得覆盖手动主题】" + previous) if previous else ""
+        title_hint = _clean(args.title)  # 系列名只认用户本次填写,不沿用旧标题
+    else:
+        title_hint = args.title or prev.get("title") or ""
     # 每次生成独立种子:同日多次生成也推进,不按日期固定。
     run_seed = (time.time_ns() // 1_000_000) + episode * 7919
-    print(f"[manga-stage] script:start 续写第{episode}话,本话主题: {theme},上一话: {previous or '(无)'}", flush=True)
-    try:
-        result = execute_skill(
-            "manga_script_writer", timeout=75, genre="日常", theme=theme, pages=args.pages,
+    beat_text = "→".join(b["label"] for b in manual_beats)
+    print(f"[manga-stage] script:start 第{episode}话,本话主题: {theme}"
+          + (f",手动必达beat: {beat_text}" if manual_beats else ",留空续写")
+          + f",上一话背景: {previous or '(无)'}", flush=True)
+
+    def _call_writer(repair_note=""):
+        return execute_skill(
+            "manga_script_writer", timeout=75, genre="日常", theme=theme,
+            pages=args.pages,
             characters=(lead_name if solo else f"{lead_name},{character2.label}"),
             setting=theme, previous=previous,
-            episode=episode, title=title_hint, run_seed=run_seed)
+            episode=episode, title=title_hint, run_seed=run_seed,
+            manual_theme=theme if manual_beats else "",
+            manual_beats=manual_beats, repair_note=repair_note)
+
+    try:
+        result = _call_writer()
     except Exception as e:
         print(f"编剧调用异常: {type(e).__name__}: {e}")
         result = {"status": "error", "error": str(e)}
     panels, script_title, script_episode_title = parse_script_result(
         result, theme, prev, args.pages, solo=solo, lead_name=lead_name,
-        title=title_hint, episode=episode, run_seed=run_seed)
-    title = title_hint or script_title or f"日常{theme}故事"
+        title=title_hint, episode=episode, run_seed=run_seed,
+        manual_beats=manual_beats or None)
+    beat_coverage = []
+    if manual_beats:
+        ok, beat_coverage = _validate_beat_coverage(panels, manual_beats, args.pages)
+        print(f"[manga-stage] script:beat-check 覆盖={'通过' if ok else '未通过'} "
+              f"{beat_coverage}", flush=True)
+        if not ok:
+            missing = "、".join(d["beat"] for d in beat_coverage if not d["ok"])
+            print(f"[manga-stage] script:beat-rewrite 未覆盖:{missing},编剧重写一次",
+                  flush=True)
+            try:
+                result2 = _call_writer(
+                    repair_note=f"上一版未覆盖必达情节:{missing}。"
+                                f"必须按 beat 顺序逐格写:{beat_text},"
+                                "每格场景/动作必须明确出现对应地点与动作。")
+                panels2, st2, et2 = parse_script_result(
+                    result2, theme, prev, args.pages, solo=solo,
+                    lead_name=lead_name, title=title_hint, episode=episode,
+                    run_seed=run_seed, manual_beats=manual_beats)
+                ok2, cov2 = _validate_beat_coverage(
+                    panels2, manual_beats, args.pages)
+                print(f"[manga-stage] script:beat-check2 覆盖="
+                      f"{'通过' if ok2 else '未通过'} {cov2}", flush=True)
+                if ok2:
+                    panels, script_title, script_episode_title = panels2, st2, et2
+                    beat_coverage = cov2
+                    ok = True
+            except Exception as e:
+                print(f"编剧重写异常: {type(e).__name__}: {e}")
+            if not ok:
+                print("[manga-stage] script:beat-local 重写仍未覆盖,"
+                      "用确定性本地 beat 分镜", flush=True)
+                panels = _beat_panels(manual_beats, args.pages, solo=solo,
+                                      lead_name=lead_name)
+                ok, beat_coverage = _validate_beat_coverage(
+                    panels, manual_beats, args.pages)
+                print(f"[manga-stage] script:beat-check-local 覆盖="
+                      f"{'通过' if ok else '未通过'} {beat_coverage}", flush=True)
+    if manual_beats:
+        episode_title = _manual_episode_title(manual_beats)
+        title = title_hint if title_hint else episode_title
+    else:
+        title = title_hint or script_title or f"日常{theme}故事"
+        episode_title = None
     summary, hook, last_dialogue = _build_summary(episode, theme, panels)
-    episode_title = _episode_title(theme, panels, hook, title_hint, prev) if len(_scene_chain(title_hint, theme)) >= 2 else (script_episode_title or _episode_title(theme, panels, hook, title_hint, prev))
+    if not manual_beats:
+        episode_title = _episode_title(theme, panels, hook, title_hint, prev) if len(_scene_chain(title_hint, theme)) >= 2 else (script_episode_title or _episode_title(theme, panels, hook, title_hint, prev))
     print(f"[manga-stage] script:done 故事: 《{title}》第{episode}话《{episode_title}》 / 主题={theme}", flush=True)
     print("raw 生图要求: 无字单场景;对白只由本地 bubble_adder 后期添加")
     for i, p in enumerate(panels, 1):
@@ -863,12 +1155,15 @@ def main():
             canvas.paste(im, (10 + (idx % cols) * (w + 10), 10 + (idx // cols) * (h + 10)))
         canvas.save(sheet)
 
-    chain, _aftermath = _effective_chain(title_hint, theme, prev)
+    chain = [b["label"] for b in manual_beats] if manual_beats else \
+        _effective_chain(title_hint, theme, prev)[0]
     history = _history_entries(prev)
     history.append({
         "episode": episode, "title": title, "theme": theme,
         "episode_title": episode_title, "summary": summary, "hook": hook,
         "last_dialogue": last_dialogue, "chain": chain,
+        "manual_theme": theme if manual_beats else "",
+        "beats": manual_beats, "beat_coverage": beat_coverage,
         "scenes": [p["scene"] for p in panels],
         "dialogues": [p.get("dialogue", "") for p in panels],
         "run_seed": run_seed,
@@ -886,6 +1181,8 @@ def main():
         "last_scenes": [p["scene"] for p in panels],
         "last_dialogues": [p.get("dialogue", "") for p in panels],
         "chain": chain,
+        "manual_theme": theme if manual_beats else "",
+        "beats": manual_beats, "beat_coverage": beat_coverage,
         "run_seed": run_seed,
         "history": history[-8:],
         "character": character.name,
@@ -900,6 +1197,8 @@ def main():
          "character": character.name,
          "character2": character2.name if character2 else "none",
          "last_dialogue": last_dialogue, "chain": chain,
+         "manual_theme": theme if manual_beats else "",
+         "beats": manual_beats, "beat_coverage": beat_coverage,
          "run_seed": run_seed, "scenes": panels},
         ensure_ascii=False, indent=2), encoding="utf-8")
     # 运行日志新生成写新目录(计划任务 stdout 重定向不在此改,见报告)

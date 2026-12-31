@@ -49,6 +49,12 @@ class MangaScriptWriter:
         episode = int(kwargs.get('episode', 1) or 1)
         title = kwargs.get('title') or ''
         run_seed = int(kwargs.get('run_seed') or 0)
+        self._manual_beats = kwargs.get('manual_beats') or []
+        self._manual_theme = str(kwargs.get('manual_theme') or '')
+        self._repair_note = str(kwargs.get('repair_note') or '')
+        if self._manual_theme:
+            theme = self._manual_theme
+            setting = theme
         use_latest_novel = bool(kwargs.get('use_latest_novel', False))
         
         # ========== ✅ 新增：直接指定小说文件 ==========
@@ -215,6 +221,67 @@ class MangaScriptWriter:
     # 原有方法（保留作为备选）
     # ============================================================
     
+
+    def _manual_beat_panels(self, pages):
+        """手动 beat 确定性分镜:与 heroine_manga 同规则,模板回退不走旧场景链。"""
+        beats = self._manual_beats
+        if not beats:
+            return []
+        if len(beats) >= pages:
+            groups = [beats[i*len(beats)//pages:max(i*len(beats)//pages+1,(i+1)*len(beats)//pages)]
+                      for i in range(pages)]
+        else:
+            groups = [[b] for b in beats]
+            extra = pages - len(beats)
+            order = [len(beats)-1] + list(range(len(beats)-1))
+            inserts = [order[i % len(order)] for i in range(extra)]
+            groups = []
+            for idx, b in enumerate(beats):
+                groups.append([b])
+                groups += [[b] for x in inserts if x == idx]
+            groups = groups[:pages]
+        tpl = {
+            "swimming": [("河边浅水区，两人穿正常运动泳装在清澈河水中游泳，水花四溅",
+                          "河边浅水区与河水", "女主在水中向前游动回头微笑，男主在旁边游泳跟上",
+                          "河水比想象中清凉，我们游到前面那棵树。", "上午", "正常连体运动泳装加防晒外搭")],
+            "hotel_checkin": [("酒店大堂前台，两人拖着行李办理入住，女主接过房卡",
+                               "酒店大堂与前台", "女主接过房卡回头微笑，男主拖着行李站在旁边",
+                               "房间在楼上，先把行李放下休息。", "傍晚", "浅色针织衫配长裙")],
+            "hotel_intimate": [
+                ("酒店房间内，落地窗边夜景，两人按手动主题推进酒店后续情节，床与行李在旁",
+                 "酒店房间内景、落地窗、床与行李", "两人在酒店房间窗边停留，推进手动主题的后续情节",
+                 "窗边的夜景，比照片里还安静。", "夜晚", "浅色家居服"),
+                ("酒店房间清晨，阳光洒进落地窗，两人坐在窗边吃早餐看照片",
+                 "酒店房间落地窗与晨光、床与行李", "女主翻看照片，男主把咖啡推到她面前",
+                 "睡醒看窗外，今天慢慢来。", "清晨", "浅色家居服")],
+            "library": [("图书馆高大书架之间，两人一起找书，女主抽出一本书翻看",
+                         "图书馆书架与阅读桌", "女主翻开书页指给男主看，男主站在旁边认真听",
+                         "这本正好是我们要找的。", "上午", "浅色针织衫配长裙")],
+            "cafe": [("咖啡馆窗边座位，两人端着咖啡和茶点聊天",
+                      "咖啡馆窗边与咖啡杯", "女主捧着咖啡微笑，男主指着窗外街景说话",
+                      "这家咖啡馆的窗边位置最好。", "下午", "浅色针织衫配长裙"),
+            ("咖啡馆柜台前，两人挑选甜点准备带走",
+             "咖啡馆柜台与甜点柜", "女主指着甜点柜挑选，男主端着咖啡站在旁边",
+             "带一块回去，晚上慢慢吃。", "傍晚", "浅色针织衫配长裙")],
+        }
+        cameras = ["远景建立镜头", "中景双人镜头", "近景双人互动", "中近景收尾镜头"]
+        panels, seen = [], {}
+        for i, group in enumerate(groups):
+            beat = group[-1]; cat = beat.get("category", "generic")
+            label = beat.get("label", "")
+            phase = seen.get(cat, 0); seen[cat] = phase + 1
+            options = tpl.get(cat) or [
+                (f"{label}，两人按计划推进这一段行程", f"{label}的场景环境",
+                 f"女主指向{label}的方向，男主站在旁边一起行动",
+                 f"这一段就按{label}来，慢慢走。", "白天", "浅色针织衫配长裙")]
+            scene, bg, action, dialogue, when, outfit = options[min(phase, len(options)-1)]
+            panels.append({"scene": scene, "background": bg, "action": action,
+                           "camera": cameras[min(i, 3)], "outfit": outfit,
+                           "time": when, "emotion": "calm", "pose": "standing",
+                           "narration": "", "dialogue": dialogue,
+                           "stage": label, "beat": label})
+        return panels
+
     @staticmethod
     def _scene_chain(title='', theme=''):
         defs = [("骑行", ("骑行", "自行车", "单车")),
@@ -260,8 +327,20 @@ class MangaScriptWriter:
         except ValueError:
             timeout = 25.0
         timeout = min(60.0, max(5.0, timeout))
+        manual = getattr(self, '_manual_beats', []) or []
+        beat_line = '→'.join(b.get('label','') for b in manual)
+        alloc = ''
+        if manual:
+            alloc = '\n'.join(
+                f"第{i+1}格必达:{b.get('label','')}"
+                f"(画面必须出现:{'、'.join((b.get('keywords') or [])[:4])})"
+                for i, b in enumerate(
+                    [manual[min(i, len(manual)-1)] if len(manual) < pages
+                     else manual[i*len(manual)//pages] for i in range(pages)]))
         prompt = f"""请为连载漫画《{title or genre + theme + '故事'}》第{episode}话直接写 {pages} 格分镜，不要写小说章节。
 【主题】{theme}
+{('【手动主题最高优先级】用户手动输入的情节必须逐格完成,上一话标题/钩子/场景只能作背景,不得覆盖或稀释。必达beat顺序:' + beat_line + chr(10) + alloc) if manual else ''}
+{(('【重写要求】' + self._repair_note) if getattr(self, '_repair_note', '') else '')}
 【地点/设定】{setting}
 【角色】{characters}
 【上一话结尾/摘要】{previous or '这是第一话，从两人相约出发开始'}
@@ -269,7 +348,7 @@ class MangaScriptWriter:
 【本次运行种子】{run_seed}（同日再次生成也要换动作、对白和镜头，不得复述最近几话）
 {f'【剧情梗概】{plot}' if plot else ''}
 要求：
-1. 承接上一话钩子，第一格回应钩子的时间、地点和约定；标题按原文理解，不扩写露骨内容，画面优雅得体、美而不色情。
+1. 有手动主题时第一格直接进入第一个必达 beat,不得先骑行/休息绕开；无手动主题才承接上一话钩子。手动主题原文的每个情节都必须保留并逐格推进,不得删掉酒店/后续情节。
 2. 正好 {pages} 段，每段严格格式：【场景】画面：一个具体地点和一个核心动作。旁白：一句完整旁白。“一句短对白”
 3. 每段一个地点、一个核心画面，60-110字；严格按场景链顺序推进，各段地点、动作、镜头、对白不同且不与最近几话重复，时间自然推进。温泉/酒店只写得体日常画面（休息区、庭院、大堂、窗边茶叙），不扩写露骨内容。
 4. 对白用中文引号“”，角色轮流说话且与画面对应；最后一格留下一话钩子，写成完整对白。
@@ -606,7 +685,8 @@ class MangaScriptWriter:
         return beats
 
     def _generate_with_template(self, genre, theme, characters, setting, pages, previous='', episode=1, title='', run_seed=0):
-        beats = self._episode_beats(theme, setting, previous, episode, title, run_seed)
+        beats = self._manual_beat_panels(pages) if getattr(self, '_manual_beats', None) else \
+            self._episode_beats(theme, setting, previous, episode, title, run_seed)
         return "\n\n".join(
             f"【场景】画面：{b['scene']}。旁白：{b['action']}。“{b['dialogue']}”"
             for b in beats[:pages])
@@ -619,7 +699,9 @@ class MangaScriptWriter:
         elif blocks:
             panels = [self._derive_fields(b, theme, setting, i)
                       for i, b in enumerate(blocks)]
-            for beat in self._episode_beats(theme, setting, previous, episode, title):
+            fill = self._manual_beat_panels(pages) if getattr(self, '_manual_beats', None) else \
+                self._episode_beats(theme, setting, previous, episode, title)
+            for beat in fill:
                 if len(panels) >= pages:
                     break
                 if beat["scene"] not in {p["scene"] for p in panels}:
@@ -695,7 +777,8 @@ class MangaScriptWriter:
             parts.append(f"结尾钩子：“{hook}”")
         summary = parts[0] + "：" + "。".join(parts[1:]) + "。"
         all_text = hook + " ".join(texts)
-        chain = self._scene_chain(title, theme)
+        manual = getattr(self, '_manual_beats', []) or []
+        chain = [b.get('label','') for b in manual] if manual else self._scene_chain(title, theme)
         if len(chain) >= 2:
             episode_title = f"{chain[0]}到{chain[-1]}"
         elif theme == "老宅后院":
@@ -709,7 +792,7 @@ class MangaScriptWriter:
         else:
             episode_title = theme
         return {
-            "title": title or f"{genre}{theme}故事",
+            "title": title if title else (episode_title if manual else f"{genre}{theme}故事"),
             "episode": episode,
             "episode_title": episode_title,
             "previous": previous,

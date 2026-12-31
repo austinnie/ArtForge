@@ -97,7 +97,7 @@ def _install_conn_reset_handler():
             loop.default_exception_handler(context)
     loop.set_exception_handler(_handler)
 
-BUILD_ID = "20261231-submit30"
+BUILD_ID = "20261231-submit31"
 
 # 引擎规则(2026-12-31 用户决定):文生图可选 API,图生图固定 Agnes。
 TEXT_ENGINES = ("agnes", "pollinations", "bigmodel", "cloudflare")
@@ -3190,8 +3190,10 @@ async def _run_manga(tid: str, req: MangaRequest):
             return (1, p.name)
         changed.sort(key=_rank)
         pages = [p for p in changed if re.fullmatch(r"page_\d+\.png", p.name)]
-        sheets = [p for p in changed if "_raw" not in p.name and p not in pages]
-        ordered = sheets + pages
+        # 只回拼图+成品单页;raw 与 img2img 中间图不计入完成张数(旧版误报9/9)
+        sheets = [p for p in changed if "_raw" not in p.name and p not in pages
+                  and not p.name.startswith("img2img_")]
+        ordered = sheets[:1] + pages
         if not ordered:
             # 同日重跑文件名相同且 mtime 未变等极端情况:退回目录现有成品
             ordered = sorted(out.glob("page_*.png"))
@@ -3224,6 +3226,9 @@ async def _run_manga(tid: str, req: MangaRequest):
             "episode": script_info.get("episode"),
             "episode_title": script_info.get("episode_title"),
             "hook": script_info.get("hook"),
+            "beats": [b.get("label") for b in (script_info.get("beats") or [])
+                      if isinstance(b, dict)],
+            "beat_coverage": script_info.get("beat_coverage") or [],
             "output_dir": str(out), "output_rel": _output_rel(out),
             "images": images, "log_tail": lines[-20:],
         }
