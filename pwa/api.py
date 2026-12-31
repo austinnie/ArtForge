@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit15"
+BUILD_ID = "20261231-submit16"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -285,6 +285,7 @@ def _task_response(store: dict, tid: str):
             "agent_decisions": t.get("agent_decisions") or [],
             "fallback_reason": t.get("fallback_reason"),
             "cancel_requested": bool(t.get("cancel_requested")),
+            "skip_requested": bool(t.get("skip_requested")),
             "log_tail": t.get("log_tail") or []}
 
 
@@ -3118,8 +3119,8 @@ def _install_video_queue_hooks(t, P):
         P(t.get("progress", 10),
           f"Agnes 视频队列满,排队等待中:第{info.get('retry')}次重试前等"
           f"{info.get('remaining_sec')}秒(已排队{info.get('elapsed_sec')}秒/"
-          f"上限{info.get('max_wait_sec')}秒,可点取消)")
-    tokens = set_video_queue_hooks(_cb, t.get("_cancel_event"))
+          f"上限{info.get('max_wait_sec')}秒,可跳过此方案或取消整个任务)")
+    tokens = set_video_queue_hooks(_cb, t.get("_skip_event") or t.get("_cancel_event"))
     return lambda: reset_video_queue_hooks(tokens)
 
 def _resolve_video_character(name) -> str:
@@ -3177,7 +3178,8 @@ async def video(req: VideoRequest):
     if req.character != "none" and req.character == req.character2:
         raise HTTPException(400, "主角与第二人物不能是同一人物")
     tid = _new_task(VIDEO_TASKS, "video")
-    VIDEO_TASKS[tid]["_cancel_event"] = threading.Event()
+    VIDEO_TASKS[tid]["_cancel_event"] = threading.Event()  # 取消整个任务
+    VIDEO_TASKS[tid]["_skip_event"] = threading.Event()    # 只跳过当前方案
     VIDEO_TASKS[tid]["queue"] = None
     VIDEO_TASKS[tid]["engine"] = req.engine
     VIDEO_TASKS[tid]["fallback_reason"] = None
@@ -3230,23 +3232,51 @@ def video_providers():
 def video_status(task_id: str):
     return _task_response(VIDEO_TASKS, task_id)
 
-@app.post("/api/video/task/{task_id}/cancel")
-def video_cancel(task_id: str):
+def _video_task_or_404(task_id):
     t = VIDEO_TASKS.get(task_id)
     if not t:
         raise HTTPException(404, "task not found")
+    return t
+
+@app.post("/api/video/task/{task_id}/skip-provider")
+def video_skip_provider(task_id: str):
+    """取消排队=只跳过当前方案,Agent 自动切下一可用方案。"""
+    t = _video_task_or_404(task_id)
+    if t["status"] in ("done", "error"):
+        return {"ok": False, "status": t["status"],
+                "message": "任务已结束,无需跳过", "build": BUILD_ID}
+    ev = t.get("_skip_event")
+    if ev is None:
+        ev = threading.Event(); t["_skip_event"] = ev
+    ev.set()
+    t["skip_requested"] = True
+    t["message"] = "已请求跳过当前方案,Agent 将自动切下一可用方案…"
+    _task_log("video_skip_provider_requested", task_id=task_id)
+    return {"ok": True, "status": t["status"], "action": "skip_provider",
+            "message": t["message"], "build": BUILD_ID}
+
+@app.post("/api/video/task/{task_id}/cancel-task")
+def video_cancel_task(task_id: str):
+    """取消整个视频任务(同时唤醒排队等待)。"""
+    t = _video_task_or_404(task_id)
     if t["status"] in ("done", "error"):
         return {"ok": False, "status": t["status"],
                 "message": "任务已结束,无需取消", "build": BUILD_ID}
-    ev = t.get("_cancel_event")
-    if ev is None:
-        ev = threading.Event(); t["_cancel_event"] = ev
-    ev.set()
+    for key in ("_cancel_event", "_skip_event"):
+        ev = t.get(key)
+        if ev is None:
+            ev = threading.Event(); t[key] = ev
+        ev.set()
     t["cancel_requested"] = True
-    t["message"] = "已请求取消,排队等待将立即停止…"
-    _task_log("video_cancel_requested", task_id=task_id)
-    return {"ok": True, "status": t["status"],
+    t["message"] = "已请求取消整个视频任务…"
+    _task_log("video_cancel_task_requested", task_id=task_id)
+    return {"ok": True, "status": t["status"], "action": "cancel_task",
             "message": t["message"], "build": BUILD_ID}
+
+@app.post("/api/video/task/{task_id}/cancel")
+def video_cancel(task_id: str):
+    # 兼容旧前端:旧「取消排队等待」语义=跳过当前方案,不再整任务失败
+    return video_skip_provider(task_id)
 
 @app.get("/api/video/file/{task_id}")
 def video_file(task_id: str):
@@ -3640,7 +3670,8 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         agent = VideoAgent(
             PROJECT_ROOT, req.engine, req.strategy, req.allow_paid,
             progress=lambda m: P(t.get("progress", 30), m),
-            cancel_event=t.get("_cancel_event"))
+            cancel_event=t.get("_cancel_event"),
+            skip_event=t.get("_skip_event"))
         t["agent_plan"] = agent.plan_summary()
         t["agent_decisions"] = agent.decisions
         P(30, "Agent 路由:" + " → ".join(
@@ -3741,8 +3772,8 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                     engines_used.append(pid)
                 t["engine"] = "+".join(engines_used)
             except Exception as e:
-                if "已取消" in str(e) or t.get("cancel_requested"):
-                    raise RuntimeError("已取消视频排队等待") from e
+                if t.get("cancel_requested"):
+                    raise RuntimeError("已取消整个视频任务") from e
                 logger.warning(f"story 镜头{i+1} 全部方案失败: {e}")
                 failed.append(i + 1)
                 warnings.append(f"镜头{i+1} 视频生成失败: {e}")
@@ -4006,7 +4037,8 @@ async def _run_video(tid: str, req: VideoRequest):
             agent = VideoAgent(
                 PROJECT_ROOT, req.engine, req.strategy, req.allow_paid,
                 progress=lambda m: P(t.get("progress", 8), m),
-                cancel_event=t.get("_cancel_event"))
+                cancel_event=t.get("_cancel_event"),
+                skip_event=t.get("_skip_event"))
             t["agent_plan"] = agent.plan_summary()
             t["agent_decisions"] = agent.decisions
             P(8, "Agent 路由:" + " → ".join(

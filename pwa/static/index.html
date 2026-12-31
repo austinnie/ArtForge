@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit15">
+<meta name="artforge-build" content="20261231-submit16">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit15</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit16</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit15</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit16</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -757,7 +757,8 @@
   <div class="field"><label>输出目录</label>
     <div id="vOutDir" style="color:#888;font-size:13px;word-break:break-all">output/videos/</div></div>
   <button class="btn-primary" id="vBtn" onclick="runVideo()">生成视频</button>
-  <button type="button" id="vCancelBtn" style="display:none;width:100%;margin-top:8px;padding:10px" onclick="cancelVideoTask()">取消排队等待</button>
+  <button type="button" id="vSkipBtn" style="display:none;width:100%;margin-top:8px;padding:10px" onclick="skipVideoProvider()">跳过当前方案（取消排队，自动切下一方案）</button>
+  <button type="button" id="vCancelBtn" style="display:none;width:100%;margin-top:8px;padding:10px" onclick="cancelVideoTask()">取消整个任务</button>
   <div class="progress" id="vProgress"><div class="progress-bar" id="vBar"></div></div>
   <div class="progress-msg" id="vMsg"></div>
   <div id="vResult" style="margin-top:10px"></div>
@@ -843,7 +844,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit15';
+const BUILD_ID = '20261231-submit16';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -2311,18 +2312,33 @@ async function runVideo() {
   });
 }
 let _videoTaskId = null;
+async function skipVideoProvider() {
+  const btn = $('#vSkipBtn'), msg = $('#vMsg');
+  if (!_videoTaskId) return;
+  btn.disabled = true; btn.textContent = '正在跳过当前方案…';
+  try {
+    const r = await authFetch('/api/video/task/' + _videoTaskId + '/skip-provider',
+      {method: 'POST', timeoutMs: 15000});
+    const d = await readJsonOrThrow(r, '跳过当前方案');
+    msg.textContent = d.message || '已跳过当前方案，自动切下一方案';
+    btn.disabled = false; btn.textContent = '跳过当前方案（取消排队，自动切下一方案）';
+  } catch (e) {
+    if (!e.__auth_failed) msg.textContent = '跳过失败: ' + e.message;
+    btn.disabled = false; btn.textContent = '跳过当前方案（取消排队，自动切下一方案）';
+  }
+}
 async function cancelVideoTask() {
   const btn = $('#vCancelBtn'), msg = $('#vMsg');
   if (!_videoTaskId) return;
-  btn.disabled = true; btn.textContent = '正在取消…';
+  btn.disabled = true; btn.textContent = '正在取消整个任务…';
   try {
-    const r = await authFetch('/api/video/task/' + _videoTaskId + '/cancel',
+    const r = await authFetch('/api/video/task/' + _videoTaskId + '/cancel-task',
       {method: 'POST', timeoutMs: 15000});
-    const d = await readJsonOrThrow(r, '取消视频任务');
-    msg.textContent = d.message || '已请求取消';
+    const d = await readJsonOrThrow(r, '取消整个视频任务');
+    msg.textContent = d.message || '已请求取消整个任务';
   } catch (e) {
     if (!e.__auth_failed) msg.textContent = '取消失败: ' + e.message;
-    btn.disabled = false; btn.textContent = '取消排队等待';
+    btn.disabled = false; btn.textContent = '取消整个任务';
   }
 }
 async function loadVideoProviders() {
@@ -2377,8 +2393,10 @@ async function submitVideoBody(body) {
     if (submit.output_dir) $('#vOutDir').textContent = submit.output_dir;
     renderAgentPlan(submit.agent_plan, null);
     _videoTaskId = submit.task_id;
+    const skipBtn = $('#vSkipBtn');
+    if (skipBtn) { skipBtn.style.display = 'block'; skipBtn.disabled = false; skipBtn.textContent = '跳过当前方案（取消排队，自动切下一方案）'; }
     const cancelBtn = $('#vCancelBtn');
-    if (cancelBtn) { cancelBtn.style.display = 'block'; cancelBtn.disabled = false; cancelBtn.textContent = '取消排队等待'; }
+    if (cancelBtn) { cancelBtn.style.display = 'block'; cancelBtn.disabled = false; cancelBtn.textContent = '取消整个任务'; }
     setProgress('vBar','vMsg',3,'✅ 服务端已收到，任务 ' + submit.task_id.slice(0,8) + ' 生成中（引擎:' + body.engine + '，Agent 按策略自动路由,失败自动切换）…');
     pollTask('/api/video', submit.task_id, 'vBar', 'vMsg', async (tid, result) => {
       const res = result || {};
@@ -2438,9 +2456,9 @@ async function submitVideoBody(body) {
       }
       msg.textContent = '完成 · ' + dlName;
       if (res.output_dir) $('#vOutDir').textContent = res.output_dir;
-      btn.disabled = false; if (autoBtn) autoBtn.disabled = false; _videoTaskId = null; const _cb=$('#vCancelBtn'); if (_cb) _cb.style.display='none';
-    }, (err) => { msg.textContent = '失败: ' + err; btn.disabled = false; if (autoBtn) autoBtn.disabled = false; _videoTaskId = null; const _cb=$('#vCancelBtn'); if (_cb) _cb.style.display='none'; });
-  } catch (e) { if (!e.__auth_failed) msg.textContent = '失败: ' + e.message; btn.disabled = false; if (autoBtn) autoBtn.disabled = false; _videoTaskId = null; const _cb=$('#vCancelBtn'); if (_cb) _cb.style.display='none'; }
+      btn.disabled = false; if (autoBtn) autoBtn.disabled = false; _videoTaskId = null; const _cb=$('#vCancelBtn'); if (_cb) _cb.style.display='none'; const _sb=$('#vSkipBtn'); if (_sb) _sb.style.display='none';
+    }, (err) => { msg.textContent = '失败: ' + err; btn.disabled = false; if (autoBtn) autoBtn.disabled = false; _videoTaskId = null; const _cb=$('#vCancelBtn'); if (_cb) _cb.style.display='none'; const _sb=$('#vSkipBtn'); if (_sb) _sb.style.display='none'; });
+  } catch (e) { if (!e.__auth_failed) msg.textContent = '失败: ' + e.message; btn.disabled = false; if (autoBtn) autoBtn.disabled = false; _videoTaskId = null; const _cb=$('#vCancelBtn'); if (_cb) _cb.style.display='none'; const _sb=$('#vSkipBtn'); if (_sb) _sb.style.display='none'; }
 }
 
 // ============================================================

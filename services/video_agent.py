@@ -182,13 +182,15 @@ class VideoAgent:
     """Per-task router: tries candidates in plan order, switches on failure."""
 
     def __init__(self, root, engine="auto", strategy="free_first",
-                 allow_paid=False, progress=None, cancel_event=None):
+                 allow_paid=False, progress=None, cancel_event=None,
+                 skip_event=None):
         self.root = Path(root)
         self.plan = plan_route(root, engine, strategy, allow_paid)
         self.decisions = []
         self.dead = set()
         self.progress = progress or (lambda msg: None)
-        self.cancel_event = cancel_event
+        self.cancel_event = cancel_event  # 取消整个任务
+        self.skip_event = skip_event      # 只跳过当前方案
 
     def plan_summary(self):
         return [{"id": p["id"], "label": p["label"], "cost": p["cost"],
@@ -210,7 +212,9 @@ class VideoAgent:
                      "reason": cand["reason"]})
                 continue
             if self.cancel_event is not None and self.cancel_event.is_set():
-                raise RuntimeError("已取消视频排队等待")
+                raise RuntimeError("已取消整个视频任务")
+            if self.skip_event is not None:
+                self.skip_event.clear()  # 每方案开始前清旧跳过信号
             self.progress(f"Agent 路由:{cand['label']}({cand['reason']})…")
             started = time.time()
             try:
@@ -228,7 +232,19 @@ class VideoAgent:
                                           "引擎不可用", "未配置")):
                     self.dead.add(pid)
                 if "已取消" in msg:
-                    raise
+                    if self.cancel_event is not None and \
+                            self.cancel_event.is_set():
+                        raise RuntimeError("已取消整个视频任务") from e
+                    # 取消排队=只跳过当前方案,自动切下一可用方案
+                    self.dead.add(pid)
+                    if self.skip_event is not None:
+                        self.skip_event.clear()
+                    self.decisions[-1]["status"] = "skipped_by_user"
+                    self.decisions[-1]["reason"] = "用户取消排队,跳过此方案"
+                    errors[-1] = f"{pid}: 用户取消排队已跳过"
+                    self.progress(f"已跳过 {cand['label']},"
+                                  "Agent 自动切下一可用方案…")
+                    continue
                 continue
             record_result(self.root, pid, True)
             self.decisions.append(
