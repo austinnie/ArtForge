@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit13"
+BUILD_ID = "20261231-submit14"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -281,6 +281,8 @@ def _task_response(store: dict, tid: str):
             "stage": t.get("stage"), "elapsed_sec": elapsed,
             "queue": t.get("queue"),
             "engine": t.get("engine"),
+            "agent_plan": t.get("agent_plan"),
+            "agent_decisions": t.get("agent_decisions") or [],
             "fallback_reason": t.get("fallback_reason"),
             "cancel_requested": bool(t.get("cancel_requested")),
             "log_tail": t.get("log_tail") or []}
@@ -3088,7 +3090,9 @@ class VideoRequest(BaseModel):
     segments: int = 1                # 段数 1-6,多段自动合并
     aspect: str = "9:16"
     mode: str = "manual"             # manual 手动 / story 故事自动分镜
-    engine: str = "auto"             # auto Agnes优先失败切ffmpeg / agnes / ffmpeg
+    engine: str = "auto"             # auto/agent 多方案路由 / agnes/magichour/fal/replicate/ffmpeg
+    strategy: str = "free_first"     # free_first 免费优先 / balanced / quality 质量优先
+    allow_paid: bool = False         # fal/Replicate 付费方案须勾选才启用
     bgm: bool = True                 # ffmpeg 兜底时加 BGM(assets/music 随机)
     story: str = ""                  # 故事文本(故事模式)
     shots: Optional[List[VideoShot]] = None  # 已编辑分镜表;空=任务内自动拆
@@ -3138,8 +3142,13 @@ async def video(req: VideoRequest):
     if req.mode not in ("manual", "story"):
         raise HTTPException(400, "mode 须为 manual/story")
     req.engine = str(req.engine or "auto").strip().lower()
-    if req.engine not in ("auto", "agnes", "ffmpeg"):
-        raise HTTPException(400, "engine 须为 auto/agnes/ffmpeg")
+    if req.engine not in ("auto", "agent", "agnes", "magichour", "fal",
+                          "replicate", "ffmpeg"):
+        raise HTTPException(400, "engine 须为 auto/agent/agnes/magichour/fal/replicate/ffmpeg")
+    req.strategy = str(req.strategy or "free_first").strip().lower()
+    if req.strategy not in ("free_first", "balanced", "quality"):
+        raise HTTPException(400, "strategy 须为 free_first/balanced/quality")
+    req.allow_paid = bool(req.allow_paid)
     req.bgm = bool(req.bgm)
     if req.mode == "story":
         if not req.story and not req.shots:
@@ -3172,6 +3181,18 @@ async def video(req: VideoRequest):
     VIDEO_TASKS[tid]["queue"] = None
     VIDEO_TASKS[tid]["engine"] = req.engine
     VIDEO_TASKS[tid]["fallback_reason"] = None
+    try:
+        from services.video_agent import plan_route
+        VIDEO_TASKS[tid]["agent_plan"] = [
+            {k: x.get(k) for k in ("id", "label", "cost", "enabled",
+                                   "reason", "has_key", "model",
+                                   "cooling_down")}
+            for x in plan_route(PROJECT_ROOT, req.engine, req.strategy,
+                                req.allow_paid)]
+    except Exception as _e:
+        VIDEO_TASKS[tid]["agent_plan"] = []
+        logger.warning(f"video agent plan 失败: {_e}")
+    VIDEO_TASKS[tid]["agent_decisions"] = []
     _task_log("video_accepted", task_id=tid,
               client_request_id=req.client_request_id,
               character=req.character, character2=req.character2,
@@ -3180,7 +3201,8 @@ async def video(req: VideoRequest):
               has_reference=bool(req.reference_image),
               has_reference2=bool(req.reference_image2),
               ref_strength=req.ref_strength, keep_pose=req.keep_pose,
-              engine=req.engine, bgm=req.bgm)
+              engine=req.engine, strategy=req.strategy,
+              allow_paid=req.allow_paid, bgm=req.bgm)
     asyncio.create_task(_run_video(tid, req))
     out = _video_out_dir(req.character)
     return {"task_id": tid, "build": BUILD_ID, "status": "pending",
@@ -3188,6 +3210,7 @@ async def video(req: VideoRequest):
             "duration": req.duration,
             "segments": req.segments, "aspect": req.aspect,
             "output_dir": str(out),
+            "agent_plan": VIDEO_TASKS[tid].get("agent_plan"),
             "client_request_id": req.client_request_id}
 
 def _video_out_dir(character: str) -> Path:
@@ -3196,6 +3219,12 @@ def _video_out_dir(character: str) -> Path:
         return (PROJECT_ROOT / "output" / "characters"
                 / _safe_segment(character, "character") / "video" / date)
     return PROJECT_ROOT / "output" / "videos" / date
+
+@app.get("/api/video/providers")
+def video_providers():
+    """Video Agent 方案状态(只报 Key 是否配置,绝不回显 Key)。"""
+    from services.video_agent import provider_status
+    return {"build": BUILD_ID, "providers": provider_status(PROJECT_ROOT)}
 
 @app.get("/api/video/task/{task_id}")
 def video_status(task_id: str):
@@ -3606,8 +3635,18 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
              "aspect": req.aspect, "source": source, "shots": shots,
              "warnings": warnings}, ensure_ascii=False, indent=2),
             encoding="utf-8")
-        # 逐段图生视频
-        # ffmpeg 手动引擎:直接用 keyframe 链做 Ken Burns,不碰 Agnes
+        # 逐段图生视频:Video Agent 多方案自动路由
+        from services.video_agent import VideoAgent, cloud_segment
+        agent = VideoAgent(
+            PROJECT_ROOT, req.engine, req.strategy, req.allow_paid,
+            progress=lambda m: P(t.get("progress", 30), m),
+            cancel_event=t.get("_cancel_event"))
+        t["agent_plan"] = agent.plan_summary()
+        t["agent_decisions"] = agent.decisions
+        P(30, "Agent 路由:" + " → ".join(
+            f"{x['label']}{'' if x['enabled'] else '(跳过:' + x['reason'] + ')'}"
+            for x in agent.plan_summary()))
+        # ffmpeg 手动引擎:直接用 keyframe 链做 Ken Burns,不碰云端
         if req.engine == "ffmpeg":
             P(40, "ffmpeg Ken Burns 动态图片视频合成中(免费本地)…")
             t["engine"] = "ffmpeg"
@@ -3629,31 +3668,8 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         gen = VideoGenerator({"engine": "agnes", "output_dir": str(seg_dir),
                               "segment_duration": 10,
                               "video_width": width, "video_height": height})
-        t["engine"] = "agnes"
-        if not getattr(gen, "_video_engine", None):
-            err = ("Agnes 视频引擎不可用:"
-                   + (getattr(gen, "_video_engine_error", "")
-                      or "未知初始化错误"))
-            if req.engine == "agnes" or not kf_paths:
-                raise RuntimeError(err + "。请检查 .env 的 AGNES_API_KEY"
-                                   "（AGNES_VIDEO_MODEL 可省略,默认"
-                                   " agnes-video-2.5-flash）后重启 PWA")
-            warnings.append(err + ";已自动切 ffmpeg 兜底")
-            t["engine"] = "ffmpeg"; t["fallback_reason"] = err
-            imgs, durs = [], []
-            for shot in shots:
-                pair = [x for x in (shot["start_keyframe_path"],
-                                    shot["end_keyframe_path"]) if x] or kf_paths[:1]
-                for x in pair:
-                    imgs.append(x); durs.append(shot["duration"] / len(pair))
-            final = out / f"story_{stamp}_{tid[:6]}.mp4"
-            final, bgm_name = _ffmpeg_ken_burns(
-                imgs, durs, final, width, height, req.bgm)
-            if bgm_name:
-                warnings.append(f"ffmpeg 兜底 BGM:{bgm_name}")
-            return shots, source, total, final, kf_paths, [], work
         seg_files, failed = [], []
-        agnes_dead = [False]  # 队列满/引擎失败后剩余镜头直接 ffmpeg,不再等
+        engines_used = []
         for i, shot in enumerate(shots):
             P(32 + int(55 * i / len(shots)),
               f"生成视频 镜头{i+1}/{len(shots)}({shot['duration']}秒)…")
@@ -3664,13 +3680,20 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                       + f"。从首帧画面「{shot['start_keyframe']}」自然运动到"
                       + f"尾帧画面「{shot['end_keyframe']}」,动作连贯完整,"
                       + "画面连贯,无文字无水印无字幕。")
-            ref_img = None
-            if shot["start_keyframe_path"]:
-                ref_img = PILImage.open(
-                    shot["start_keyframe_path"]).convert("RGB")
-            try:
-                if agnes_dead[0] and req.engine == "auto":
-                    raise RuntimeError("Agnes 已失败,本镜头直接 ffmpeg 兜底")
+            dst = seg_dir / f"segment_{i+1:02d}.mp4"
+            pair = [x for x in (shot["start_keyframe_path"],
+                                shot["end_keyframe_path"]) if x]
+
+            def _agnes_shot(shot=shot, prompt=prompt, dst=dst):
+                if not getattr(gen, "_video_engine", None):
+                    raise RuntimeError(
+                        "Agnes 视频引擎不可用:"
+                        + (getattr(gen, "_video_engine_error", "")
+                           or "未知初始化错误"))
+                ref_img = None
+                if shot["start_keyframe_path"]:
+                    ref_img = PILImage.open(
+                        shot["start_keyframe_path"]).convert("RGB")
                 result = gen.generate(
                     prompt=prompt, duration=shot["duration"],
                     segment_duration=shot["duration"],
@@ -3685,42 +3708,47 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                     path = (PROJECT_ROOT / path).resolve()
                 if not path.exists() or path.stat().st_size == 0:
                     raise RuntimeError("返回成功但未找到 MP4: " + str(path))
-                dst = seg_dir / f"segment_{i+1:02d}.mp4"
                 if path.resolve() != dst.resolve():
                     _sh.copyfile(path, dst)
-                seg_files.append(str(dst))
-                shot["segment_path"] = str(dst)
+                return str(dst)
+
+            def _cloud_shot(provider, shot=shot, prompt=prompt, dst=dst):
+                return str(cloud_segment(
+                    provider, prompt, shot["duration"],
+                    shot["start_keyframe_path"] or None,
+                    shot["end_keyframe_path"] or None, dst,
+                    progress=lambda m: P(t.get("progress", 30), m)))
+
+            def _ffmpeg_shot(shot=shot, dst=dst, pair=pair):
+                if not pair:
+                    raise RuntimeError("ffmpeg 兜底没有可用 keyframe")
+                _ffmpeg_ken_burns(
+                    pair, [shot["duration"] / len(pair)] * len(pair),
+                    dst, width, height, bgm_enabled=False)
+                return str(dst)
+
+            callbacks = {"agnes": _agnes_shot, "ffmpeg": _ffmpeg_shot}
+            for _pid in ("magichour", "fal", "replicate"):
+                callbacks[_pid] = (lambda p=_pid: _cloud_shot(p))
+            try:
+                pid, seg_path = agent.attempt(
+                    callbacks, label=f"镜头{i+1}")
+                seg_files.append(seg_path)
+                shot["segment_path"] = seg_path
+                shot["engine"] = pid
+                if pid not in engines_used:
+                    engines_used.append(pid)
+                t["engine"] = "+".join(engines_used)
             except Exception as e:
                 if "已取消" in str(e) or t.get("cancel_requested"):
                     raise RuntimeError("已取消视频排队等待") from e
-                logger.warning(f"story 镜头{i+1} 失败: {e}")
-                # auto:本镜头切 ffmpeg Ken Burns(keyframe 推拉摇移)
-                pair = [x for x in (shot["start_keyframe_path"],
-                                    shot["end_keyframe_path"]) if x]
-                if req.engine == "auto" and pair:
-                    if _video_fallback_worthy(e):
-                        agnes_dead[0] = True
-                        t["engine"] = "agnes+ffmpeg"
-                        t["fallback_reason"] = str(e)[:200]
-                    try:
-                        P(32 + int(55 * i / len(shots)),
-                          f"镜头{i+1} Agnes 失败,切 ffmpeg Ken Burns 兜底…")
-                        dst = seg_dir / f"segment_{i+1:02d}.mp4"
-                        _ffmpeg_ken_burns(
-                            pair, [shot["duration"] / len(pair)] * len(pair),
-                            dst, width, height, bgm_enabled=False)
-                        seg_files.append(str(dst))
-                        shot["segment_path"] = str(dst)
-                        shot["engine"] = "ffmpeg"
-                        warnings.append(
-                            f"镜头{i+1} Agnes 失败已切 ffmpeg 兜底: {e}")
-                        continue
-                    except Exception as fe:
-                        warnings.append(f"镜头{i+1} ffmpeg 兜底也失败: {fe}")
+                logger.warning(f"story 镜头{i+1} 全部方案失败: {e}")
                 failed.append(i + 1)
                 warnings.append(f"镜头{i+1} 视频生成失败: {e}")
             if i < len(shots) - 1:
-                import time as _t; _t.sleep(10)  # 段间冷却防限流
+                import time as _t; _t.sleep(3)
+        if engines_used and engines_used != ["agnes"]:
+            t["fallback_reason"] = "Agent 路由实际使用:" + "+".join(engines_used)
         if not seg_files:
             raise RuntimeError("全部镜头视频生成失败: "
                                + "; ".join(warnings[-3:]))
@@ -3748,7 +3776,10 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
             else "story")
     t["result"] = {
         "mode": "story", "engine": t.get("engine") or req.engine,
-        "engine_requested": req.engine, "bgm": req.bgm,
+        "engine_requested": req.engine, "strategy": req.strategy,
+        "allow_paid": req.allow_paid,
+        "agent_plan": t.get("agent_plan"),
+        "agent_decisions": t.get("agent_decisions") or [], "bgm": req.bgm,
         "fallback_reason": t.get("fallback_reason"),
         "ref_strength": req.ref_strength,
         "keep_pose": req.keep_pose, "character": req.character,
@@ -3969,91 +4000,116 @@ async def _run_video(tid: str, req: VideoRequest):
                     "fallback_reason": reason, "bgm": bgm_name}}
             if req.engine == "ffmpeg":
                 return _ffmpeg_manual(), prompt, ref_source
-            t["engine"] = "agnes"
-            P(8, "连接 Agnes 视频引擎…")
-            from skills.video_generator.skill import VideoGenerator
-            gen = VideoGenerator({
-                "engine": "agnes", "output_dir": str(out),
-                "segment_duration": segment_duration,
-                "video_width": width, "video_height": height,
-            })
-            if not getattr(gen, "_video_engine", None):
-                err = ("Agnes 视频引擎不可用:"
-                       + (getattr(gen, "_video_engine_error", "")
-                          or "未知初始化错误"))
-                if req.engine == "auto":
-                    return _ffmpeg_manual(err), prompt, ref_source
-                raise RuntimeError(
-                    err + "。请检查 .env 的 AGNES_API_KEY"
-                    "（AGNES_VIDEO_MODEL 可省略,默认"
-                    " agnes-video-2.5-flash）后重启 PWA")
-            # 捕获引擎日志映射段进度
-            class _H(logging.Handler):
-                # 防重入:本 handler 挂在 root 上,emit 里绝不能再
-                # logger.info,否则新记录又进 root 触发自身无限递归
-                # (日志前缀 [video] 嵌套、maximum recursion depth)。
-                # 原始日志已由 root 的其它 handler 输出,这里只映射进度。
-                _local = threading.local()
+            # Video Agent 多方案自动路由(整任务级切换)
+            from services.video_agent import VideoAgent, cloud_segment
+            agent = VideoAgent(
+                PROJECT_ROOT, req.engine, req.strategy, req.allow_paid,
+                progress=lambda m: P(t.get("progress", 8), m),
+                cancel_event=t.get("_cancel_event"))
+            t["agent_plan"] = agent.plan_summary()
+            t["agent_decisions"] = agent.decisions
+            P(8, "Agent 路由:" + " → ".join(
+                f"{x['label']}{'' if x['enabled'] else '(跳过:' + x['reason'] + ')'}"
+                for x in agent.plan_summary()))
 
-                def emit(self, record):
-                    if getattr(self._local, "in_emit", False):
-                        return
-                    self._local.in_emit = True
-                    try:
+            def _agnes_job():
+                t["engine"] = "agnes"
+                P(10, "连接 Agnes 视频引擎…")
+                from skills.video_generator.skill import VideoGenerator
+                gen = VideoGenerator({
+                    "engine": "agnes", "output_dir": str(out),
+                    "segment_duration": segment_duration,
+                    "video_width": width, "video_height": height})
+                if not getattr(gen, "_video_engine", None):
+                    raise RuntimeError(
+                        "Agnes 视频引擎不可用:"
+                        + (getattr(gen, "_video_engine_error", "")
+                           or "未知初始化错误"))
+                class _H(logging.Handler):
+                    _local = threading.local()
+                    def emit(self, record):
+                        if getattr(self._local, "in_emit", False):
+                            return
+                        self._local.in_emit = True
                         try:
                             line = record.getMessage()
+                            if line.startswith("[video "):
+                                return
+                            m = re.search(r"第\s*(\d+)\s*/\s*(\d+)\s*段", line)
+                            if m:
+                                n, tot = int(m.group(1)), max(1, int(m.group(2)))
+                                P(10 + int(70 * (n - 1) / tot),
+                                  f"生成第{n}/{tot}段…")
+                            elif "冷却" in line or "段完成" in line:
+                                P(t.get("progress", 0), line[:80])
+                            elif "合并" in line:
+                                P(88, "合并视频片段…")
+                            elif "等待完成" in line or "任务已提交" in line:
+                                P(15, "Agnes 已受理,等待生成…")
                         except Exception:
-                            return
-                        if line.startswith("[video "):
-                            return
-                        self._map_progress(line)
-                    finally:
-                        self._local.in_emit = False
+                            pass
+                        finally:
+                            self._local.in_emit = False
+                handler = _H()
+                root_logger = logging.getLogger()
+                for _old in list(root_logger.handlers):
+                    if type(_old).__name__ == "_H":
+                        root_logger.removeHandler(_old)
+                root_logger.addHandler(handler)
+                try:
+                    P(10, f"提交 Agnes 视频任务({total_duration}秒/{segments}段)…")
+                    result = gen.generate(
+                        prompt=prompt, duration=total_duration,
+                        segment_duration=segment_duration,
+                        width=width, height=height, reference_image=ref_img)
+                finally:
+                    if handler in root_logger.handlers:
+                        root_logger.removeHandler(handler)
+                if not isinstance(result, dict) \
+                        or result.get("status") != "success":
+                    raise RuntimeError(str((result or {}).get("error")
+                                           or result)[:300])
+                data = result.get("result") or {}
+                data.setdefault("engine", "agnes")
+                return {"status": "success", "result": data}
 
-                def _map_progress(self, line):
-                    m = re.search(r"第\s*(\d+)\s*/\s*(\d+)\s*段", line)
-                    if m:
-                        n, total = int(m.group(1)), max(1, int(m.group(2)))
-                        P(10 + int(70 * (n - 1) / total),
-                          f"生成第{n}/{total}段…")
-                    elif "段完成" in line:
-                        P(min(85, t.get("progress", 0) + 5), line[:80])
-                    elif "冷却" in line:
-                        P(t.get("progress", 0), line[:80])
-                    elif "合并" in line:
-                        P(88, "合并视频片段…")
-                    elif "等待完成" in line or "任务已提交" in line:
-                        P(15, "Agnes 已受理,等待生成…")
-            handler = _H()
-            root_logger = logging.getLogger()
-            # 不重复添加:清掉残留的同类 handler(异常路径未移除时)
-            for _old in list(root_logger.handlers):
-                if type(_old).__name__ == "_H":
-                    root_logger.removeHandler(_old)
-            root_logger.addHandler(handler)
-            try:
-                P(10, f"提交 Agnes 视频任务({total_duration}秒/{segments}段)…")
-                result = gen.generate(
-                    prompt=prompt, duration=total_duration,
-                    segment_duration=segment_duration,
-                    width=width, height=height, reference_image=ref_img)
-            except Exception as e:
-                root_logger.removeHandler(handler)
-                if (req.engine == "auto" and not t.get("cancel_requested")
-                        and _video_fallback_worthy(e)):
-                    logger.warning(f"Agnes 失败切 ffmpeg 兜底: {e}")
-                    return _ffmpeg_manual(str(e)), prompt, ref_source
-                raise
-            finally:
-                if handler in root_logger.handlers:
-                    root_logger.removeHandler(handler)
-            if (req.engine == "auto" and isinstance(result, dict)
-                    and result.get("status") != "success"
-                    and not t.get("cancel_requested")):
-                err = str(result.get("error") or result)
-                if _video_fallback_worthy(err):
-                    logger.warning(f"Agnes 失败切 ffmpeg 兜底: {err}")
-                    return _ffmpeg_manual(err), prompt, ref_source
+            def _cloud_job(provider):
+                import tempfile
+                if ref_img is None:
+                    raise RuntimeError(
+                        f"{provider} 图生视频需要参考图或人物")
+                td = Path(tempfile.mkdtemp(prefix="af_vcloud_"))
+                ref_path = td / "ref.jpg"
+                ref_img.save(ref_path, quality=92)
+                seg_files = []
+                for i in range(segments):
+                    P(10 + int(75 * i / segments),
+                      f"{provider} 生成第{i+1}/{segments}段…")
+                    dst = td / f"segment_{i+1:02d}.mp4"
+                    cloud_segment(
+                        provider, prompt, segment_duration, str(ref_path),
+                        None, dst,
+                        progress=lambda m: P(t.get("progress", 10), m))
+                    seg_files.append(str(dst))
+                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                final = out / f"video_{provider}_{stamp}_{tid[:6]}.mp4"
+                if not _merge_mp4_reencode(seg_files, final):
+                    import shutil as _sh2
+                    _sh2.copyfile(seg_files[0], final)
+                t["engine"] = provider
+                return {"status": "success", "result": {
+                    "video_path": str(final), "duration": total_duration,
+                    "segments": segments, "engine": provider}}
+
+            callbacks = {"agnes": _agnes_job,
+                         "ffmpeg": lambda: _ffmpeg_manual(
+                             "Agent 路由切 ffmpeg 兜底")}
+            for _pid in ("magichour", "fal", "replicate"):
+                callbacks[_pid] = (lambda p=_pid: _cloud_job(p))
+            pid, result = agent.attempt(callbacks, label="手动视频")
+            t["engine"] = pid
+            if pid != "agnes":
+                t["fallback_reason"] = f"Agent 路由实际使用:{pid}"
             return result, prompt, ref_source
 
         loop = asyncio.get_running_loop()
@@ -4085,7 +4141,10 @@ async def _run_video(tid: str, req: VideoRequest):
             "segments": actual_segments, "segments_requested": segments,
             "partial": actual_segments < segments,
             "engine": data.get("engine") or t.get("engine") or "agnes",
-            "engine_requested": req.engine, "bgm": req.bgm,
+            "engine_requested": req.engine, "strategy": req.strategy,
+        "allow_paid": req.allow_paid,
+        "agent_plan": t.get("agent_plan"),
+        "agent_decisions": t.get("agent_decisions") or [], "bgm": req.bgm,
             "bgm_name": data.get("bgm") or "",
             "fallback_reason": data.get("fallback_reason")
                                or t.get("fallback_reason"),

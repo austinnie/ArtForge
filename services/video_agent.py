@@ -1,0 +1,396 @@
+"""Video Agent router: multiple providers, free-first/quality routing.
+
+Providers (no China routes):
+  agnes      free promo, main route only, queue wait handled by agnes.py
+  magichour  free credits (480p), enabled only with MAGIC_HOUR_API_KEY
+  fal        paid, enabled only with FAL_KEY and allow_paid
+  replicate  paid/free runs, enabled only with REPLICATE_API_TOKEN and allow_paid
+  ffmpeg     local free Ken Burns fallback, always available
+
+Keys are read from environment (.env loaded by pwa/api.py) and never returned.
+Health (success/failure/queue cooldown) persists to output/video_agent_health.json.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import threading
+import time
+from pathlib import Path
+
+import requests
+
+PROVIDERS = {
+    "agnes": {"label": "Agnes 主路由", "cost": "free", "quality": 70,
+              "env_key": "AGNES_API_KEY", "paid": False,
+              "model_env": "AGNES_VIDEO_MODEL",
+              "model_default": "agnes-video-2.5-flash",
+              "note": "限时免费,共享队列,队列满自动排队"},
+    "magichour": {"label": "Magic Hour 免费额度", "cost": "free_credits",
+                  "quality": 65, "env_key": "MAGIC_HOUR_API_KEY",
+                  "paid": False, "model_env": "MAGIC_HOUR_VIDEO_MODEL",
+                  "model_default": "default",
+                  "note": "注册免费 credits,480p,需 Key"},
+    "fal": {"label": "fal.ai Wan", "cost": "paid", "quality": 90,
+            "env_key": "FAL_KEY", "paid": True,
+            "model_env": "FAL_VIDEO_MODEL",
+            "model_default": "fal-ai/wan-25-preview/image-to-video",
+            "note": "付费按秒,需 Key 且勾选允许付费"},
+    "replicate": {"label": "Replicate MiniMax", "cost": "paid",
+                  "quality": 80, "env_key": "REPLICATE_API_TOKEN",
+                  "paid": True, "model_env": "REPLICATE_VIDEO_MODEL",
+                  "model_default": "minimax/video-01",
+                  "note": "付费/有限免费 runs,需 Key 且勾选允许付费"},
+    "ffmpeg": {"label": "ffmpeg 本地兜底", "cost": "free_local",
+               "quality": 30, "env_key": None, "paid": False,
+               "model_env": None, "model_default": "ken-burns",
+               "note": "无限免费,动态图片视频,无真实人物动作"},
+}
+
+STRATEGY_ORDER = {
+    # free first: free/credits before paid, ffmpeg last resort
+    "free_first": ["agnes", "magichour", "fal", "replicate", "ffmpeg"],
+    # balanced: free first but paid before long queue when allowed
+    "balanced": ["agnes", "magichour", "fal", "replicate", "ffmpeg"],
+    # quality: paid high quality first (still gated by allow_paid)
+    "quality": ["fal", "replicate", "agnes", "magichour", "ffmpeg"],
+}
+
+_LOCK = threading.Lock()
+
+
+def _health_path(root) -> Path:
+    return Path(root) / "output" / "video_agent_health.json"
+
+
+def load_health(root) -> dict:
+    try:
+        return json.loads(_health_path(root).read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_health(root, health):
+    try:
+        p = _health_path(root)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(health, ensure_ascii=False, indent=2),
+                     encoding="utf-8")
+    except Exception:
+        pass
+
+
+def provider_status(root) -> list:
+    health = load_health(root)
+    now = time.time()
+    out = []
+    for pid, meta in PROVIDERS.items():
+        key_env = meta["env_key"]
+        has_key = True if not key_env else bool(os.getenv(key_env))
+        h = health.get(pid) or {}
+        cooldown = float(h.get("cooldown_until") or 0)
+        out.append({
+            "id": pid, "label": meta["label"], "cost": meta["cost"],
+            "quality": meta["quality"], "paid": meta["paid"],
+            "has_key": has_key, "key_env": key_env,
+            "model": (os.getenv(meta["model_env"]) or meta["model_default"])
+                     if meta["model_env"] else meta["model_default"],
+            "note": meta["note"],
+            "cooling_down": cooldown > now,
+            "cooldown_sec": max(0, int(cooldown - now)),
+            "last_status": h.get("last_status") or "unknown",
+            "last_error": (h.get("last_error") or "")[:160],
+            "success": int(h.get("success") or 0),
+            "failure": int(h.get("failure") or 0),
+        })
+    return out
+
+
+def plan_route(root, engine="auto", strategy="free_first",
+               allow_paid=False) -> list:
+    """Ordered candidate list with enabled/skip reasons. Never includes keys."""
+    engine = str(engine or "auto").strip().lower()
+    strategy = str(strategy or "free_first").strip().lower()
+    if strategy not in STRATEGY_ORDER:
+        strategy = "free_first"
+    status = {x["id"]: x for x in provider_status(root)}
+    if engine in PROVIDERS:
+        order = [engine]
+    else:  # auto / agent
+        order = list(STRATEGY_ORDER[strategy])
+        # queue health: cooling providers go after healthy ones, ffmpeg stays last
+        healthy = [p for p in order if p != "ffmpeg"
+                   and not status[p]["cooling_down"]]
+        cooling = [p for p in order if p != "ffmpeg"
+                   and status[p]["cooling_down"]]
+        order = healthy + cooling + (["ffmpeg"] if "ffmpeg" in order else [])
+    plan = []
+    for pid in order:
+        st = status[pid]
+        enabled, reason = True, "可用"
+        if not st["has_key"]:
+            enabled, reason = False, f"未配置 {st['key_env']},跳过"
+        elif st["paid"] and not allow_paid and engine not in (pid,):
+            enabled, reason = False, "付费方案未勾选允许付费,跳过"
+        elif st["cooling_down"]:
+            reason = f"冷却中({st['cooldown_sec']}秒,上次:{st['last_error'] or st['last_status']}),排后重试"
+        plan.append({**st, "enabled": enabled, "reason": reason,
+                     "strategy": strategy})
+    return plan
+
+
+def record_result(root, pid, ok, error=""):
+    with _LOCK:
+        health = load_health(root)
+        h = health.setdefault(pid, {})
+        now = time.time()
+        h["last_at"] = now
+        if ok:
+            h["success"] = int(h.get("success") or 0) + 1
+            h["last_status"] = "ok"; h["last_error"] = ""
+            h["cooldown_until"] = 0
+        else:
+            msg = str(error or "")[:300]
+            h["failure"] = int(h.get("failure") or 0) + 1
+            h["last_status"] = "error"; h["last_error"] = msg
+            if any(k in msg for k in ("video_queue_full", "队列满",
+                                      "排队等待超过上限")):
+                h["cooldown_until"] = now + 600
+            elif any(k in msg for k in ("401", "403", "无效的令牌",
+                                        "unauthorized", "Unauthorized")):
+                h["cooldown_until"] = now + 3600
+            elif any(k in msg for k in ("503", "502", "504", "超时",
+                                        "timeout", "暂时")):
+                h["cooldown_until"] = now + 300
+            else:
+                h["cooldown_until"] = now + 120
+        _save_health(root, health)
+
+
+class VideoAgent:
+    """Per-task router: tries candidates in plan order, switches on failure."""
+
+    def __init__(self, root, engine="auto", strategy="free_first",
+                 allow_paid=False, progress=None, cancel_event=None):
+        self.root = Path(root)
+        self.plan = plan_route(root, engine, strategy, allow_paid)
+        self.decisions = []
+        self.dead = set()
+        self.progress = progress or (lambda msg: None)
+        self.cancel_event = cancel_event
+
+    def plan_summary(self):
+        return [{"id": p["id"], "label": p["label"], "cost": p["cost"],
+                 "enabled": p["enabled"], "reason": p["reason"],
+                 "has_key": p["has_key"], "model": p["model"],
+                 "cooling_down": p["cooling_down"]}
+                for p in self.plan]
+
+    def attempt(self, callbacks: dict, label=""):
+        """callbacks: {provider_id: callable()->result}. Returns (pid, result)."""
+        errors = []
+        for cand in self.plan:
+            pid = cand["id"]
+            if pid in self.dead or pid not in callbacks:
+                continue
+            if not cand["enabled"]:
+                self.decisions.append(
+                    {"provider": pid, "label": label, "status": "skipped",
+                     "reason": cand["reason"]})
+                continue
+            if self.cancel_event is not None and self.cancel_event.is_set():
+                raise RuntimeError("已取消视频排队等待")
+            self.progress(f"Agent 路由:{cand['label']}({cand['reason']})…")
+            started = time.time()
+            try:
+                result = callbacks[pid]()
+            except Exception as e:
+                msg = str(e)[:300]
+                record_result(self.root, pid, False, msg)
+                self.decisions.append(
+                    {"provider": pid, "label": label, "status": "failed",
+                     "reason": msg,
+                     "elapsed_sec": round(time.time() - started, 1)})
+                errors.append(f"{pid}: {msg}")
+                if any(k in msg for k in ("video_queue_full", "队列满",
+                                          "排队等待超过上限", "401", "403",
+                                          "引擎不可用", "未配置")):
+                    self.dead.add(pid)
+                if "已取消" in msg:
+                    raise
+                continue
+            record_result(self.root, pid, True)
+            self.decisions.append(
+                {"provider": pid, "label": label, "status": "ok",
+                 "reason": cand["reason"],
+                 "elapsed_sec": round(time.time() - started, 1)})
+            return pid, result
+        raise RuntimeError("Agent 全部方案失败: " + "; ".join(errors[-4:]))
+
+
+# ---------- cloud provider segment clients (key from env only) ----------
+
+def _data_uri(path) -> str:
+    raw = Path(path).read_bytes()
+    ext = Path(path).suffix.lower().lstrip(".") or "jpg"
+    mime = "png" if ext == "png" else "jpeg"
+    return f"data:image/{mime};base64," + base64.b64encode(raw).decode()
+
+
+def _download(url, out_path):
+    r = requests.get(url, timeout=300)
+    r.raise_for_status()
+    Path(out_path).write_bytes(r.content)
+    if not Path(out_path).exists() or Path(out_path).stat().st_size == 0:
+        raise RuntimeError("下载视频为空")
+    return Path(out_path)
+
+
+def _poll(get_fn, ok_states, fail_states, timeout=1200, interval=10,
+          progress=None, label=""):
+    started = time.time()
+    while time.time() - started < timeout:
+        data = get_fn()
+        state = str(data.get("status") or data.get("state") or "").lower()
+        if progress:
+            progress(f"{label} 状态:{state or 'processing'}"
+                     f"({int(time.time()-started)}秒)")
+        if state in ok_states:
+            return data
+        if state in fail_states:
+            raise RuntimeError(f"{label} 生成失败: {str(data)[:300]}")
+        time.sleep(interval)
+    raise RuntimeError(f"{label} 超时({timeout}秒)")
+
+
+def _magichour_segment(prompt, duration, ref_path, end_ref_path, out_path,
+                       progress=None):
+    key = os.getenv("MAGIC_HOUR_API_KEY")
+    if not key:
+        raise RuntimeError("未配置 MAGIC_HOUR_API_KEY")
+    if not ref_path:
+        raise RuntimeError("Magic Hour 图生视频需要参考图/keyframe")
+    headers = {"Authorization": f"Bearer {key}",
+               "Content-Type": "application/json"}
+    base = "https://api.magichour.ai/v1"
+
+    def upload(path):
+        ext = Path(path).suffix.lower().lstrip(".") or "jpg"
+        r = requests.post(f"{base}/files/upload-urls", headers=headers,
+                          json={"items": [{"type": "image",
+                                           "extension": ext}]}, timeout=60)
+        r.raise_for_status()
+        item = (r.json().get("items") or [{}])[0]
+        put = requests.put(item["upload_url"],
+                           data=Path(path).read_bytes(),
+                           headers={"Content-Type": "application/octet-stream"},
+                           timeout=300)
+        put.raise_for_status()
+        return item["file_path"]
+
+    assets = {"image_file_path": upload(ref_path)}
+    if end_ref_path:
+        assets["end_image_file_path"] = upload(end_ref_path)
+    body = {"assets": assets,
+            "end_seconds": 5 if duration <= 5 else 10,
+            "style": {"prompt": prompt[:1000]},
+            "resolution": os.getenv("MAGIC_HOUR_RESOLUTION", "480p"),
+            "model": os.getenv("MAGIC_HOUR_VIDEO_MODEL", "default")}
+    r = requests.post(f"{base}/image-to-video", headers=headers,
+                      json=body, timeout=120)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Magic Hour HTTP {r.status_code}: {r.text[:200]}")
+    pid = r.json().get("id")
+    if not pid:
+        raise RuntimeError(f"Magic Hour 未返回任务 id: {r.text[:200]}")
+    data = _poll(lambda: requests.get(
+        f"{base}/video-projects/{pid}", headers=headers,
+        timeout=60).json(), {"complete", "completed", "succeeded"},
+        {"error", "failed", "cancelled", "canceled"},
+        progress=progress, label="Magic Hour")
+    downloads = data.get("downloads") or []
+    url = (downloads[0].get("url") if downloads else None)
+    if not url:
+        raise RuntimeError(f"Magic Hour 完成但无下载地址: {str(data)[:200]}")
+    return _download(url, out_path)
+
+
+def _fal_segment(prompt, duration, ref_path, end_ref_path, out_path,
+                 progress=None):
+    key = os.getenv("FAL_KEY")
+    if not key:
+        raise RuntimeError("未配置 FAL_KEY")
+    if not ref_path:
+        raise RuntimeError("fal.ai 图生视频需要参考图/keyframe")
+    model = os.getenv("FAL_VIDEO_MODEL",
+                      "fal-ai/wan-25-preview/image-to-video")
+    headers = {"Authorization": f"Key {key}",
+               "Content-Type": "application/json"}
+    body = {"prompt": prompt[:1500], "image_url": _data_uri(ref_path),
+            "duration": "5" if duration <= 5 else "10"}
+    if end_ref_path:
+        body["end_image_url"] = _data_uri(end_ref_path)
+    r = requests.post(f"https://queue.fal.run/{model}", headers=headers,
+                      json=body, timeout=120)
+    if r.status_code >= 400:
+        raise RuntimeError(f"fal.ai HTTP {r.status_code}: {r.text[:200]}")
+    sub = r.json()
+    status_url, response_url = sub.get("status_url"), sub.get("response_url")
+    if not status_url or not response_url:
+        raise RuntimeError(f"fal.ai 未返回队列地址: {str(sub)[:200]}")
+    _poll(lambda: requests.get(status_url, headers=headers,
+                               timeout=60).json(),
+          {"completed", "complete", "succeeded"},
+          {"failed", "error", "cancelled"},
+          progress=progress, label="fal.ai")
+    r = requests.get(response_url, headers=headers, timeout=120)
+    r.raise_for_status()
+    video = r.json().get("video") or {}
+    url = video.get("url") if isinstance(video, dict) else None
+    if not url:
+        raise RuntimeError(f"fal.ai 完成但无视频地址: {r.text[:200]}")
+    return _download(url, out_path)
+
+
+def _replicate_segment(prompt, duration, ref_path, end_ref_path, out_path,
+                       progress=None):
+    key = os.getenv("REPLICATE_API_TOKEN")
+    if not key:
+        raise RuntimeError("未配置 REPLICATE_API_TOKEN")
+    model = os.getenv("REPLICATE_VIDEO_MODEL", "minimax/video-01")
+    headers = {"Authorization": f"Bearer {key}",
+               "Content-Type": "application/json"}
+    inp = {"prompt": prompt[:1500], "prompt_optimizer": True}
+    if ref_path:
+        inp["first_frame_image"] = _data_uri(ref_path)
+    r = requests.post(
+        f"https://api.replicate.com/v1/models/{model}/predictions",
+        headers=headers, json={"input": inp}, timeout=120)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Replicate HTTP {r.status_code}: {r.text[:200]}")
+    pred = r.json()
+    get_url = ((pred.get("urls") or {}).get("get")
+               or f"https://api.replicate.com/v1/predictions/{pred.get('id')}")
+    data = _poll(lambda: requests.get(get_url, headers=headers,
+                                      timeout=60).json(),
+                 {"succeeded", "completed"},
+                 {"failed", "canceled", "cancelled", "error"},
+                 progress=progress, label="Replicate")
+    output = data.get("output")
+    url = output[0] if isinstance(output, list) and output else output
+    if not isinstance(url, str) or not url.startswith("http"):
+        raise RuntimeError(f"Replicate 完成但无视频地址: {str(data)[:200]}")
+    return _download(url, out_path)
+
+
+CLOUD_SEGMENT = {"magichour": _magichour_segment, "fal": _fal_segment,
+                 "replicate": _replicate_segment}
+
+
+def cloud_segment(provider, prompt, duration, ref_path, end_ref_path,
+                  out_path, progress=None):
+    fn = CLOUD_SEGMENT.get(provider)
+    if not fn:
+        raise RuntimeError(f"未知云端视频方案: {provider}")
+    return fn(prompt, duration, ref_path, end_ref_path, out_path, progress)

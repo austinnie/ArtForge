@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit13">
+<meta name="artforge-build" content="20261231-submit14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit13</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit14</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit13</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit14</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -694,10 +694,22 @@
     <select id="vCharacter2"><option value="none">无（单人视频）</option></select></div>
   <div class="field"><label>视频引擎</label>
     <select id="vEngine">
-      <option value="auto">自动（Agnes 优先，队列超时/失败切 ffmpeg 免费兜底）</option>
+      <option value="agent">Agent 自动路由（多方案,失败自动切换）</option>
       <option value="agnes">只用 Agnes（失败不兜底）</option>
+      <option value="magichour">只用 Magic Hour 免费额度（需 Key）</option>
+      <option value="fal">只用 fal.ai（付费,需 Key）</option>
+      <option value="replicate">只用 Replicate（付费,需 Key）</option>
       <option value="ffmpeg">只用 ffmpeg 免费动态图片视频（Ken Burns 推拉摇移）</option>
     </select></div>
+  <div class="field"><label>Agent 路由策略</label>
+    <select id="vStrategy">
+      <option value="free_first">免费优先（Agnes → Magic Hour → 付费 → ffmpeg）</option>
+      <option value="balanced">均衡（免费优先,队列健康感知）</option>
+      <option value="quality">质量优先（fal/Replicate → Agnes → Magic Hour → ffmpeg）</option>
+    </select></div>
+  <div class="field"><label><input type="checkbox" id="vAllowPaid"> 允许付费方案（fal.ai / Replicate,有 Key 才启用）</label></div>
+  <div class="field"><button type="button" onclick="loadVideoProviders()">刷新方案状态</button>
+    <div id="vProviders" style="font-size:13px;color:#666;word-break:break-all;margin-top:6px"></div></div>
   <div class="field"><label><input type="checkbox" id="vBgm" checked> ffmpeg 兜底时加 BGM（assets/music 随机一首）</label></div>
   <div class="field"><label>模式</label>
     <select id="vMode" onchange="toggleVideoMode()">
@@ -830,7 +842,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit13';
+const BUILD_ID = '20261231-submit14';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -2312,8 +2324,31 @@ async function cancelVideoTask() {
     btn.disabled = false; btn.textContent = '取消排队等待';
   }
 }
+async function loadVideoProviders() {
+  const box = $('#vProviders'); if (!box) return;
+  try {
+    const r = await authFetch('/api/video/providers', {timeoutMs: 15000});
+    const d = await readJsonOrThrow(r, '方案状态');
+    box.innerHTML = (d.providers || []).map(x =>
+      escapeHtml(x.label) + ':' + (x.has_key ? '已配置' : '未配置 ' + (x.key_env || ''))
+      + ' · ' + escapeHtml(x.cost) + ' · ' + escapeHtml(x.model)
+      + (x.cooling_down ? ' · 冷却中' + x.cooldown_sec + '秒' : '')
+      + ' · ' + escapeHtml(x.note)).join('<br>');
+  } catch (e) { if (!e.__auth_failed) box.textContent = '方案状态加载失败: ' + e.message; }
+}
+function renderAgentPlan(plan, decisions) {
+  const box = $('#vProviders'); if (!box || !plan) return;
+  let html = '<b>Agent 路由决策</b><br>' + plan.map(x =>
+    escapeHtml(x.label) + (x.enabled ? ' ✓' : ' 跳过:' + escapeHtml(x.reason))).join(' → ');
+  if (decisions && decisions.length) html += '<br>' + decisions.map(x =>
+    escapeHtml(x.label || '') + ' ' + escapeHtml(x.provider) + ':' + escapeHtml(x.status)
+    + (x.reason ? ' ' + escapeHtml(String(x.reason).slice(0,120)) : '')).join('<br>');
+  box.innerHTML = html;
+}
 async function submitVideoBody(body) {
-  body.engine = ($('#vEngine')||{}).value || 'auto';
+  body.engine = ($('#vEngine')||{}).value || 'agent';
+  body.strategy = ($('#vStrategy')||{}).value || 'free_first';
+  body.allow_paid = !!(($('#vAllowPaid')||{}).checked);
   body.bgm = !!(($('#vBgm')||{}).checked);
   body.ref_strength = parseFloat(($('#vRefStrength')||{}).value) || 0.35;
   body.keep_pose = !!(($('#vKeepPose')||{}).checked);
@@ -2339,10 +2374,11 @@ async function submitVideoBody(body) {
     setProgress('vBar','vMsg',2,'正在提交到服务器…');
     const submit = await submitTask('/api/video', body, '提交视频任务');
     if (submit.output_dir) $('#vOutDir').textContent = submit.output_dir;
+    renderAgentPlan(submit.agent_plan, null);
     _videoTaskId = submit.task_id;
     const cancelBtn = $('#vCancelBtn');
     if (cancelBtn) { cancelBtn.style.display = 'block'; cancelBtn.disabled = false; cancelBtn.textContent = '取消排队等待'; }
-    setProgress('vBar','vMsg',3,'✅ 服务端已收到，任务 ' + submit.task_id.slice(0,8) + ' 生成中（引擎:' + body.engine + '，Agnes 队列满会自动排队，超时切 ffmpeg 兜底）…');
+    setProgress('vBar','vMsg',3,'✅ 服务端已收到，任务 ' + submit.task_id.slice(0,8) + ' 生成中（引擎:' + body.engine + '，Agent 按策略自动路由,失败自动切换）…');
     pollTask('/api/video', submit.task_id, 'vBar', 'vMsg', async (tid, result) => {
       const res = result || {};
       const url = res.video_url || ('/api/video/file/' + tid);
@@ -2366,6 +2402,7 @@ async function submitVideoBody(body) {
       dl.style.cssText = 'display:block;text-align:center;padding:8px';
       vid.onerror = () => { cap.textContent = '视频在线播放加载失败,请点下方下载 MP4 查看。' + cap.textContent; };
       box.appendChild(vid); box.appendChild(cap); box.appendChild(dl);
+      renderAgentPlan(res.agent_plan, res.agent_decisions);
       if (res.warnings && res.warnings.length) {
         const w = document.createElement('div');
         w.style.cssText = 'font-size:13px;color:#b26a00;word-break:break-all';
