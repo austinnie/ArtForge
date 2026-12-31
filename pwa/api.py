@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit7"
+BUILD_ID = "20261231-submit8"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -162,6 +162,7 @@ if _PWA_USER and _PWA_PASS:
                 or path.startswith("/api/heroine/file/")
                 or path.startswith("/api/manga/file/")
                 or path.startswith("/api/video/file/")
+                or path.startswith("/api/video/keyframe/")
                 or not path.startswith("/api/")):
             return await call_next(request)
 
@@ -2989,15 +2990,32 @@ _VIDEO_ASPECTS = {
     "3:4": (768, 1024), "4:3": (1024, 768),
 }
 
+class VideoShot(BaseModel):
+    duration: int = 5                # 本镜头时长秒 3-10
+    action: str = ""                 # 人物动作
+    camera: str = ""                 # 镜头运动
+    scene: str = ""                  # 场景
+    start_keyframe: str = ""         # 首帧 keyframe 描述
+    end_keyframe: str = ""           # 尾帧 keyframe 描述
+
 class VideoRequest(BaseModel):
     prompt: str = ""                 # 提示词/动作描述
     scene: str = ""                  # 场景(可选,与 prompt 合并)
     character: str = "none"          # none/人物包名;选人物且未上传参考图时用人物包参考图
     reference_image: Optional[str] = None  # base64 图生视频参考图(手机上传)
-    duration: int = 10               # 目标总时长秒 10/20/30/60
+    duration: int = 10               # 目标总时长秒 10/20/30/60;故事模式 0=自动
     segments: int = 1                # 段数 1-6,多段自动合并
     aspect: str = "9:16"
+    mode: str = "manual"             # manual 手动 / story 故事自动分镜
+    story: str = ""                  # 故事文本(故事模式)
+    shots: Optional[List[VideoShot]] = None  # 已编辑分镜表;空=任务内自动拆
     client_request_id: Optional[str] = None
+
+class StoryboardRequest(BaseModel):
+    story: str = ""
+    character: str = "none"
+    aspect: str = "9:16"
+    target_duration: int = 0         # 0=按故事自动,10/20/30/60=目标总时长
 
 @app.post("/api/video")
 async def video(req: VideoRequest):
@@ -3005,12 +3023,28 @@ async def video(req: VideoRequest):
         raise HTTPException(413, "参考图过大，请压缩后重试（前端应自动压缩到长边1280）")
     req.prompt = str(req.prompt or "").strip()[:500]
     req.scene = str(req.scene or "").strip()[:200]
-    if not req.prompt and not req.scene:
-        raise HTTPException(400, "请填写提示词或场景")
-    if req.duration not in (10, 20, 30, 60):
-        raise HTTPException(400, "duration 须为 10/20/30/60 秒")
-    if not (1 <= int(req.segments) <= 6):
-        raise HTTPException(400, "segments 须为 1-6")
+    req.mode = str(req.mode or "manual").strip().lower()
+    req.story = str(req.story or "").strip()[:3000]
+    if req.mode not in ("manual", "story"):
+        raise HTTPException(400, "mode 须为 manual/story")
+    if req.mode == "story":
+        if not req.story and not req.shots:
+            raise HTTPException(400, "请填写故事,或先生成分镜表")
+        if req.duration not in (0, 10, 20, 30, 60):
+            raise HTTPException(400, "目标时长须为 0(自动)/10/20/30/60 秒")
+        if req.shots:
+            req.shots = [VideoShot(**x) for x in
+                         _normalize_shots([x.model_dump() for x in req.shots],
+                                          req.duration)]
+            req.segments = len(req.shots)
+            req.duration = sum(x.duration for x in req.shots)
+    else:
+        if not req.prompt and not req.scene:
+            raise HTTPException(400, "请填写提示词或场景")
+        if req.duration not in (10, 20, 30, 60):
+            raise HTTPException(400, "duration 须为 10/20/30/60 秒")
+        if not (1 <= int(req.segments) <= 6):
+            raise HTTPException(400, "segments 须为 1-6")
     if req.aspect not in _VIDEO_ASPECTS:
         raise HTTPException(400, "aspect 须为 " + "/".join(_VIDEO_ASPECTS))
     character = str(req.character or "none").strip() or "none"
@@ -3025,7 +3059,7 @@ async def video(req: VideoRequest):
     _task_log("video_accepted", task_id=tid,
               client_request_id=req.client_request_id,
               character=req.character, duration=req.duration,
-              segments=req.segments, aspect=req.aspect,
+              segments=req.segments, aspect=req.aspect, mode=req.mode,
               has_reference=bool(req.reference_image))
     asyncio.create_task(_run_video(tid, req))
     out = _video_out_dir(req.character)
@@ -3060,6 +3094,373 @@ def video_file(task_id: str):
                             "video", path, task_id),
                         content_disposition_type="inline")
 
+@app.get("/api/video/keyframe/{task_id}/{idx}")
+def video_keyframe(task_id: str, idx: int):
+    t = VIDEO_TASKS.get(task_id)
+    res = (t or {}).get("result") or {}
+    paths = res.get("keyframe_paths") or []
+    if not t or idx < 0 or idx >= len(paths):
+        raise HTTPException(404, "keyframe not ready")
+    path = Path(paths[idx])
+    if not path.exists() or path.stat().st_size == 0:
+        raise HTTPException(404, "keyframe file missing")
+    return FileResponse(path, media_type="image/png",
+                        filename=_download_name("keyframe", path, task_id, idx),
+                        content_disposition_type="inline")
+
+# ---------- 故事自动分镜:LLM 拆镜头 + keyframe + 逐段图生视频 ----------
+def _normalize_shots(raw, target_duration: int = 0):
+    """规范化分镜:每镜头 3-10 秒,最多 6 镜头,总时长<=60;目标时长按比例缩放。"""
+    shots = []
+    for x in (raw or [])[:6]:
+        if not isinstance(x, dict):
+            continue
+        try:
+            dur = int(round(float(x.get("duration") or 5)))
+        except Exception:
+            dur = 5
+        shots.append({
+            "duration": max(3, min(10, dur)),
+            "action": str(x.get("action") or "").strip()[:200],
+            "camera": str(x.get("camera") or "镜头平稳").strip()[:100],
+            "scene": str(x.get("scene") or "").strip()[:200],
+            "start_keyframe": str(x.get("start_keyframe") or "").strip()[:300],
+            "end_keyframe": str(x.get("end_keyframe") or "").strip()[:300],
+        })
+    shots = [x for x in shots if x["action"] or x["start_keyframe"]]
+    if not shots:
+        raise ValueError("分镜为空:每镜头至少要有动作或首帧描述")
+    for x in shots:
+        x["action"] = x["action"] or "人物自然活动"
+        x["start_keyframe"] = x["start_keyframe"] or x["action"]
+        x["end_keyframe"] = x["end_keyframe"] or x["action"]
+    total = sum(x["duration"] for x in shots)
+    goal = int(target_duration or 0)
+    if goal and total != goal:
+        scale = goal / total
+        for x in shots:
+            x["duration"] = max(3, min(10, int(round(x["duration"] * scale))))
+        # 微调到接近目标(单镜头上下限内)
+        for _ in range(60):
+            diff = goal - sum(x["duration"] for x in shots)
+            if diff == 0:
+                break
+            moved = False
+            for x in shots:
+                if diff > 0 and x["duration"] < 10:
+                    x["duration"] += 1; moved = True; break
+                if diff < 0 and x["duration"] > 3:
+                    x["duration"] -= 1; moved = True; break
+            if not moved:
+                break
+    while sum(x["duration"] for x in shots) > 60 and len(shots) > 1:
+        shots.pop()
+    return shots
+
+def _fallback_shots(story: str, target_duration: int = 0):
+    """LLM 不可用时按句号拆故事,明确标注来源,不静默。"""
+    parts = [x.strip() for x in re.split(r"[。！？!?；;\n]+", story or "")
+             if x.strip()]
+    if not parts:
+        parts = [str(story or "").strip() or "人物在场景中自然活动"]
+    # 合并过短句,最多 6 镜头
+    merged = []
+    for part in parts:
+        if merged and (len(merged[-1]) < 12 or len(merged) >= 6):
+            merged[-1] += "，" + part
+        else:
+            merged.append(part)
+    raw = [{"duration": 5, "action": x[:120], "camera": "镜头缓慢推进",
+            "scene": "", "start_keyframe": x[:160],
+            "end_keyframe": x[:160] + "，动作完成后的定格姿态"}
+           for x in merged[:6]]
+    return _normalize_shots(raw, target_duration)
+
+def _plan_storyboard(story: str, character: str, aspect: str,
+                     target_duration: int = 0):
+    """Agnes text 拆分镜;失败回退按句拆分并带 warning。返回 (shots, source, warning)。"""
+    story = str(story or "").strip()[:3000]
+    if not story:
+        raise ValueError("故事为空")
+    try:
+        client = _llm_scene_client()
+        goal = (f"总时长约 {target_duration} 秒" if target_duration
+                else "总时长按故事内容自动决定(15-45 秒)")
+        messages = [
+            {"role": "system", "content":
+             "你是短视频分镜导演。只输出 JSON,不要解释。"},
+            {"role": "user", "content":
+             f"把下面的故事拆成 2-6 个镜头,{goal},画幅 {aspect}。"
+             "每镜头时长 3-10 秒,简单动作短、复杂动作长。"
+             "人物全程同一人、单人出镜、服装场景连贯;相邻镜头首尾姿态衔接"
+             "(上一镜头尾帧≈下一镜头首帧,换场景时在 scene 写明)。"
+             "动作要具体可拍(肢体动作+方向+速度),镜头运动具体"
+             "(推/拉/摇/跟/固定)。优雅得体、美而不色情,无文字字幕。"
+             '输出格式:{"shots":[{"duration":5,"action":"...","camera":"...",'
+             '"scene":"...","start_keyframe":"首帧画面描述",'
+             '"end_keyframe":"尾帧画面描述"}]}\n故事:' + story},
+        ]
+        text = _call_llm_scene(client, messages, timeout=60)
+        m = re.search(r"\{.*\}", text, re.S)
+        data = json.loads(m.group(0)) if m else {}
+        shots = _normalize_shots(data.get("shots"), target_duration)
+        return shots, "llm", ""
+    except Exception as e:
+        logger.warning(f"故事分镜 LLM 失败,回退按句拆分: {e}")
+        return (_fallback_shots(story, target_duration), "fallback",
+                f"大模型分镜失败({e}),已按故事句子自动拆分,可在分镜表修改")
+
+@app.post("/api/video/storyboard")
+async def video_storyboard(req: StoryboardRequest):
+    req.story = str(req.story or "").strip()[:3000]
+    if not req.story:
+        raise HTTPException(400, "请填写故事")
+    if req.aspect not in _VIDEO_ASPECTS:
+        raise HTTPException(400, "aspect 须为 " + "/".join(_VIDEO_ASPECTS))
+    if req.target_duration not in (0, 10, 20, 30, 60):
+        raise HTTPException(400, "target_duration 须为 0(自动)/10/20/30/60")
+    character = str(req.character or "none").strip() or "none"
+    if character != "none":
+        try:
+            character = _resolver().resolve_character(
+                character, root=PROJECT_ROOT).name
+        except Exception as e:
+            raise HTTPException(400, f"人物不存在: {character} ({e})")
+    shots, source, warning = await asyncio.to_thread(
+        _plan_storyboard, req.story, character, req.aspect,
+        req.target_duration)
+    _task_log("storyboard_planned", character=character, source=source,
+              shots=len(shots), total=sum(x["duration"] for x in shots))
+    return {"build": BUILD_ID, "status": "ok", "character": character,
+            "aspect": req.aspect, "shots": shots, "source": source,
+            "warning": warning,
+            "total_duration": sum(x["duration"] for x in shots)}
+
+def _merge_mp4_reencode(files, out_path) -> bool:
+    """ffmpeg concat + 重编码合并(各段编码参数可能不同,copy 易失败)。"""
+    import subprocess
+    if len(files) == 1:
+        import shutil as _sh
+        _sh.copyfile(files[0], out_path)
+        return True
+    list_file = Path(out_path).with_suffix(".concat.txt")
+    list_file.write_text("".join(
+        f"file '{Path(f).resolve()}'\n" for f in files), encoding="utf-8")
+    try:
+        r = subprocess.run(
+            ["ffmpeg", "-f", "concat", "-safe", "0", "-i", str(list_file),
+             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", "-y",
+             str(out_path)], capture_output=True, timeout=300)
+        ok = (r.returncode == 0 and Path(out_path).exists()
+              and Path(out_path).stat().st_size > 0)
+        if not ok:
+            logger.warning("ffmpeg 合并失败: "
+                           + r.stderr.decode("utf-8", "ignore")[-500:])
+        return ok
+    except Exception as e:
+        logger.warning(f"ffmpeg 合并异常: {e}")
+        return False
+    finally:
+        try:
+            list_file.unlink()
+        except Exception:
+            pass
+
+async def _run_video_story(tid: str, req: VideoRequest, P):
+    """故事模式:拆分镜(或用已编辑表)-> 生成 keyframe 链 -> 逐段图生视频 -> 合并。"""
+    t = VIDEO_TASKS[tid]
+    out = _video_out_dir(req.character)
+    out.mkdir(parents=True, exist_ok=True)
+    width, height = _VIDEO_ASPECTS[req.aspect]
+    warnings = []
+
+    def _do():
+        import shutil as _sh
+        from PIL import Image as PILImage
+        if req.shots:
+            shots = _normalize_shots([x.model_dump() for x in req.shots],
+                                     0)
+            source = "edited"
+        else:
+            P(5, "大模型拆分镜中…")
+            shots, source, warn = _plan_storyboard(
+                req.story, req.character, req.aspect, req.duration)
+            if warn:
+                warnings.append(warn)
+        total = sum(x["duration"] for x in shots)
+        P(8, f"分镜 {len(shots)} 镜头/共{total}秒,生成关键帧…")
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        work = out / f"story_{stamp}_{tid[:6]}"
+        kf_dir = work / "keyframes"; seg_dir = work / "segments"
+        kf_dir.mkdir(parents=True, exist_ok=True)
+        seg_dir.mkdir(parents=True, exist_ok=True)
+        # 人物/上传参考:单人只传 1 张
+        base_ref = None; identity = ""
+        if req.reference_image:
+            raw = base64.b64decode(req.reference_image.split(",", 1)[-1])
+            base_ref = kf_dir / "_upload_ref.jpg"
+            PILImage.open(io.BytesIO(raw)).convert("RGB").save(
+                base_ref, quality=92)
+            base_ref = str(base_ref)
+        if req.character != "none":
+            sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+            from character_resolver import (build_solo_prompt,
+                                            resolve_character, select_refs)
+            profile = resolve_character(req.character, root=PROJECT_ROOT)
+            if base_ref is None:
+                refs = select_refs(profile, scene=req.story, outfit="",
+                                   count=1)
+                if not refs:
+                    raise RuntimeError(f"人物 {req.character} 没有可用参考图")
+                base_ref = _face_crop_ref(refs[0], kf_dir)
+            try:
+                identity = build_solo_prompt(profile, scene="", outfit="")
+            except Exception:
+                identity = f"人物:{profile.label}"
+        from skills.image_generator.skill import ImageGenerator
+        img_gen = ImageGenerator({"output_dir": str(kf_dir)})
+        solo = ("exactly one person in the frame, solo, no second person, "
+                "no clone. 画面中只能有一个人,保持参考图同一人的脸型五官"
+                "与身份不变,优雅得体、美而不色情,无文字无水印。")
+
+        def make_keyframe(desc, scene, ref_path, label):
+            prompt = solo + identity + f"。场景:{scene or '与故事一致'}。画面:{desc}"
+            try:
+                if ref_path:
+                    r = img_gen.generate_from_image(
+                        prompt, [ref_path], strength=0.45)
+                else:
+                    r = img_gen.generate(prompt)
+                path = (r.get("result") or {}).get("image_path") \
+                    if isinstance(r, dict) else None
+                if not path or not Path(path).exists():
+                    raise RuntimeError(str((r or {}).get("error") or r)[:200])
+                dst = kf_dir / f"{label}.png"
+                PILImage.open(path).convert("RGB").save(dst)
+                return str(dst)
+            except Exception as e:
+                warnings.append(f"关键帧 {label} 生成失败({e}),"
+                                "已回退参考图/文生视频")
+                logger.warning(f"keyframe {label} 失败: {e}")
+                return ref_path  # 可能为 None -> 该段文生视频
+
+        # keyframe 链:镜头首帧 -> 尾帧;同场景下一镜头首帧复用上一尾帧
+        kf_paths = []
+        prev_end = None; prev_scene = None
+        for i, shot in enumerate(shots):
+            P(8 + int(22 * i / len(shots)),
+              f"生成关键帧 镜头{i+1}/{len(shots)}…")
+            if prev_end and shot["scene"] == prev_scene:
+                start = prev_end
+            else:
+                start = make_keyframe(shot["start_keyframe"], shot["scene"],
+                                      base_ref, f"shot{i+1:02d}_start")
+            end = make_keyframe(shot["end_keyframe"], shot["scene"],
+                                start or base_ref, f"shot{i+1:02d}_end")
+            shot["start_keyframe_path"] = start or ""
+            shot["end_keyframe_path"] = end or ""
+            for pth in (start, end):
+                if pth and pth not in kf_paths:
+                    kf_paths.append(pth)
+            prev_end, prev_scene = end, shot["scene"]
+        (work / "storyboard.json").write_text(json.dumps(
+            {"story": req.story, "character": req.character,
+             "aspect": req.aspect, "source": source, "shots": shots,
+             "warnings": warnings}, ensure_ascii=False, indent=2),
+            encoding="utf-8")
+        # 逐段图生视频
+        from skills.video_generator.skill import VideoGenerator
+        gen = VideoGenerator({"engine": "agnes", "output_dir": str(seg_dir),
+                              "segment_duration": 10,
+                              "video_width": width, "video_height": height})
+        if not getattr(gen, "_video_engine", None):
+            raise RuntimeError("Agnes 视频引擎不可用:请检查 .env 的 "
+                               "AGNES_API_KEY / AGNES_VIDEO_MODEL 后重启 PWA")
+        seg_files, failed = [], []
+        for i, shot in enumerate(shots):
+            P(32 + int(55 * i / len(shots)),
+              f"生成视频 镜头{i+1}/{len(shots)}({shot['duration']}秒)…")
+            prompt = (solo + identity
+                      + f"。场景:{shot['scene'] or '与故事一致'}"
+                      + f"。动作:{shot['action']}"
+                      + f"。镜头运动:{shot['camera']}"
+                      + f"。从首帧画面「{shot['start_keyframe']}」自然运动到"
+                      + f"尾帧画面「{shot['end_keyframe']}」,动作连贯完整,"
+                      + "画面连贯,无文字无水印无字幕。")
+            ref_img = None
+            if shot["start_keyframe_path"]:
+                ref_img = PILImage.open(
+                    shot["start_keyframe_path"]).convert("RGB")
+            try:
+                result = gen.generate(
+                    prompt=prompt, duration=shot["duration"],
+                    segment_duration=shot["duration"],
+                    width=width, height=height, reference_image=ref_img)
+                if not isinstance(result, dict) \
+                        or result.get("status") != "success":
+                    raise RuntimeError(str((result or {}).get("error")
+                                           or result)[:300])
+                path = Path((result.get("result") or {}).get("video_path")
+                            or "")
+                if not path.is_absolute():
+                    path = (PROJECT_ROOT / path).resolve()
+                if not path.exists() or path.stat().st_size == 0:
+                    raise RuntimeError("返回成功但未找到 MP4: " + str(path))
+                dst = seg_dir / f"segment_{i+1:02d}.mp4"
+                if path.resolve() != dst.resolve():
+                    _sh.copyfile(path, dst)
+                seg_files.append(str(dst))
+                shot["segment_path"] = str(dst)
+            except Exception as e:
+                failed.append(i + 1)
+                warnings.append(f"镜头{i+1} 视频生成失败: {e}")
+                logger.warning(f"story 镜头{i+1} 失败: {e}")
+            if i < len(shots) - 1:
+                import time as _t; _t.sleep(10)  # 段间冷却防限流
+        if not seg_files:
+            raise RuntimeError("全部镜头视频生成失败: "
+                               + "; ".join(warnings[-3:]))
+        P(90, "合并视频片段…")
+        final = out / f"story_{stamp}_{tid[:6]}.mp4"
+        if not _merge_mp4_reencode(seg_files, final):
+            warnings.append("合并失败,已交付第一段视频,各段在 segments 目录")
+            _sh.copyfile(seg_files[0], final)
+        return shots, source, total, final, kf_paths, failed, work
+
+    loop = asyncio.get_running_loop()
+    try:
+        shots, source, total, final, kf_paths, failed, work = \
+            await asyncio.wait_for(loop.run_in_executor(None, _do),
+                                   timeout=29 * 60)
+    except asyncio.TimeoutError:
+        raise RuntimeError("故事视频超过29分钟未返回,已停止等待;"
+                           "任务可能仍在后台运行,请稍后到输出目录查看: "
+                           + str(out))
+    base = (f"story_{req.character}" if req.character != "none"
+            else "story")
+    t["result"] = {
+        "mode": "story", "character": req.character, "story": req.story,
+        "aspect": req.aspect, "width": width, "height": height,
+        "duration": total, "segments": len(shots) - len(failed),
+        "segments_requested": len(shots), "partial": bool(failed),
+        "failed_shots": failed, "storyboard_source": source,
+        "shots": shots, "warnings": warnings,
+        "keyframe_paths": kf_paths,
+        "keyframes": [{"url": f"/api/video/keyframe/{tid}/{i}",
+                       "name": Path(pth).name}
+                      for i, pth in enumerate(kf_paths)],
+        "video_path": str(final), "video_name": final.name,
+        "video_url": f"/api/video/file/{tid}",
+        "download_name": _download_name(base, final, tid),
+        "size_bytes": final.stat().st_size,
+        "output_dir": str(out), "output_rel": _output_rel(out),
+        "work_dir": str(work),
+    }
+    t["status"] = "done"; t["progress"] = 100
+    t["message"] = ("完成" if not failed else
+                    f"完成(部分镜头失败:{failed})")
+
+
 async def _run_video(tid: str, req: VideoRequest):
     """线程跑 VideoGenerator(Agnes 文生/图生视频,多段合并),日志映射进度。
     引擎不可用/生成失败明确报错,不假装成功。"""
@@ -3071,6 +3472,9 @@ async def _run_video(tid: str, req: VideoRequest):
             t["message"] = msg
     try:
         t["status"] = "running"; P(3, "视频准备中…")
+        if req.mode == "story":
+            await _run_video_story(tid, req, P)
+            return
         out = _video_out_dir(req.character)
         out.mkdir(parents=True, exist_ok=True)
         width, height = _VIDEO_ASPECTS[req.aspect]

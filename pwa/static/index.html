@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit7">
+<meta name="artforge-build" content="20261231-submit8">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit7</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit8</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit7</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit8</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -690,6 +690,26 @@
   <div style="color:#888;font-size:13px;margin-bottom:10px">Agnes 文生视频 / 参考图图生视频。选人物且未上传参考图时,用人物包参考图锁脸;多段自动合并。生成较慢,请保持页面打开看进度。</div>
   <div class="field"><label>人物（可选）</label>
     <select id="vCharacter"><option value="none">无（纯文生/图生视频）</option></select></div>
+  <div class="field"><label>模式</label>
+    <select id="vMode" onchange="toggleVideoMode()">
+      <option value="manual">手动（提示词/时长/段数）</option>
+      <option value="story">故事自动分镜（自动时长/关键帧/动作）</option>
+    </select></div>
+  <div id="vStoryBlock" style="display:none">
+    <div class="field"><label>故事</label>
+      <textarea id="vStory" rows="4" placeholder="如:她走进樱花公园,抬头看花瓣飘落,伸手接住一片,最后转身对镜头微笑"></textarea></div>
+    <div class="field"><label>目标总时长</label>
+      <select id="vTargetDuration">
+        <option value="0">自动（按故事定）</option>
+        <option value="10">约 10 秒</option><option value="20">约 20 秒</option>
+        <option value="30">约 30 秒</option><option value="60">约 60 秒</option>
+      </select></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+      <button type="button" id="vPlanBtn" onclick="planStoryboard()">生成分镜表（可编辑）</button>
+      <button type="button" id="vAutoBtn" onclick="runVideoStory(true)">一键自动生成</button>
+    </div>
+    <div id="vStoryboard"></div>
+  </div>
   <div class="field"><label>提示词 / 动作</label>
     <textarea id="vPrompt" rows="3" placeholder="如:她在樱花树下转身微笑,头发被微风吹起,镜头缓慢推进"></textarea></div>
   <div class="field"><label>场景（可选）</label>
@@ -793,7 +813,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit7';
+const BUILD_ID = '20261231-submit8';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -2141,20 +2161,122 @@ document.addEventListener('change', (e) => {
     }).catch(() => { if (info) info.textContent += '（预览失败,提交时再试）'; });
   }
 });
+
+// ---------- 故事自动分镜 ----------
+let vShots = [];
+function toggleVideoMode() {
+  const story = ($('#vMode') || {}).value === 'story';
+  const blk = $('#vStoryBlock'); if (blk) blk.style.display = story ? '' : 'none';
+  ['vPrompt','vScene','vDuration','vSegments'].forEach((id) => {
+    const el = document.getElementById(id);
+    const field = el && el.closest ? el.closest('.field') : null;
+    if (field) field.style.display = story ? 'none' : '';
+  });
+  const btn = $('#vBtn');
+  if (btn) btn.textContent = story ? '按分镜表生成（无表则自动拆）' : '生成视频';
+}
+function renderStoryboard() {
+  const box = $('#vStoryboard'); if (!box) return;
+  if (!vShots.length) { box.innerHTML = ''; return; }
+  const total = vShots.reduce((a, x) => a + (parseInt(x.duration) || 0), 0);
+  let html = '<div style="font-size:13px;color:#888;margin:6px 0">分镜表 '
+    + vShots.length + ' 镜头 · 共约 ' + total + ' 秒（可改时长/动作/镜头/场景/首尾帧）</div>';
+  vShots.forEach((x, i) => {
+    const f = (k, label, rows) => '<label style="font-size:12px;color:#888">' + label
+      + '</label><textarea data-shot="' + i + '" data-k="' + k + '" rows="' + (rows || 1)
+      + '" style="width:100%;box-sizing:border-box">' + escapeHtml(x[k] || '') + '</textarea>';
+    html += '<div style="border:1px solid #ddd;border-radius:8px;padding:8px;margin:8px 0">'
+      + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>镜头 ' + (i+1) + '</b>'
+      + '<label style="font-size:12px;color:#888">时长(秒)</label>'
+      + '<input type="number" min="3" max="10" value="' + (x.duration || 5)
+      + '" data-shot="' + i + '" data-k="duration" style="width:64px">'
+      + '<button type="button" onclick="deleteShot(' + i + ')">删除</button></div>'
+      + f('action','动作') + f('camera','镜头运动') + f('scene','场景')
+      + f('start_keyframe','首帧 keyframe',2) + f('end_keyframe','尾帧 keyframe',2)
+      + '</div>';
+  });
+  html += '<button type="button" onclick="addShot()">＋加一个镜头</button>';
+  box.innerHTML = html;
+  box.querySelectorAll('[data-shot]').forEach((el) => {
+    el.addEventListener('input', () => {
+      const i = parseInt(el.dataset.shot), k = el.dataset.k;
+      vShots[i][k] = k === 'duration'
+        ? Math.min(10, Math.max(3, parseInt(el.value) || 5)) : el.value;
+      const head = box.firstElementChild;
+      if (head) head.textContent = '分镜表 ' + vShots.length + ' 镜头 · 共约 '
+        + vShots.reduce((a, x) => a + (parseInt(x.duration) || 0), 0)
+        + ' 秒（可改时长/动作/镜头/场景/首尾帧）';
+    });
+  });
+}
+function addShot() {
+  if (vShots.length >= 6) { $('#vMsg').textContent = '最多 6 个镜头'; return; }
+  vShots.push({duration:5, action:'', camera:'镜头缓慢推进', scene:'',
+               start_keyframe:'', end_keyframe:''});
+  renderStoryboard();
+}
+function deleteShot(i) { vShots.splice(i, 1); renderStoryboard(); }
+async function planStoryboard() {
+  const msg = $('#vMsg'), btn = $('#vPlanBtn');
+  const story = $('#vStory').value.trim();
+  if (!story) { msg.textContent = '失败: 请填写故事'; return; }
+  btn.disabled = true;
+  setProgress('vBar','vMsg',2,'大模型拆分镜中…');
+  try {
+    const r = await authFetch('/api/video/storyboard', {
+      method:'POST', timeoutMs:90000,
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({story: story,
+        character: $('#vCharacter').value || 'none',
+        aspect: $('#vAspect').value || '9:16',
+        target_duration: parseInt($('#vTargetDuration').value) || 0})});
+    const d = await readJsonOrThrow(r, '生成分镜表');
+    if (d.build && d.build !== BUILD_ID)
+      throw new Error('服务端版本不一致: ' + d.build + '，请重启 PC 的 PWA');
+    vShots = d.shots || [];
+    renderStoryboard();
+    setProgress('vBar','vMsg',0,'分镜表已生成: ' + vShots.length + ' 镜头 · 共约 '
+      + d.total_duration + ' 秒' + (d.warning ? '。⚠️' + d.warning : '')
+      + '。可编辑后点「按分镜表生成」');
+  } catch (e) {
+    if (!e.__auth_failed) msg.textContent = '失败: ' + e.message;
+  } finally { btn.disabled = false; }
+}
+async function runVideoStory(auto) {
+  const msg = $('#vMsg');
+  const story = $('#vStory').value.trim();
+  if (!auto && !vShots.length && !story) {
+    msg.textContent = '失败: 请填写故事,或先生成分镜表'; return;
+  }
+  if (auto && !story) { msg.textContent = '失败: 请填写故事'; return; }
+  const body = {mode:'story', story: story,
+    character: $('#vCharacter').value || 'none',
+    aspect: $('#vAspect').value || '9:16',
+    duration: parseInt($('#vTargetDuration').value) || 0,
+    prompt:'', scene:'', segments:1};
+  if (!auto && vShots.length) body.shots = vShots;
+  await submitVideoBody(body);
+}
+
 async function runVideo() {
-  const msg = $('#vMsg'), box = $('#vResult'), btn = $('#vBtn');
+  if (($('#vMode') || {}).value === 'story') { await runVideoStory(false); return; }
+  const msg = $('#vMsg');
   const prompt = $('#vPrompt').value.trim(), scene = $('#vScene').value.trim();
   if (!prompt && !scene) { msg.textContent = '失败: 请填写提示词或场景'; return; }
+  await submitVideoBody({
+    prompt: prompt, scene: scene,
+    character: $('#vCharacter').value || 'none',
+    duration: parseInt($('#vDuration').value) || 10,
+    segments: Math.min(6, Math.max(1, parseInt($('#vSegments').value) || 1)),
+    aspect: $('#vAspect').value || '9:16',
+  });
+}
+async function submitVideoBody(body) {
+  const msg = $('#vMsg'), box = $('#vResult'), btn = $('#vBtn');
   box.innerHTML = ''; btn.disabled = true;
+  const autoBtn = $('#vAutoBtn'); if (autoBtn) autoBtn.disabled = true;
   setProgress('vBar','vMsg',0,'提交视频任务…');
   try {
-    const body = {
-      prompt: prompt, scene: scene,
-      character: $('#vCharacter').value || 'none',
-      duration: parseInt($('#vDuration').value) || 10,
-      segments: Math.min(6, Math.max(1, parseInt($('#vSegments').value) || 1)),
-      aspect: $('#vAspect').value || '9:16',
-    };
     const refFile = $('#vRefImage').files && $('#vRefImage').files[0];
     if (refFile) {
       setProgress('vBar','vMsg',1,'正在压缩参考图…');
@@ -2188,11 +2310,43 @@ async function runVideo() {
       dl.style.cssText = 'display:block;text-align:center;padding:8px';
       vid.onerror = () => { cap.textContent = '视频在线播放加载失败,请点下方下载 MP4 查看。' + cap.textContent; };
       box.appendChild(vid); box.appendChild(cap); box.appendChild(dl);
+      if (res.warnings && res.warnings.length) {
+        const w = document.createElement('div');
+        w.style.cssText = 'font-size:13px;color:#b26a00;word-break:break-all';
+        w.textContent = '⚠️ ' + res.warnings.join('；');
+        box.appendChild(w);
+      }
+      if (res.shots && res.shots.length) {
+        const sb = document.createElement('div');
+        sb.style.cssText = 'font-size:13px;color:#555;margin-top:8px;word-break:break-all';
+        sb.innerHTML = '<b>分镜</b>（' + escapeHtml(res.storyboard_source || '') + '）<br>'
+          + res.shots.map((x, i) => '镜头' + (i+1) + ' ' + x.duration + '秒 · '
+            + escapeHtml(x.action || '') + ' · ' + escapeHtml(x.camera || '')
+            + (x.scene ? ' · ' + escapeHtml(x.scene) : '')).join('<br>');
+        box.appendChild(sb);
+      }
+      if (res.keyframes && res.keyframes.length) {
+        const kg = document.createElement('div');
+        kg.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px';
+        res.keyframes.forEach((kf) => {
+          const wrap = document.createElement('div');
+          const img = document.createElement('img');
+          img.src = kf.url; img.alt = kf.name || 'keyframe';
+          img.style.cssText = 'width:100%;border-radius:8px;min-height:80px;background:#f0ede6';
+          img.onclick = () => gZoom(img.src);
+          img.onerror = () => { img.alt = '关键帧加载失败'; img.style.opacity = .3; };
+          const c = document.createElement('div');
+          c.textContent = kf.name || '';
+          c.style.cssText = 'font-size:12px;color:#888;word-break:break-all';
+          wrap.appendChild(img); wrap.appendChild(c); kg.appendChild(wrap);
+        });
+        box.appendChild(kg);
+      }
       msg.textContent = '完成 · ' + dlName;
       if (res.output_dir) $('#vOutDir').textContent = res.output_dir;
-      btn.disabled = false;
-    }, (err) => { msg.textContent = '失败: ' + err; btn.disabled = false; });
-  } catch (e) { if (!e.__auth_failed) msg.textContent = '失败: ' + e.message; btn.disabled = false; }
+      btn.disabled = false; if (autoBtn) autoBtn.disabled = false;
+    }, (err) => { msg.textContent = '失败: ' + err; btn.disabled = false; if (autoBtn) autoBtn.disabled = false; });
+  } catch (e) { if (!e.__auth_failed) msg.textContent = '失败: ' + e.message; btn.disabled = false; if (autoBtn) autoBtn.disabled = false; }
 }
 
 // ============================================================
