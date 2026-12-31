@@ -222,6 +222,19 @@ class Settings:
             "https://open.bigmodel.cn/api/paas/v4").rstrip("/")
 
     @property
+    def cloudflare_account_id(self) -> Optional[str]:
+        return os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+
+    @property
+    def cloudflare_api_token(self) -> Optional[str]:
+        return os.environ.get("CLOUDFLARE_API_TOKEN")
+
+    @property
+    def cloudflare_image_model(self) -> str:
+        return self._env_str("CLOUDFLARE_IMAGE_MODEL",
+                             "@cf/black-forest-labs/flux-1-schnell")
+
+    @property
     def pollinations_model(self) -> str:
         return self._env_str("POLLINATIONS_MODEL", "flux")
 
@@ -401,6 +414,11 @@ class Settings:
                 "AGNES_VISION_MODEL": self.agnes_vision_model,
                 "AGNES_VIDEO_MODEL": self.agnes_video_model,
             },
+            "cloudflare": {
+                "CLOUDFLARE_ACCOUNT_ID": self.cloudflare_account_id,
+                "CLOUDFLARE_API_TOKEN": self.cloudflare_api_token,
+                "CLOUDFLARE_IMAGE_MODEL": self.cloudflare_image_model,
+            },
             "pollinations": {
                 "POLLINATIONS_API_KEY": self.pollinations_api_key,
                 "POLLINATIONS_MODEL": self.pollinations_model,
@@ -491,6 +509,8 @@ class Settings:
         return {
             "agnes": bool(self.agnes_api_key),
             "bigmodel": bool(self.bigmodel_api_key),
+            "cloudflare": bool(self.cloudflare_account_id
+                               and self.cloudflare_api_token),
             "pollinations": bool(self.pollinations_api_key),
             "huggingface": bool(self.hf_api_token),
             "freeapi": True,  # 社区免费代理,无需 Key

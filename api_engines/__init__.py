@@ -34,6 +34,17 @@ ENGINE_SPECS: Dict[str, Dict[str, Any]] = {
                     "(https://bigmodel.cn/usercenter/proj-mgmt/apikeys)",
         "capabilities": ["image", "video"],
     },
+    "cloudflare": {
+        "name": "Cloudflare Workers AI FLUX 免费生图", "module": "cloudflare",
+        "cls": "CloudflareEngine",
+        "key_env": "CLOUDFLARE_API_TOKEN",
+        "key_envs": ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"],
+        "required_envs": ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"],
+        "cost": "免费档每天 10,000 neurons", "local": False,
+        "key_hint": "在 .env 设置 CLOUDFLARE_ACCOUNT_ID 与 CLOUDFLARE_API_TOKEN"
+                    "(https://dash.cloudflare.com → AI → Workers AI → Use REST API)",
+        "capabilities": ["image"],
+    },
     "pollinations": {
         "name": "Pollinations", "module": "pollinations", "cls": "PollinationsEngine",
         "key_env": "POLLINATIONS_API_KEY", "cost": "图片/文本免费模型,视频付费余额",
@@ -88,6 +99,7 @@ ENGINE_SPECS: Dict[str, Dict[str, Any]] = {
 
 ALIASES = {
     "zhipu": "bigmodel", "glm": "bigmodel", "cogview": "bigmodel",
+    "cf": "cloudflare", "workers_ai": "cloudflare", "flux": "cloudflare",
     "hf": "huggingface", "hugging_face": "huggingface",
     "free_api": "freeapi", "free-multimodal-proxy": "free_multimodal_proxy",
     "free_llm_api": "freellmapi", "free-llm-api": "freellmapi",
@@ -129,6 +141,9 @@ def create_engine(provider: str, config: Optional[Dict[str, Any]] = None):
     key_env = spec["key_env"]
     key_envs = spec.get("key_envs") or ([key_env] if key_env else [])
     key = next((_cfg(config, k) for k in key_envs if _cfg(config, k)), None)
+    required = spec.get("required_envs") or []
+    if required and not all(_cfg(config, k) for k in required):
+        raise ValueError(f"引擎 {p} 未配置完整:{spec['key_hint']}")
     if key_env and not key:
         raise ValueError(f"引擎 {p} 未配置 Key:{spec['key_hint']}")
     cls = _load_cls(spec)
@@ -144,6 +159,11 @@ def create_engine(provider: str, config: Optional[Dict[str, Any]] = None):
                    model=_cfg(config, "BIGMODEL_IMAGE_MODEL",
                               "cogview-3-flash"),
                    base_url=_cfg(config, "BIGMODEL_BASE_URL"))
+    if p == "cloudflare":
+        return cls(api_token=_cfg(config, "CLOUDFLARE_API_TOKEN"),
+                   account_id=_cfg(config, "CLOUDFLARE_ACCOUNT_ID"),
+                   model=_cfg(config, "CLOUDFLARE_IMAGE_MODEL",
+                              "@cf/black-forest-labs/flux-1-schnell"))
     if p == "pollinations":
         return cls(api_key=key, model=_cfg(config, "POLLINATIONS_MODEL"),
                    video_model=_cfg(config, "POLLINATIONS_VIDEO_MODEL"),
@@ -192,8 +212,10 @@ def engine_status(provider: str, config: Optional[Dict[str, Any]] = None,
                 "ready": False, "message": f"未知引擎;可用: {', '.join(ENGINE_SPECS)}"}
     key_env = spec["key_env"]
     key_envs = spec.get("key_envs") or ([key_env] if key_env else [])
-    configured = True if not key_env else any(_cfg(config, k)
-                                               for k in key_envs)
+    required = spec.get("required_envs") or []
+    configured = (all(_cfg(config, k) for k in required) if required
+                  else True if not key_env else any(_cfg(config, k)
+                                                     for k in key_envs))
     st: Dict[str, Any] = {
         "id": p, "name": spec["name"], "enabled": True, "china_route": False,
         "cost": spec["cost"], "local": spec["local"],
