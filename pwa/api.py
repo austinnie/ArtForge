@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit9"
+BUILD_ID = "20261231-submit10"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -640,7 +640,8 @@ class GenerateRequest(BaseModel):
 
 @app.post("/api/generate")
 async def generate(req: GenerateRequest):
-    if req.reference_image and len(req.reference_image) > 12_000_000:
+    if (req.reference_image and len(req.reference_image) > 12_000_000) or \
+            (req.reference_image2 and len(req.reference_image2) > 12_000_000):
         raise HTTPException(413, "参考图过大，请压缩后重试（前端应自动压缩到长边1280）")
     tid = _new_task(TASKS, "generate")
     _task_log("generate_accepted", task_id=tid,
@@ -3055,8 +3056,10 @@ class VideoShot(BaseModel):
 class VideoRequest(BaseModel):
     prompt: str = ""                 # 提示词/动作描述
     scene: str = ""                  # 场景(可选,与 prompt 合并)
-    character: str = "none"          # none/人物包名;选人物且未上传参考图时用人物包参考图
-    reference_image: Optional[str] = None  # base64 图生视频参考图(手机上传)
+    character: str = "none"          # 主角 none/人物包名
+    character2: str = "none"         # 第二人物 none/人物包名(双人视频)
+    reference_image: Optional[str] = None  # 主角参考图 base64(手机上传)
+    reference_image2: Optional[str] = None  # 第二人物参考图 base64(可选)
     duration: int = 10               # 目标总时长秒 10/20/30/60;故事模式 0=自动
     segments: int = 1                # 段数 1-6,多段自动合并
     aspect: str = "9:16"
@@ -3068,8 +3071,18 @@ class VideoRequest(BaseModel):
 class StoryboardRequest(BaseModel):
     story: str = ""
     character: str = "none"
+    character2: str = "none"
     aspect: str = "9:16"
     target_duration: int = 0         # 0=按故事自动,10/20/30/60=目标总时长
+
+def _resolve_video_character(name) -> str:
+    name = str(name or "none").strip() or "none"
+    if name == "none":
+        return "none"
+    try:
+        return _resolver().resolve_character(name, root=PROJECT_ROOT).name
+    except Exception as e:
+        raise HTTPException(400, f"人物不存在: {name} ({e})")
 
 @app.post("/api/video")
 async def video(req: VideoRequest):
@@ -3101,24 +3114,23 @@ async def video(req: VideoRequest):
             raise HTTPException(400, "segments 须为 1-6")
     if req.aspect not in _VIDEO_ASPECTS:
         raise HTTPException(400, "aspect 须为 " + "/".join(_VIDEO_ASPECTS))
-    character = str(req.character or "none").strip() or "none"
-    if character != "none":
-        try:
-            profile = _resolver().resolve_character(character, root=PROJECT_ROOT)
-        except Exception as e:
-            raise HTTPException(400, f"人物不存在: {character} ({e})")
-        character = profile.name
-    req.character = character
+    req.character = _resolve_video_character(req.character)
+    req.character2 = _resolve_video_character(req.character2)
+    if req.character != "none" and req.character == req.character2:
+        raise HTTPException(400, "主角与第二人物不能是同一人物")
     tid = _new_task(VIDEO_TASKS, "video")
     _task_log("video_accepted", task_id=tid,
               client_request_id=req.client_request_id,
-              character=req.character, duration=req.duration,
+              character=req.character, character2=req.character2,
+              duration=req.duration,
               segments=req.segments, aspect=req.aspect, mode=req.mode,
-              has_reference=bool(req.reference_image))
+              has_reference=bool(req.reference_image),
+              has_reference2=bool(req.reference_image2))
     asyncio.create_task(_run_video(tid, req))
     out = _video_out_dir(req.character)
     return {"task_id": tid, "build": BUILD_ID, "status": "pending",
-            "character": req.character, "duration": req.duration,
+            "character": req.character, "character2": req.character2,
+            "duration": req.duration,
             "segments": req.segments, "aspect": req.aspect,
             "output_dir": str(out),
             "client_request_id": req.client_request_id}
@@ -3231,7 +3243,7 @@ def _fallback_shots(story: str, target_duration: int = 0):
     return _normalize_shots(raw, target_duration)
 
 def _plan_storyboard(story: str, character: str, aspect: str,
-                     target_duration: int = 0):
+                     target_duration: int = 0, character2: str = "none"):
     """Agnes text 拆分镜;失败回退按句拆分并带 warning。返回 (shots, source, warning)。"""
     story = str(story or "").strip()[:3000]
     if not story:
@@ -3246,8 +3258,12 @@ def _plan_storyboard(story: str, character: str, aspect: str,
             {"role": "user", "content":
              f"把下面的故事拆成 2-6 个镜头,{goal},画幅 {aspect}。"
              "每镜头时长 3-10 秒,简单动作短、复杂动作长。"
-             "人物全程同一人、单人出镜、服装场景连贯;相邻镜头首尾姿态衔接"
-             "(上一镜头尾帧≈下一镜头首帧,换场景时在 scene 写明)。"
+             + ("双人出镜:exactly two people in every shot,no third person,no clones;"
+              "两人身份全程不变,每镜头写清两人的动作与互动(对视/递物/并肩走/牵手等得体互动),"
+              "服装场景连贯;相邻镜头首尾姿态衔接"
+              if character2 != "none" else
+              "人物全程同一人、单人出镜、服装场景连贯;相邻镜头首尾姿态衔接")
+             + "(上一镜头尾帧≈下一镜头首帧,换场景时在 scene 写明)。"
              "动作要具体可拍(肢体动作+方向+速度),镜头运动具体"
              "(推/拉/摇/跟/固定)。优雅得体、美而不色情,无文字字幕。"
              '输出格式:{"shots":[{"duration":5,"action":"...","camera":"...",'
@@ -3273,19 +3289,18 @@ async def video_storyboard(req: StoryboardRequest):
         raise HTTPException(400, "aspect 须为 " + "/".join(_VIDEO_ASPECTS))
     if req.target_duration not in (0, 10, 20, 30, 60):
         raise HTTPException(400, "target_duration 须为 0(自动)/10/20/30/60")
-    character = str(req.character or "none").strip() or "none"
-    if character != "none":
-        try:
-            character = _resolver().resolve_character(
-                character, root=PROJECT_ROOT).name
-        except Exception as e:
-            raise HTTPException(400, f"人物不存在: {character} ({e})")
+    character = _resolve_video_character(req.character)
+    character2 = _resolve_video_character(req.character2)
+    if character != "none" and character == character2:
+        raise HTTPException(400, "主角与第二人物不能是同一人物")
     shots, source, warning = await asyncio.to_thread(
         _plan_storyboard, req.story, character, req.aspect,
-        req.target_duration)
-    _task_log("storyboard_planned", character=character, source=source,
+        req.target_duration, character2)
+    _task_log("storyboard_planned", character=character,
+              character2=character2, source=source,
               shots=len(shots), total=sum(x["duration"] for x in shots))
     return {"build": BUILD_ID, "status": "ok", "character": character,
+            "character2": character2,
             "aspect": req.aspect, "shots": shots, "source": source,
             "warning": warning,
             "total_duration": sum(x["duration"] for x in shots)}
@@ -3338,7 +3353,8 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         else:
             P(5, "大模型拆分镜中…")
             shots, source, warn = _plan_storyboard(
-                req.story, req.character, req.aspect, req.duration)
+                req.story, req.character, req.aspect, req.duration,
+                req.character2)
             if warn:
                 warnings.append(warn)
         total = sum(x["duration"] for x in shots)
@@ -3348,41 +3364,62 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         kf_dir = work / "keyframes"; seg_dir = work / "segments"
         kf_dir.mkdir(parents=True, exist_ok=True)
         seg_dir.mkdir(parents=True, exist_ok=True)
-        # 人物/上传参考:单人只传 1 张
-        base_ref = None; identity = ""
+        # 人物/上传参考:每人只传 1 张;双人共 2 张锁脸
+        def _save_upload(data, name):
+            raw = base64.b64decode(data.split(",", 1)[-1])
+            p = kf_dir / name
+            PILImage.open(io.BytesIO(raw)).convert("RGB").save(p, quality=92)
+            return str(p)
+        base_refs = [None, None]
         if req.reference_image:
-            raw = base64.b64decode(req.reference_image.split(",", 1)[-1])
-            base_ref = kf_dir / "_upload_ref.jpg"
-            PILImage.open(io.BytesIO(raw)).convert("RGB").save(
-                base_ref, quality=92)
-            base_ref = str(base_ref)
-        if req.character != "none":
-            sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
-            from character_resolver import (build_solo_prompt,
-                                            resolve_character, select_refs)
-            profile = resolve_character(req.character, root=PROJECT_ROOT)
-            if base_ref is None:
-                refs = select_refs(profile, scene=req.story, outfit="",
+            base_refs[0] = _save_upload(req.reference_image, "_upload_ref.jpg")
+        if req.reference_image2:
+            base_refs[1] = _save_upload(req.reference_image2, "_upload_ref2.jpg")
+        profiles = [None, None]; identity = ""
+        sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+        from character_resolver import (build_duo_prompt, build_solo_prompt,
+                                        resolve_character, select_refs)
+        for idx, cname in enumerate((req.character, req.character2)):
+            if cname == "none":
+                continue
+            profiles[idx] = resolve_character(cname, root=PROJECT_ROOT)
+            if base_refs[idx] is None:
+                refs = select_refs(profiles[idx], scene=req.story, outfit="",
                                    count=1)
                 if not refs:
-                    raise RuntimeError(f"人物 {req.character} 没有可用参考图")
-                base_ref = _face_crop_ref(refs[0], kf_dir)
+                    raise RuntimeError(f"人物 {cname} 没有可用参考图")
+                base_refs[idx] = _face_crop_ref(refs[0], kf_dir)
+        base_refs = [x for x in base_refs if x]
+        two_people = len(base_refs) >= 2 or req.character2 != "none" \
+            or bool(req.reference_image2)
+        if profiles[0] is not None and profiles[1] is not None:
+            identity = build_duo_prompt(profiles[0], profiles[1], scene="")
+        elif profiles[0] is not None or profiles[1] is not None:
+            only = profiles[0] or profiles[1]
             try:
-                identity = build_solo_prompt(profile, scene="", outfit="")
+                identity = build_solo_prompt(only, scene="", outfit="")
             except Exception:
-                identity = f"人物:{profile.label}"
+                identity = f"人物:{only.label}"
         from skills.image_generator.skill import ImageGenerator
         img_gen = ImageGenerator({"output_dir": str(kf_dir)})
-        solo = ("exactly one person in the frame, solo, no second person, "
-                "no clone. 画面中只能有一个人,保持参考图同一人的脸型五官"
-                "与身份不变,优雅得体、美而不色情,无文字无水印。")
+        solo = (("exactly two people in the frame, no third person, "
+                 "no clones, no duplicated faces. 画面中恰好两个人:"
+                 "第一张参考图是第一位、第二张参考图是第二位,"
+                 "各自保持脸型五官与身份不变,两人自然互动,"
+                 "优雅得体、美而不色情,无文字无水印。")
+                if two_people else
+                ("exactly one person in the frame, solo, no second person, "
+                 "no clone. 画面中只能有一个人,保持参考图同一人的脸型五官"
+                 "与身份不变,优雅得体、美而不色情,无文字无水印。"))
 
         def make_keyframe(desc, scene, ref_path, label):
             prompt = solo + identity + f"。场景:{scene or '与故事一致'}。画面:{desc}"
+            refs = ref_path if isinstance(ref_path, list) else \
+                ([ref_path] if ref_path else [])
             try:
-                if ref_path:
+                if refs:
                     r = img_gen.generate_from_image(
-                        prompt, [ref_path], strength=0.45)
+                        prompt, refs, strength=0.45)
                 else:
                     r = img_gen.generate(prompt)
                 path = (r.get("result") or {}).get("image_path") \
@@ -3396,7 +3433,7 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                 warnings.append(f"关键帧 {label} 生成失败({e}),"
                                 "已回退参考图/文生视频")
                 logger.warning(f"keyframe {label} 失败: {e}")
-                return ref_path  # 可能为 None -> 该段文生视频
+                return refs[0] if refs else None  # 回退首张参考/文生视频
 
         # keyframe 链:镜头首帧 -> 尾帧;同场景下一镜头首帧复用上一尾帧
         kf_paths = []
@@ -3408,9 +3445,9 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                 start = prev_end
             else:
                 start = make_keyframe(shot["start_keyframe"], shot["scene"],
-                                      base_ref, f"shot{i+1:02d}_start")
+                                      base_refs, f"shot{i+1:02d}_start")
             end = make_keyframe(shot["end_keyframe"], shot["scene"],
-                                start or base_ref, f"shot{i+1:02d}_end")
+                                start or base_refs, f"shot{i+1:02d}_end")
             shot["start_keyframe_path"] = start or ""
             shot["end_keyframe_path"] = end or ""
             for pth in (start, end):
@@ -3419,6 +3456,7 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
             prev_end, prev_scene = end, shot["scene"]
         (work / "storyboard.json").write_text(json.dumps(
             {"story": req.story, "character": req.character,
+             "character2": req.character2,
              "aspect": req.aspect, "source": source, "shots": shots,
              "warnings": warnings}, ensure_ascii=False, indent=2),
             encoding="utf-8")
@@ -3497,7 +3535,8 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
     base = (f"story_{req.character}" if req.character != "none"
             else "story")
     t["result"] = {
-        "mode": "story", "character": req.character, "story": req.story,
+        "mode": "story", "character": req.character,
+        "character2": req.character2, "story": req.story,
         "aspect": req.aspect, "width": width, "height": height,
         "duration": total, "segments": len(shots) - len(failed),
         "segments_requested": len(shots), "partial": bool(failed),
@@ -3542,34 +3581,91 @@ async def _run_video(tid: str, req: VideoRequest):
 
         def _do():
             from PIL import Image as PILImage
-            ref_img = None
+            ref_imgs = [None, None]
             ref_source = ""
-            if req.reference_image:
-                raw = base64.b64decode(req.reference_image.split(",", 1)[-1])
-                ref_img = PILImage.open(io.BytesIO(raw)).convert("RGB")
-                ref_source = "upload"
+            for idx, data in enumerate((req.reference_image,
+                                        req.reference_image2)):
+                if data:
+                    raw = base64.b64decode(data.split(",", 1)[-1])
+                    ref_imgs[idx] = PILImage.open(
+                        io.BytesIO(raw)).convert("RGB")
+                    ref_source = "upload"
             prompt = "，".join(x for x in (req.scene, req.prompt) if x)
-            if req.character != "none":
-                sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
-                from character_resolver import (build_solo_prompt,
-                                                resolve_character, select_refs)
-                profile = resolve_character(req.character, root=PROJECT_ROOT)
-                if ref_img is None:
-                    refs = select_refs(profile, scene=prompt, outfit="", count=1)
+            profiles = [None, None]
+            sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+            from character_resolver import (build_duo_prompt,
+                                            build_solo_prompt,
+                                            resolve_character, select_refs)
+            for idx, cname in enumerate((req.character, req.character2)):
+                if cname == "none":
+                    continue
+                profiles[idx] = resolve_character(cname, root=PROJECT_ROOT)
+                if ref_imgs[idx] is None:
+                    refs = select_refs(profiles[idx], scene=prompt,
+                                       outfit="", count=1)
                     if not refs:
-                        raise RuntimeError(f"人物 {req.character} 没有可用参考图")
-                    ref_img = PILImage.open(str(refs[0])).convert("RGB")
+                        raise RuntimeError(f"人物 {cname} 没有可用参考图")
+                    ref_imgs[idx] = PILImage.open(
+                        str(refs[0])).convert("RGB")
                     ref_source = "character"
+            ref_list = [x for x in ref_imgs if x is not None]
+            two_people = len(ref_list) >= 2 or req.character2 != "none" \
+                or bool(req.reference_image2)
+            if two_people and len(ref_list) >= 2:
+                # 双人首帧:两张参考(每人1张)生成同框 keyframe 再图生视频
+                if profiles[0] is not None and profiles[1] is not None:
+                    identity = build_duo_prompt(profiles[0], profiles[1],
+                                                scene=req.scene)
+                else:
+                    identity = "第一张参考图是第一位,第二张参考图是第二位"
+                duo = ("exactly two people in the frame, no third person, "
+                       "no clones, no duplicated faces. 画面中恰好两个人,"
+                       "各自保持参考图脸型五官与身份不变,两人自然互动,"
+                       "优雅得体、美而不色情,无文字无水印。")
                 try:
-                    identity = build_solo_prompt(profile, scene=prompt, outfit="")
+                    import tempfile
+                    from skills.image_generator.skill import ImageGenerator
+                    with tempfile.TemporaryDirectory() as td:
+                        paths = []
+                        for i, im in enumerate(ref_list[:2]):
+                            p = Path(td) / f"ref{i+1}.jpg"
+                            im.save(p, quality=92); paths.append(str(p))
+                        r = ImageGenerator({"output_dir": td}).\
+                            generate_from_image(
+                                duo + identity + "。场景:"
+                                + (req.scene or "与视频一致")
+                                + "。画面:" + prompt, paths, strength=0.45)
+                        kp = (r.get("result") or {}).get("image_path") \
+                            if isinstance(r, dict) else None
+                        if not kp or not Path(kp).exists():
+                            raise RuntimeError("双人首帧生成失败")
+                        ref_img = PILImage.open(kp).convert("RGB")
+                        ref_img.load()
+                except Exception as e:
+                    logger.warning(f"双人首帧生成失败,回退左右拼图: {e}")
+                    w = min(x.width for x in ref_list[:2])
+                    h = min(x.height for x in ref_list[:2])
+                    ref_img = PILImage.new("RGB", (w * 2, h))
+                    ref_img.paste(ref_list[0].resize((w, h)), (0, 0))
+                    ref_img.paste(ref_list[1].resize((w, h)), (w, 0))
+                prompt = (duo + identity + "。以参考图为首帧,两人保持身份"
+                          "不变自然互动。视频内容:" + prompt)
+            elif profiles[0] is not None or profiles[1] is not None:
+                only = profiles[0] or profiles[1]
+                ref_img = ref_list[0] if ref_list else None
+                try:
+                    identity = build_solo_prompt(only, scene=prompt, outfit="")
                 except Exception:
-                    identity = f"人物:{profile.label}"
+                    identity = f"人物:{only.label}"
                 prompt = ("参考图中的同一位人物,保持脸型五官与身份不变,单人出镜,"
                           "不要出现第二个人或克隆人。" + identity
                           + "。视频内容:" + prompt)
-            elif ref_img is not None:
+            elif ref_list:
+                ref_img = ref_list[0]
                 prompt = ("以参考图为首帧,保持人物/主体与构图连贯自然运动。"
                           "视频内容:" + prompt)
+            else:
+                ref_img = None
             prompt += "。画面连贯,镜头运动平稳,无文字无水印无字幕。"
             P(8, "连接 Agnes 视频引擎…")
             from skills.video_generator.skill import VideoGenerator
@@ -3640,7 +3736,8 @@ async def _run_video(tid: str, req: VideoRequest):
         actual_segments = int(data.get("segments") or segments)
         base = f"video_{req.character}" if req.character != "none" else "video"
         t["result"] = {
-            "character": req.character, "prompt": prompt,
+            "character": req.character, "character2": req.character2,
+            "prompt": prompt,
             "scene": req.scene, "aspect": req.aspect,
             "width": width, "height": height,
             "duration": data.get("duration", total_duration),

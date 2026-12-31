@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit9">
+<meta name="artforge-build" content="20261231-submit10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit9</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit10</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit9</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit10</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -687,9 +687,11 @@
 <!-- ============ 页：视频 ============ -->
 <div class="page" id="page-video">
   <h3>🎬 视频生成</h3>
-  <div style="color:#888;font-size:13px;margin-bottom:10px">Agnes 文生视频 / 参考图图生视频。选人物且未上传参考图时,用人物包参考图锁脸;多段自动合并。生成较慢,请保持页面打开看进度。</div>
-  <div class="field"><label>人物（可选）</label>
+  <div style="color:#888;font-size:13px;margin-bottom:10px">Agnes 文生视频 / 参考图图生视频。选主角+第二人物即双人视频（每人 1 张参考锁脸）;未上传参考图时用人物包参考图。多段自动合并。生成较慢,请保持页面打开看进度。</div>
+  <div class="field"><label>主角（可选）</label>
     <select id="vCharacter"><option value="none">无（纯文生/图生视频）</option></select></div>
+  <div class="field"><label>第二人物（可选,选了即双人）</label>
+    <select id="vCharacter2"><option value="none">无（单人视频）</option></select></div>
   <div class="field"><label>模式</label>
     <select id="vMode" onchange="toggleVideoMode()">
       <option value="manual">手动（提示词/时长/段数）</option>
@@ -715,10 +717,14 @@
   <div class="field"><label>场景（可选）</label>
     <input type="text" id="vScene" list="vScenes" placeholder="如 海边日落 / 咖啡馆窗边">
     <datalist id="vScenes"><option value="海边日落"></option><option value="樱花公园"></option><option value="咖啡馆窗边"></option><option value="雨后街道"></option><option value="图书馆"></option><option value="雪山滑雪场"></option><option value="古镇夜游"></option><option value="河边骑行"></option><option value="美术馆"></option><option value="日式茶室"></option><option value="汉服园林"></option><option value="城市夜景"></option></datalist></div>
-  <div class="field"><label>参考图片（可选,指定则图生视频）</label>
+  <div class="field"><label>主角参考图片（可选,指定则图生视频）</label>
     <input type="file" id="vRefImage" accept="image/*">
-    <img id="vRefPreview" class="ref-preview" alt="视频参考图预览" style="display:none;max-width:100%;border-radius:8px;margin-top:6px">
+    <img id="vRefPreview" class="ref-preview" alt="主角参考图预览" style="display:none;max-width:100%;border-radius:8px;margin-top:6px">
     <div id="vRefInfo" style="color:#888;font-size:13px;word-break:break-all"></div></div>
+  <div class="field"><label>第二人物参考图片（可选,双人时用）</label>
+    <input type="file" id="vRefImage2" accept="image/*">
+    <img id="vRefPreview2" class="ref-preview" alt="第二人物参考图预览" style="display:none;max-width:100%;border-radius:8px;margin-top:6px">
+    <div id="vRefInfo2" style="color:#888;font-size:13px;word-break:break-all"></div></div>
   <div class="field"><label>总时长</label>
     <select id="vDuration"><option value="10">10 秒</option><option value="20">20 秒</option><option value="30">30 秒</option><option value="60">60 秒</option></select></div>
   <div class="field"><label>段数（多段自动合并,段间有冷却）</label>
@@ -813,7 +819,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit9';
+const BUILD_ID = '20261231-submit10';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -2019,6 +2025,8 @@ async function loadCharacters() {
     if (mSel2) { const v=mSel2.value||'male'; mSel2.innerHTML='<option value="none">无（单人漫画）</option>'+opts; if ([...mSel2.options].some(o=>o.value===v)) mSel2.value=v; }
     const vSel = $('#vCharacter');
     if (vSel) { const v=vSel.value||'none'; vSel.innerHTML='<option value="none">无（纯文生/图生视频）</option>'+opts; if ([...vSel.options].some(o=>o.value===v)) vSel.value=v; }
+    const vSel2 = $('#vCharacter2');
+    if (vSel2) { const v=vSel2.value||'none'; vSel2.innerHTML='<option value="none">无（单人视频）</option>'+opts; if ([...vSel2.options].some(o=>o.value===v)) vSel2.value=v; }
     updateHeroineOutDir(); updateMangaOutDir(); updateVideoOutDir();
   } catch (e) { if(!e.__auth_failed) $('#hMsg').textContent='人物列表加载失败(保留默认 heroine): '+e.message; }
 }
@@ -2153,12 +2161,14 @@ function updateVideoOutDir() {
 document.addEventListener('change', (e) => {
   if (!e.target) return;
   if (e.target.id === 'vCharacter') updateVideoOutDir();
-  if (e.target.id === 'vRefImage') {
+  if (e.target.id === 'vRefImage' || e.target.id === 'vRefImage2') {
+    const second = e.target.id === 'vRefImage2';
     const f = e.target.files && e.target.files[0];
-    const prev = $('#vRefPreview'), info = $('#vRefInfo');
+    const prev = $(second ? '#vRefPreview2' : '#vRefPreview'),
+          info = $(second ? '#vRefInfo2' : '#vRefInfo');
     if (!f) { if (prev) prev.style.display='none'; if (info) info.textContent=''; return; }
     cacheFileBlob(f); // 选图当下立即读入内存,避免之后 content URI 失效
-    if (info) info.textContent = '已选: ' + f.name + ' · ' + (f.size/1048576).toFixed(2) + ' MB（图生视频）';
+    if (info) info.textContent = '已选: ' + f.name + ' · ' + (f.size/1048576).toFixed(2) + ' MB（' + (second ? '第二人物' : '主角') + '图生视频）';
     cacheFileBlob(f).then((blob) => {
       if (prev) { prev.src = URL.createObjectURL(blob || f); prev.style.display='block'; }
     }).catch(() => { if (info) info.textContent += '（预览失败,提交时再试）'; });
@@ -2231,6 +2241,7 @@ async function planStoryboard() {
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify({story: story,
         character: $('#vCharacter').value || 'none',
+        character2: ($('#vCharacter2')||{}).value || 'none',
         aspect: $('#vAspect').value || '9:16',
         target_duration: parseInt($('#vTargetDuration').value) || 0})});
     const d = await readJsonOrThrow(r, '生成分镜表');
@@ -2253,7 +2264,7 @@ async function runVideoStory(auto) {
   }
   if (auto && !story) { msg.textContent = '失败: 请填写故事'; return; }
   const body = {mode:'story', story: story,
-    character: $('#vCharacter').value || 'none',
+    character: $('#vCharacter').value || 'none', character2: ($('#vCharacter2')||{}).value || 'none',
     aspect: $('#vAspect').value || '9:16',
     duration: parseInt($('#vTargetDuration').value) || 0,
     prompt:'', scene:'', segments:1};
@@ -2268,7 +2279,7 @@ async function runVideo() {
   if (!prompt && !scene) { msg.textContent = '失败: 请填写提示词或场景'; return; }
   await submitVideoBody({
     prompt: prompt, scene: scene,
-    character: $('#vCharacter').value || 'none',
+    character: $('#vCharacter').value || 'none', character2: ($('#vCharacter2')||{}).value || 'none',
     duration: parseInt($('#vDuration').value) || 10,
     segments: Math.min(6, Math.max(1, parseInt($('#vSegments').value) || 1)),
     aspect: $('#vAspect').value || '9:16',
@@ -2282,9 +2293,16 @@ async function submitVideoBody(body) {
   try {
     const refFile = $('#vRefImage').files && $('#vRefImage').files[0];
     if (refFile) {
-      setProgress('vBar','vMsg',1,'正在压缩参考图…');
+      setProgress('vBar','vMsg',1,'正在压缩主角参考图…');
       body.reference_image = await compressImageFile(refFile, 1280, 0.82,
         {previewEl: $('#vRefPreview'),
+         onWarn: (m) => setProgress('vBar','vMsg',1,m)});
+    }
+    const refFile2 = $('#vRefImage2').files && $('#vRefImage2').files[0];
+    if (refFile2) {
+      setProgress('vBar','vMsg',1,'正在压缩第二人物参考图…');
+      body.reference_image2 = await compressImageFile(refFile2, 1280, 0.82,
+        {previewEl: $('#vRefPreview2'),
          onWarn: (m) => setProgress('vBar','vMsg',1,m)});
     }
     setProgress('vBar','vMsg',2,'正在提交到服务器…');
@@ -2301,7 +2319,8 @@ async function submitVideoBody(body) {
       vid.src = url;
       const cap = document.createElement('div');
       cap.style.cssText = 'font-size:13px;color:#888;word-break:break-all;margin-top:6px';
-      cap.textContent = [res.character && res.character!=='none' ? '人物:'+res.character : '',
+      cap.textContent = [res.character && res.character!=='none' ? '主角:'+res.character : '',
+        res.character2 && res.character2!=='none' ? '第二人物:'+res.character2 : '',
         res.duration ? res.duration+'秒' : '',
         res.segments ? res.segments+'段' : '',
         res.aspect || '',
