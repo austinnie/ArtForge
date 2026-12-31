@@ -97,7 +97,7 @@ def _install_conn_reset_handler():
             loop.default_exception_handler(context)
     loop.set_exception_handler(_handler)
 
-BUILD_ID = "20261231-submit28"
+BUILD_ID = "20261231-submit29"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -687,8 +687,7 @@ class GenerateRequest(BaseModel):
 
 @app.post("/api/generate")
 async def generate(req: GenerateRequest):
-    if (req.reference_image and len(req.reference_image) > 12_000_000) or \
-            (req.reference_image2 and len(req.reference_image2) > 12_000_000):
+    if req.reference_image and len(req.reference_image) > 12_000_000:
         raise HTTPException(413, "参考图过大，请压缩后重试（前端应自动压缩到长边1280）")
     tid = _new_task(TASKS, "generate")
     _task_log("generate_accepted", task_id=tid,
@@ -793,7 +792,20 @@ async def _run_generate(tid: str, req: GenerateRequest):
             origin = "external_upload_" + origin
         print("参考图:", bool(source or req.reference_image),
               "source:", source, "out_dir:", out_dir, "origin:", origin)
-        if source is not None or req.reference_image:
+        # Cloudflare/BigModel 免费档仅文生图:带参考图时明确降级,不绕过所选引擎走图生图,更不 500。
+        warnings = []
+        text_only_engine = (req.engine or "").lower() in (
+            "cloudflare", "cf", "workers_ai", "flux",
+            "bigmodel", "zhipu", "glm", "cogview")
+        use_reference = (source is not None or bool(req.reference_image)) \
+            and not text_only_engine
+        if text_only_engine and (source is not None or req.reference_image):
+            warn = (f"{req.engine} 仅支持文生图,已忽略参考图并按主题/预设文生图;"
+                    "要保留参考图人物/姿态请改选 Agnes。")
+            warnings.append(warn)
+            P(12, "⚠️ " + warn)
+            logger.warning(f"[{tid[:8]}] {warn}")
+        if use_reference:
             def _ref_gen():
                 from PIL import Image as PILImage
                 # 中间图只进系统临时目录并自动清理;最终图另存 out_dir。
@@ -917,6 +929,7 @@ async def _run_generate(tid: str, req: GenerateRequest):
             "seed": req.seed, "category": req.category,
             "preset": req.preset or "random",
             "engine": req.engine, "composition": req.composition,
+            "warnings": warnings,
             "width": image.size[0], "height": image.size[1],
         }
         t["status"] = "done"; P(100, "完成")
