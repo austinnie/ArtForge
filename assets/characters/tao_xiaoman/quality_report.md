@@ -1,12 +1,15 @@
 # tao_xiaoman 人物包质量报告
 
-- trigger: `tao_xiaoman`  保留 1 张 / 拒绝 0 张
-- 参考图 1 张,dataset `dataset/10_tao_xiaoman`
-- 摄入上限 --max-images: 30(保留 1 / 拒绝 0)
+- trigger: `tao_xiaoman`  保留 9 张 / 拒绝 1 张
+- 参考图 4 张,dataset `dataset/10_tao_xiaoman`
+- 摄入上限 --max-images: 30(保留 9 / 拒绝 1)
 - 已有 references 优先保留: 无
 
 ## references 入选(评分制)
-- 01.webp: -15.0 分(清晰度百分位0;全身构图降权)
+- 03.webp: 64.5 分(脸部/半身近景(半身);清晰度百分位12;补角度:45度,侧脸)
+- 02.webp: 47.0 分(脸部/半身近景(正面,半身,近景);清晰度百分位0;补角度:正面)
+- 05.webp: 32.0 分(清晰度百分位75;补角度:回眸)
+- 10.webp: 11.5 分(脸部/半身近景(特写);清晰度百分位37)
 
 ## 拒绝
-- 无
+- 08.webp: 近重复(同一画面)

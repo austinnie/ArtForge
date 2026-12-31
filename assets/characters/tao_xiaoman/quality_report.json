@@ -4,8 +4,80 @@
   "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\tao_xiaoman\\input",
   "kept": [
     {
-      "file": "01.webp",
+      "file": "03.webp",
       "as": "tao_xiaoman_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 483.0,
+      "caption": "tao_xiaoman, vertical portrait photo, tao_xiaoman, 浅灰绿修身针织短袖配浅蓝高腰牛仔长裤, 明亮陶艺工作室, 45度侧脸半身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "02.webp",
+      "as": "tao_xiaoman_02",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 434.3,
+      "caption": "tao_xiaoman, vertical portrait photo, tao_xiaoman, 浅灰绿修身针织短袖配浅蓝高腰牛仔长裤, 明亮陶艺工作室, 正面半身近景",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "05.webp",
+      "as": "tao_xiaoman_03",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 737.4,
+      "caption": "tao_xiaoman, vertical portrait photo, tao_xiaoman, 浅灰绿修身针织短袖配浅蓝高腰牛仔长裤, 明亮陶艺工作室, 回眸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "tao_xiaoman_04",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 540.2,
+      "caption": "tao_xiaoman, vertical portrait photo, tao_xiaoman, 浅灰绿修身针织短袖, 明亮陶艺工作室, 微笑特写",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "07.webp",
+      "as": "tao_xiaoman_05",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 808.7,
+      "caption": "tao_xiaoman, vertical portrait photo, tao_xiaoman, 浅灰绿修身针织短袖配浅蓝高腰牛仔长裤配白鞋, 明亮陶艺工作室陶瓷架过道, 向镜头行走全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "04.webp",
+      "as": "tao_xiaoman_06",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 758.0,
+      "caption": "tao_xiaoman, vertical portrait photo, tao_xiaoman, 浅灰绿修身针织短袖配浅蓝高腰牛仔长裤配白鞋, 明亮陶艺工作室, 侧身全身站立",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "tao_xiaoman_07",
       "size": [
         976,
         2192
@@ -14,23 +86,90 @@
       "caption": "tao_xiaoman, vertical portrait photo, tao_xiaoman, 浅灰绿修身针织短袖配浅蓝高腰牛仔长裤, 明亮陶艺工作室 / 陶瓷架前, 全身站立",
       "caption_source": "existing",
       "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "tao_xiaoman_08",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 674.1,
+      "caption": "tao_xiaoman, vertical portrait photo, tao_xiaoman, 浅蓝牛仔外套配白T恤与白色九分直筒裤配白鞋, 晴天海边步道, 全身站立",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "tao_xiaoman_09",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 509.9,
+      "caption": "tao_xiaoman, vertical portrait photo, tao_xiaoman, 浅灰绿修身针织短袖配浅蓝高腰牛仔长裤配白鞋, 明亮陶艺工作室, 木椅坐姿全身",
+      "caption_source": "existing",
+      "reference_protected": false
     }
   ],
-  "rejected": [],
+  "rejected": [
+    {
+      "file": "08.webp",
+      "reason": "近重复(同一画面)"
+    }
+  ],
   "max_images": 30,
   "references_protected": [],
   "caption_sources": {
-    "01.webp": "existing"
+    "07.webp": "existing",
+    "04.webp": "existing",
+    "05.webp": "existing",
+    "01.webp": "existing",
+    "09.webp": "existing",
+    "10.webp": "existing",
+    "06.webp": "existing",
+    "03.webp": "existing",
+    "02.webp": "existing"
   },
   "references_selection": [
     {
-      "file": "01.webp",
-      "score": -15.0,
+      "file": "03.webp",
+      "score": 64.5,
       "reasons": [
+        "脸部/半身近景(半身)",
+        "清晰度百分位12",
+        "补角度:45度,侧脸"
+      ]
+    },
+    {
+      "file": "02.webp",
+      "score": 47.0,
+      "reasons": [
+        "脸部/半身近景(正面,半身,近景)",
         "清晰度百分位0",
-        "全身构图降权"
+        "补角度:正面"
+      ]
+    },
+    {
+      "file": "05.webp",
+      "score": 32.0,
+      "reasons": [
+        "清晰度百分位75",
+        "补角度:回眸"
+      ]
+    },
+    {
+      "file": "10.webp",
+      "score": 11.5,
+      "reasons": [
+        "脸部/半身近景(特写)",
+        "清晰度百分位37"
       ]
     }
   ],
-  "cleaned_stale": []
+  "cleaned_stale": [
+    "dataset/10_tao_xiaoman/tao_xiaoman_01.jpg",
+    "dataset/10_tao_xiaoman/tao_xiaoman_01.txt",
+    "references/tao_xiaoman_01.png"
+  ]
 }
