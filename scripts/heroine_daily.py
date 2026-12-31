@@ -208,6 +208,11 @@ def pick_preset(rng, presets):
     style = rng.choice(layers.get("style", [""]))
     lighting = rng.choice(layers.get("lighting", [""]))
     subject = rng.choice(layers.get("subject", [""]))
+    # 单人过滤:preset subject 若含双人/群体描述,丢弃只保留场景画风
+    _multi = ("双人", "两人", "二人", "情侣", "夫妻", "合影", "群体",
+              "couple", "two people", "two women", "two men", "group")
+    if any(w in subject.lower() for w in _multi):
+        subject = "solo woman, exactly one person"
     desc = (f"{scene}, {lighting}, {style}; outfit and pose inspired by: {subject}; "
             f"{rng.choice(FACE_DIRS)}")
     return f"preset:{cat}/{name}", desc, ""

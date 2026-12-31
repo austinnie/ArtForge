@@ -131,10 +131,32 @@ def main():
             cat, scene, outfit, _key = hd.pick_with_key(
                 rng, args.category, avoid_cats=used_cats if not args.category else set())
         used_cats.add(cat)
-        instruction = POSE_INSTRUCTION_NONE if profile.is_none else POSE_INSTRUCTION
-        prompt = build_solo_prompt(profile, scene=f"{instruction}{scene}",
-                                   outfit=outfit)
-        all_refs = [str(pose_img)] + [str(x) for x in face_refs]
+        # 单人只传1张图:模板图里已有人,再加脸参考会被拼成两个人。
+        # 女主模板本身就是女主,只传模板;其他人物只传1张脸参考,
+        # 模板仅取姿态文字;none 只传姿态图;显式 --pose 非模板时保留双图。
+        solo = ("exactly one person in the frame, solo portrait, "
+                "no second person, no clone, no duplicate person. "
+                "画面中只能有一个人。")
+        if profile.is_none:
+            instruction = POSE_INSTRUCTION_NONE
+            all_refs = [str(pose_img)]
+            prompt = solo + build_solo_prompt(
+                profile, scene=f"{instruction}{scene}", outfit=outfit) + solo
+        elif profile.name == "heroine" and pose_img in all_tpl:
+            all_refs = [str(pose_img)]
+            prompt = (solo + "参考图中的同一位女性,保持她的脸型五官与姿态构图,"
+                      "换成新场景服装。" + build_solo_prompt(
+                          profile, scene=scene, outfit=outfit) + solo)
+        elif args.pose:
+            instruction = POSE_INSTRUCTION
+            all_refs = [str(pose_img)] + [str(x) for x in face_refs[:1]]
+            prompt = solo + build_solo_prompt(
+                profile, scene=f"{instruction}{scene}", outfit=outfit) + solo
+        else:
+            all_refs = [str(x) for x in face_refs[:1]]
+            prompt = solo + build_solo_prompt(
+                profile, scene=f"{pose_img.stem}姿态,{scene}",
+                outfit=outfit) + solo
         if args.dry_run:
             print(f"[{cat}] character={profile.name} refs={all_refs}")
             print(f"prompt: {prompt}")
