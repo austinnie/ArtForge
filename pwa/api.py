@@ -1629,14 +1629,37 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                     raise RuntimeError("mode=pose 需要模板姿态图,"
                                        "assets/templates/style 为空或 template 为空")
                 if tpl:
-                    # 第一张锁姿态构图,第二张锁人物脸(none 时只锁姿态)
-                    face_refs = [str(x) for x in select_refs(
-                        profile, scene=scene, outfit=outfit)]
-                    prompt = ("第一张图锁定姿态构图,后面图片锁定同一人物脸型五官。"
-                              + build_solo_prompt(profile, scene=scene,
-                                                  outfit=outfit))
-                    r = gen.generate_from_image(
-                        prompt, [str(tpl)] + face_refs, strength=req.strength)
+                    # 单人只传1张图:模板图里已有人,再加脸参考图会被模型
+                    # 拼成两个人(克隆)。女主模板本身就是女主,只传模板;
+                    # 其他人物只传1张脸参考,模板仅取姿态文字描述。
+                    solo = ("exactly one person in the frame, solo portrait, "
+                            "no second person, no clone, no twin, "
+                            "no duplicate person. 画面中只能有一个人。")
+                    if profile.name == "heroine":
+                        images_in = [str(tpl)]
+                        prompt = (solo + "参考图中的同一位女性,保持她的脸型五官"
+                                  "与姿态构图,换成新场景服装。"
+                                  + build_solo_prompt(profile, scene=scene,
+                                                      outfit=outfit)
+                                  + solo)
+                    elif profile.is_none:
+                        images_in = []
+                        prompt = solo + build_solo_prompt(
+                            profile, scene=f"{tpl.stem}姿态,{scene}",
+                            outfit=outfit) + solo
+                    else:
+                        images_in = [str(x) for x in select_refs(
+                            profile, scene=scene, outfit=outfit, count=1)]
+                        prompt = (solo + build_solo_prompt(
+                            profile, scene=f"{tpl.stem}姿态,{scene}",
+                            outfit=outfit) + solo)
+                    if images_in:
+                        r = gen.generate_from_image(
+                            prompt, images_in, strength=req.strength)
+                    else:
+                        r = gen.generate_portrait(
+                            f"{tpl.stem}姿态,{scene}", outfit,
+                            strength=req.strength, character=profile.name)
                     cat = f"{cat}·模板:{tpl.stem}"
                 else:
                     r = gen.generate_portrait(scene, outfit,
