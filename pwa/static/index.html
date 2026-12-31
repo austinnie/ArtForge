@@ -593,6 +593,7 @@
   <button onclick="runSkill()" style="width:100%;padding:10px">🚀 运行</button>
   <div id="skillStatus"></div>
   <img id="skillResultImg" style="max-width:100%;display:none">
+  <div class="download-group"><a id="skillResultDl" href="#" download style="display:none">下载</a></div>
   <pre id="skillResult" style="white-space:pre-wrap"></pre>
 </div>
 <div class="page" id="page-heroine">
@@ -731,7 +732,8 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit3';
+const BUILD_ID = '20261231-submit4';
+function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
 
@@ -1257,6 +1259,7 @@ function showGenResult(tid, meta) {
   setStatus('完成');
   resetGenBtn();
   const imgUrl = (meta && meta.image_url) || `/api/image/${tid}?t=${Date.now()}`;
+  const dlName = (meta && meta.download_name) || downloadName((meta&&(meta.preset||meta.theme))||'artforge', tid);
   $('#genPreview').innerHTML = `
     <img class="result-img" id="genImg" src="${imgUrl}" alt="生成结果，点击放大">
     <div class="result-img-status" id="genImgStatus">图片加载中…</div>
@@ -1269,7 +1272,7 @@ function showGenResult(tid, meta) {
       ${meta.source_path ? `<div class="result-path"><b>原图</b>：${escapeHtml(meta.source_path)}</div>` : ''}
     </div>
     <div class="download-group">
-      <a id="genDl" href="${imgUrl}" download="artforge.png">下载</a>
+      <a id="genDl" href="${imgUrl}" download="${escapeHtml(dlName)}">下载</a>
       <button id="genShare">分享</button>
     </div>`;
   const img = $('#genImg'), status = $('#genImgStatus');
@@ -1288,14 +1291,14 @@ function showGenResult(tid, meta) {
       status.textContent = '图片加载失败：' + e.message + '。请点下载或到作品库查看';
     }
   };
-  $('#genShare').onclick = () => shareImg(img.currentSrc || imgUrl);
+  $('#genShare').onclick = () => shareImg(img.currentSrc || imgUrl, dlName);
   $('#genPreview').scrollIntoView({behavior:'smooth'});
 }
 
-async function shareImg(url) {
+async function shareImg(url, filename) {
   try {
     const blob = await fetch(url).then(r => r.blob());
-    const file = new File([blob], 'artforge.png', {type: 'image/png'});
+    const file = new File([blob], filename || downloadName('artforge', Date.now()), {type: blob.type || 'image/png'});
     if (navigator.canShare && navigator.canShare({files: [file]})) {
       await navigator.share({files: [file], title: 'ArtForge 作品'});
     } else {
@@ -1998,7 +2001,11 @@ async function runHeroine() {
           img.style.width = '100%'; img.style.borderRadius = '8px';
           img.onclick=()=>gZoom(img.src);
           img.title = im.category + ' ' + im.outfit + ' ' + im.scene;
-          gal.appendChild(img);
+          const wrap=document.createElement('div');
+          const dl=document.createElement('a');
+          dl.href=img.src; dl.download=im.download_name||downloadName((s.result.character||'heroine')+'_'+(s.result.mode||'daily')+'_'+String(i+1).padStart(2,'0'),task_id);
+          dl.textContent='下载'; dl.style.display='block'; dl.style.textAlign='center'; dl.style.padding='6px';
+          wrap.appendChild(img); wrap.appendChild(dl); gal.appendChild(wrap);
         }
         msg.textContent = '完成 ' + s.result.images.length + ' 张'
           + ' · ' + (s.result.character || '') + '/' + (s.result.mode || '');
@@ -2172,7 +2179,7 @@ if(f&&skillImage.dataset.matchStatus==='multiple'&&!sourceRel&&!sourcePath){aler
 try{if(f&&!sourceRel&&!sourcePath){skillStatus.textContent='正在压缩参考图…';img=await compressImageFile(f,1280,0.82,{previewEl:skillPreview,onWarn:(m)=>{skillStatus.textContent=m;}});}}catch(e){skillStatus.textContent='❌ '+e.message;return;}
 let params=null;const ptxt=skillParams.value.trim();
 if(ptxt){try{params=JSON.parse(ptxt);}catch(e){alert('参数 JSON 无效: '+e.message);return;}}
-skillStatus.textContent='运行中…';skillResultImg.style.display='none';
+skillStatus.textContent='运行中…';skillResultImg.style.display='none';skillResultDl.style.display='none';
 const body={skill:skillSelect.value,image:img,prompt:skillPrompt.value,params:params};
 if(f){body.source_filename=f.name;body.source_size=f.size;}
 if(sourceRel)body.source_rel=sourceRel;
@@ -2184,7 +2191,7 @@ const iv=setInterval(async()=>{const rr=await authFetch('/api/skills/task/'+d.ta
 if(dd.status==='done'||dd.status==='error'){clearInterval(iv);skillResult.textContent=JSON.stringify(dd,null,2);
 const res=(dd.result&&typeof dd.result==='object')?dd.result:{};
 if(res.output_dir)skillStatus.textContent+=' 输出目录: '+res.output_dir;
-if(res.image_url){const ir=await authFetch(res.image_url);if(ir.ok){skillResultImg.src=URL.createObjectURL(await ir.blob());skillResultImg.style.display='block';}}}},2000);}
+if(res.image_url){const ir=await authFetch(res.image_url);if(ir.ok){const ou=URL.createObjectURL(await ir.blob());skillResultImg.src=ou;skillResultImg.style.display='block';skillResultDl.href=ou;skillResultDl.download=res.download_name||downloadName(res.skill||skillSelect.value,d.task_id);skillResultDl.style.display='block';}}}},2000);}
 </script>
 </body>
 </html>

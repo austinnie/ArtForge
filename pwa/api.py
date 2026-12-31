@@ -64,9 +64,23 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit3"
+BUILD_ID = "20261231-submit4"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
+
+
+def _download_name(base, path, task_id, idx=None) -> str:
+    """唯一下载名:主题/预设_日期时间_任务短ID[_序号].扩展名,避免手机下载同名。"""
+    p = Path(path) if path else Path("artforge.png")
+    stem = re.sub(r"[^0-9A-Za-z_\-\u4e00-\u9fff]+", "_", str(base or p.stem or "artforge")).strip("_") or "artforge"
+    try:
+        ts = datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y%m%d_%H%M%S")
+    except Exception:
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    short = re.sub(r"[^0-9A-Za-z]", "", str(task_id or ""))[:6] or "task"
+    suffix = p.suffix.lower() if p.suffix else ".png"
+    extra = f"_{idx+1:02d}" if idx is not None else ""
+    return f"{stem}_{ts}_{short}{extra}{suffix}"
 _TASK_LOG_LOCK = threading.Lock()
 
 
@@ -646,7 +660,9 @@ def get_image(task_id: str):
     if not path.exists():
         raise HTTPException(404, "image missing")
     return FileResponse(path, media_type="image/png",
-                        filename=f"{t['result']['preset']}.png",
+                        filename=t["result"].get("download_name") or _download_name(
+                            t["result"].get("preset") or t["result"].get("theme"),
+                            path, task_id),
                         content_disposition_type="inline")
 
 
@@ -834,6 +850,7 @@ async def _run_generate(tid: str, req: GenerateRequest):
         t["result"] = {
             "image_path": str(out_path),
             "image_url": f"/api/image/{tid}",
+            "download_name": _download_name(req.preset or theme, out_path, tid),
             "output_dir": str(out_dir),
             "output_rel": _output_rel(out_path),
             "source_path": str(source) if source else None,
@@ -1871,7 +1888,9 @@ def skill_image(task_id: str):
     path = Path(t["result"].get("image_path") or "")
     if not path.is_file():
         raise HTTPException(404, "image missing")
-    return FileResponse(path, filename=path.name)
+    return FileResponse(path, filename=t["result"].get("download_name") or _download_name(
+        t["result"].get("skill"), path, task_id),
+        content_disposition_type="inline")
 
 
 async def _run_skill(tid, req):
@@ -1926,6 +1945,7 @@ async def _run_skill(tid, req):
             "image_paths": image_paths,
             "image_rel": _output_rel(image_path) if image_path else None,
             "image_url": f"/api/skills/image/{tid}" if image_path else None,
+            "download_name": _download_name(req.skill, image_path, tid) if image_path else None,
             "raw": _jsonable(r),
         }
         if isinstance(r, dict) and r.get("status") == "error":
@@ -2749,7 +2769,11 @@ def heroine_file(task_id: str, idx: int):
     path = Path(imgs[idx]["path"])
     if not path.exists():
         raise HTTPException(404, "file missing")
-    return FileResponse(path, media_type="image/png", filename=path.name)
+    return FileResponse(path, media_type="image/png",
+                        filename=imgs[idx].get("download_name") or _download_name(
+                            f"{t['result'].get('character','heroine')}_{t['result'].get('mode','daily')}",
+                            path, task_id, idx),
+                        content_disposition_type="inline")
 
 async def _run_heroine(tid: str, req: HeroineRequest):
     t = HEROINE_TASKS[tid]
@@ -2957,7 +2981,9 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                 path = r.get("result", {}).get("image_path") if isinstance(r, dict) else None
                 if path:
                     images.append({"path": path, "category": cat,
-                                   "scene": scene, "outfit": outfit})
+                                   "scene": scene, "outfit": outfit,
+                                   "download_name": _download_name(
+                                       f"{profile.name}_{mode}_{cat}", path, tid, i)})
             return {"images": images, "output_dir": str(out),
                     "character": profile.name, "mode": mode, "seed": seed,
                     "scene_source": expanded_scene}
