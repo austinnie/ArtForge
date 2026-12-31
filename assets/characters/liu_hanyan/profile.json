@@ -15,7 +15,7 @@
     "庭院花影下，月白古装长裙抚琴"
   ],
   "trigger": "liu_hanyan",
-  "status": "template",
+  "status": "ready",
   "origin": "fictional",
   "gender_zh": "女性",
   "glasses": "never",
@@ -32,7 +32,6 @@
   ],
   "dataset": "dataset/10_liu_hanyan",
   "lora_path": "",
-  "note": "只有 9 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
   "authorized": true,
   "lora_weight": 0.8
 }
