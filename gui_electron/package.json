@@ -1,0 +1,13 @@
+{
+  "description": "ArtForge desktop shell (Electron) loading the local PWA at http://127.0.0.1:8000",
+  "devDependencies": {
+    "electron": "^33.0.0"
+  },
+  "main": "main.js",
+  "name": "artforge-electron",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "version": "0.1.0"
+}

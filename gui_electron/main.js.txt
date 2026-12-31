@@ -1,0 +1,93 @@
+"use strict";
+
+const path = require("node:path");
+const { app, BrowserWindow, shell } = require("electron");
+
+// The shell only displays the existing local PWA; it does not start it.
+const PWA_URL = "http://127.0.0.1:8000";
+
+function errorPageHtml(detail) {
+  const safeDetail = String(detail || "").replace(/[<>&"]/g, "");
+  return `<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8" /><title>ArtForge</title>
+<style>body{font-family:system-ui,"Microsoft YaHei",sans-serif;margin:3rem;line-height:1.7;color:#222}
+code{background:#f0f0f0;padding:.1em .35em;border-radius:4px}
+button{font-size:1rem;padding:.45em 1.2em;cursor:pointer}</style></head>
+<body>
+<h1>ArtForge</h1>
+<p>连不上本地 PWA：<code>${PWA_URL}</code>${safeDetail ? `（${safeDetail}）` : ""}</p>
+<p>请先在 ArtForge 根目录启动 PWA：<code>python pwa\\start_pwa.py</code>
+或双击 <code>pwa\\start_pwa.bat</code>，确认浏览器能打开上面的地址，
+然后点重试。</p>
+<p><button type="button" onclick="location.href='${PWA_URL}/'">重试连接</button></p>
+</body></html>`;
+}
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 900,
+    minHeight: 600,
+    title: "ArtForge",
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  // Keep the window title stable even if the page sets its own.
+  win.on("page-title-updated", (event) => {
+    event.preventDefault();
+    win.setTitle("ArtForge");
+  });
+
+  win.webContents.on(
+    "did-fail-load",
+    (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+      // -3 = ERR_ABORTED (e.g. a redirect superseded this load); ignore it.
+      // Only react to the PWA itself failing, not to the error page below,
+      // so a still-down PWA cannot loop.
+      if (!isMainFrame || errorCode === -3) return;
+      if (!validatedURL || !validatedURL.startsWith(PWA_URL)) return;
+      const html = errorPageHtml(`${errorCode} ${errorDescription || ""}`.trim());
+      win.loadURL(
+        "data:text/html;charset=utf-8," + encodeURIComponent(html)
+      );
+    }
+  );
+
+  // Same-origin navigation stays in the shell; anything else (external
+  // links) goes to the system browser instead of a new Electron window.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url) && !url.startsWith(PWA_URL)) {
+      shell.openExternal(url);
+    }
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (event, url) => {
+    if (url.startsWith(PWA_URL) || url.startsWith("data:text/html")) return;
+    if (/^https?:\/\//i.test(url)) {
+      event.preventDefault();
+      shell.openExternal(url);
+    }
+  });
+
+  win.loadURL(PWA_URL + "/");
+  return win;
+}
+
+app.whenReady().then(() => {
+  createWindow();
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});

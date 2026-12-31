@@ -1,0 +1,12 @@
+"use strict";
+
+// Minimal, safe bridge: contextIsolation is on and nodeIntegration is off
+// (see main.js), so the PWA page gets no Node/Electron access. Only a
+// read-only marker is exposed, in case the PWA later wants to detect that
+// it is running inside the Electron shell.
+const { contextBridge } = require("electron");
+
+contextBridge.exposeInMainWorld(
+  "artforgeShell",
+  Object.freeze({ shell: "electron", platform: process.platform })
+);
