@@ -731,7 +731,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit2';
+const BUILD_ID = '20261231-submit3';
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
 
@@ -875,20 +875,152 @@ function escapeHtml(s) {
 }
 
 // 手机参考图提交前压缩:长边<=1280,JPEG,避免大图 base64 经隧道超时
-async function compressImageFile(file, maxSide=1280, quality=0.82) {
-  if (!file || !file.type.startsWith('image/')) throw new Error('请选择图片文件');
-  const url = URL.createObjectURL(file);
+// Android 兼容:选图时立即把 File 读进内存缓存(部分浏览器/相册 content URI
+// 之后再读会失败),解码依次试 预览图 -> createImageBitmap -> Image(objectURL)
+// -> Image(dataURL),压缩全失败时回退原图 base64,不卡死;错误带具体阶段。
+const _fileBlobCache = new WeakMap();
+function inferImageType(file) {
+  if (file && file.type && file.type.startsWith('image/')) return file.type;
+  const m = /\.([a-z0-9]+)$/i.exec((file && file.name) || '');
+  const ext = m ? m[1].toLowerCase() : '';
+  return ({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',
+    gif:'image/gif',bmp:'image/bmp',heic:'image/heic',heif:'image/heif',
+    avif:'image/avif'})[ext] || '';
+}
+function cacheFileBlob(file) {
+  if (!file) return Promise.resolve(null);
+  let pr = _fileBlobCache.get(file);
+  if (!pr) {
+    pr = (async () => {
+      try {
+        if (file.arrayBuffer) {
+          const buf = await file.arrayBuffer();
+          if (buf && buf.byteLength) return new Blob([buf], {type: inferImageType(file) || 'application/octet-stream'});
+        }
+      } catch (e) { console.warn('参考图缓存读取失败,将用原 File:', e); }
+      return file;
+    })();
+    _fileBlobCache.set(file, pr);
+  }
+  return pr;
+}
+function arrayBufferToDataUrl(buf, type) {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  }
+  return 'data:' + (type || 'application/octet-stream') + ';base64,' + btoa(bin);
+}
+async function blobToDataUrl(blob, type) {
+  const errors = [];
   try {
-    const img = await Promise.race([new Promise((res, rej) => { const i=new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error('图片读取失败')); i.src=url; }), new Promise((_,rej)=>setTimeout(()=>rej(new Error('参考图读取超时(20秒)，请换一张图重试')),20000))]);
-    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-    if (scale >= 1 && file.size <= 1500000) {
-      return await new Promise((res, rej) => { const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=()=>rej(new Error('图片读取失败')); fr.readAsDataURL(file); });
+    return await new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(fr.result);
+      fr.onerror = () => rej(new Error('FileReader: ' + ((fr.error && fr.error.message) || 'read error')));
+      fr.onabort = () => rej(new Error('FileReader: aborted'));
+      fr.readAsDataURL(blob);
+    });
+  } catch (e) { errors.push(e.message); }
+  try {
+    if (!blob.arrayBuffer) throw new Error('arrayBuffer 不可用');
+    return arrayBufferToDataUrl(await blob.arrayBuffer(), type || blob.type);
+  } catch (e) { errors.push('arrayBuffer: ' + e.message); }
+  throw new Error(errors.join('; '));
+}
+function loadImageEl(src, stage) {
+  return new Promise((res, rej) => {
+    const i = new Image();
+    const timer = setTimeout(() => rej(new Error(stage + ': 读取超时(15秒)')), 15000);
+    i.onload = () => { clearTimeout(timer); res(i); };
+    i.onerror = () => { clearTimeout(timer); rej(new Error(stage + ': 浏览器无法解码该图片')); };
+    i.src = src;
+  });
+}
+async function compressImageFile(file, maxSide=1280, quality=0.82, opts) {
+  opts = opts || {};
+  const previewEl = opts.previewEl || null;
+  const onWarn = opts.onWarn || null;
+  const type = inferImageType(file);
+  if (!file || !type) throw new Error('请选择图片文件(文件名: ' + ((file && file.name) || '无') + ', 类型: ' + ((file && file.type) || '未知') + ')');
+  const errors = [];
+  const blob = await cacheFileBlob(file);
+  let originalDataUrl = null;
+  const getOriginal = async () => {
+    if (originalDataUrl) return originalDataUrl;
+    try { originalDataUrl = await blobToDataUrl(blob, type); return originalDataUrl; }
+    catch (e) { errors.push('原图读取(' + e.message + ')'); }
+    // 最后手段:预览图 src(可能是 data: 或 blob:)
+    if (previewEl && previewEl.src) {
+      if (previewEl.src.startsWith('data:')) { originalDataUrl = previewEl.src; return originalDataUrl; }
+      try {
+        const r = await fetch(previewEl.src);
+        originalDataUrl = await blobToDataUrl(await r.blob(), type);
+        return originalDataUrl;
+      } catch (e) { errors.push('预览图读取(' + e.message + ')'); }
     }
-    const c=document.createElement('canvas');
-    c.width=Math.max(1,Math.round(img.naturalWidth*scale)); c.height=Math.max(1,Math.round(img.naturalHeight*scale));
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    return c.toDataURL('image/jpeg', quality);
-  } finally { URL.revokeObjectURL(url); }
+    return null;
+  };
+  // 小图直接原图提交,不解码、不压缩(压缩只为减小体积)
+  if (blob.size <= 1500000) {
+    const d = await getOriginal();
+    if (d) return d;
+  }
+  // 大图:多路解码后 canvas 压缩
+  let drawable = null, dw = 0, dh = 0;
+  const tryDrawable = (d, w, h) => { if (d && w > 0 && h > 0) { drawable = d; dw = w; dh = h; return true; } return false; };
+  if (previewEl && previewEl.complete && previewEl.naturalWidth > 0) {
+    tryDrawable(previewEl, previewEl.naturalWidth, previewEl.naturalHeight);
+  }
+  if (!drawable && window.createImageBitmap) {
+    try {
+      let bmp;
+      try { bmp = await createImageBitmap(blob, {imageOrientation: 'from-image'}); }
+      catch (e1) { bmp = await createImageBitmap(blob); }
+      tryDrawable(bmp, bmp.width, bmp.height);
+    } catch (e) { errors.push('createImageBitmap(' + e.message + ')'); }
+  }
+  if (!drawable) {
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = await loadImageEl(url, 'Image/objectURL');
+      tryDrawable(img, img.naturalWidth, img.naturalHeight);
+    } catch (e) { errors.push(e.message); }
+    finally { if (!drawable) URL.revokeObjectURL(url); else setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  }
+  if (!drawable) {
+    const d = await getOriginal();
+    if (d) {
+      try {
+        const img = await loadImageEl(d, 'Image/dataURL');
+        tryDrawable(img, img.naturalWidth, img.naturalHeight);
+      } catch (e) { errors.push(e.message); }
+    }
+  }
+  if (drawable) {
+    try {
+      const scale = Math.min(1, maxSide / Math.max(dw, dh));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(dw * scale));
+      c.height = Math.max(1, Math.round(dh * scale));
+      const ctx = c.getContext('2d');
+      if (!ctx) throw new Error('canvas 2d context 不可用');
+      ctx.drawImage(drawable, 0, 0, c.width, c.height);
+      const out = c.toDataURL('image/jpeg', quality);
+      if (!out || !out.startsWith('data:image/') || out.length < 100) throw new Error('canvas 输出为空');
+      return out;
+    } catch (e) { errors.push('canvas压缩(' + e.message + ')'); }
+  }
+  // 压缩全失败:回退原图(服务端上限约12MB base64,原图<=8MB 可直接提交)
+  const d = await getOriginal();
+  if (d && d.length <= 11000000) {
+    if (onWarn) onWarn('参考图压缩失败,已回退原图提交(' + Math.round(blob.size/1024) + 'KB)');
+    console.warn('参考图压缩失败回退原图:', errors.join('; '));
+    return d;
+  }
+  throw new Error('参考图处理失败[' + file.name + ' ' + Math.round(file.size/1024) + 'KB ' + type + ']: ' + (errors.join('; ') || '未知原因') + '。请换一张 JPG/PNG 图片重试');
 }
 async function readJsonOrThrow(r, what) {
   let d=null; try { d=await r.json(); } catch(e) {}
@@ -1092,7 +1224,7 @@ $('#genBtn').onclick = async () => {
   try {
     if (refFile && !refSourceRel && !refSourcePath) {
       setProgress('genBar','genMsg',1,'正在压缩参考图…');
-      body.reference_image = await compressImageFile(refFile);
+      body.reference_image = await compressImageFile(refFile, 1280, 0.82, {previewEl: document.getElementById('refPreview'), onWarn: (m) => setProgress('genBar','genMsg',1,m)});
       body.ref_strength = parseFloat(document.getElementById('refStrength').value);
     }
     const payloadKb = Math.round(JSON.stringify(body).length/1024);
@@ -1991,6 +2123,7 @@ function fmtFileSize(n){if(n==null)return '';if(n<1024)return n+' B';if(n<104857
 function uploadDestText(charEl,modeEl,flow){const c=(charEl&&charEl.value||'').trim();const m=(modeEl&&modeEl.value||'').trim()||'daily';const d=new Date();const day=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');return (c&&c.toLowerCase()!=='none'&&c.toLowerCase()!=='generic')?('output/characters/'+c+'/'+m+'/'+day):('output/generic/'+(flow||'generate')+'/'+day);}
 async function matchSelectedFile(file, relEl, pathEl, hintEl, fileEl, opts){
   opts=opts||{};
+  cacheFileBlob(file); // 选图当下立即读入内存,避免之后 content URI 失效
   if(opts.preview){if(opts.preview.dataset.url)URL.revokeObjectURL(opts.preview.dataset.url);const u=URL.createObjectURL(file);opts.preview.dataset.url=u;opts.preview.src=u;opts.preview.style.display='block';}
   if(opts.info)opts.info.textContent='已选: '+file.name+' · '+fmtFileSize(file.size)+'（手机/浏览器只给文件名，不给原路径）';
   relEl.value=''; pathEl.value='';
@@ -2036,7 +2169,7 @@ const sourceRel=skillSourceRel.value.trim(),sourcePath=skillSourcePath.value.tri
 const character=skillCharacter.value.trim(),mode=skillMode.value.trim();
 let img=null;const f=skillImage.files[0];
 if(f&&skillImage.dataset.matchStatus==='multiple'&&!sourceRel&&!sourcePath){alert('该文件名有多个候选原图,请先在提示中点选原图,或填 source_rel/source_path');return;}
-try{if(f&&!sourceRel&&!sourcePath){skillStatus.textContent='正在压缩参考图…';img=await compressImageFile(f);}}catch(e){skillStatus.textContent='❌ '+e.message;return;}
+try{if(f&&!sourceRel&&!sourcePath){skillStatus.textContent='正在压缩参考图…';img=await compressImageFile(f,1280,0.82,{previewEl:skillPreview,onWarn:(m)=>{skillStatus.textContent=m;}});}}catch(e){skillStatus.textContent='❌ '+e.message;return;}
 let params=null;const ptxt=skillParams.value.trim();
 if(ptxt){try{params=JSON.parse(ptxt);}catch(e){alert('参数 JSON 无效: '+e.message);return;}}
 skillStatus.textContent='运行中…';skillResultImg.style.display='none';
