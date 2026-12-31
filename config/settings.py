@@ -203,6 +203,10 @@ class Settings:
         return self._env_str("AGNES_VISION_MODEL", "agnes-2.5-flash")
 
     @property
+    def agnes_video_model(self) -> str:
+        return self._env_str("AGNES_VIDEO_MODEL", "agnes-video-2.5-flash")
+
+    @property
     def pollinations_model(self) -> str:
         return self._env_str("POLLINATIONS_MODEL", "flux")
 
@@ -316,6 +320,7 @@ class Settings:
                 "AGNES_IMAGE_MODEL": self.agnes_image_model,
                 "AGNES_TEXT_MODEL": self.agnes_text_model,
                 "AGNES_VISION_MODEL": self.agnes_vision_model,
+                "AGNES_VIDEO_MODEL": self.agnes_video_model,
             },
             "pollinations": {
                 "POLLINATIONS_API_KEY": self.pollinations_api_key,

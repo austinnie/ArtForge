@@ -53,6 +53,7 @@ class VideoGenerator:
 
         self._video_engine = None
         self._video_engine_provider = None
+        self._video_engine_error = ""
         self._init_video_engine()
 
         logger.info("VideoGenerator 初始化完成")
@@ -97,10 +98,18 @@ class VideoGenerator:
 
             if engine_name == "agnes":
                 config = {
-                    "AGNES_API_KEY": settings.agnes_api_key,
-                    "AGNES_BASE_URL": settings.agnes_base_url,
-                    "AGNES_VIDEO_MODEL": settings.agnes_video_model,
+                    "AGNES_API_KEY": (getattr(settings, "agnes_api_key", None)
+                                      or os.getenv("AGNES_API_KEY")),
+                    "AGNES_BASE_URL": (getattr(settings, "agnes_base_url", None)
+                                       or os.getenv("AGNES_BASE_URL")
+                                       or "https://apihub.agnes-ai.com/v1"),
+                    "AGNES_VIDEO_MODEL": (
+                        getattr(settings, "agnes_video_model", None)
+                        or os.getenv("AGNES_VIDEO_MODEL")
+                        or "agnes-video-2.5-flash"),
                 }
+                if not config["AGNES_API_KEY"]:
+                    raise RuntimeError("未设置 AGNES_API_KEY（.env）")
             else:
                 logger.warning(f"⚠️ 不支持的视频引擎: {engine_name}")
                 return
@@ -111,6 +120,7 @@ class VideoGenerator:
         except Exception as e:
             logger.warning(f"⚠️ 视频引擎初始化失败: {e}")
             self._video_engine = None
+            self._video_engine_error = f"{type(e).__name__}: {e}"
 
     # ==================== 视频生成 ====================
 

@@ -3428,8 +3428,12 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                               "segment_duration": 10,
                               "video_width": width, "video_height": height})
         if not getattr(gen, "_video_engine", None):
-            raise RuntimeError("Agnes 视频引擎不可用:请检查 .env 的 "
-                               "AGNES_API_KEY / AGNES_VIDEO_MODEL 后重启 PWA")
+            raise RuntimeError("Agnes 视频引擎不可用:"
+                               + (getattr(gen, "_video_engine_error", "")
+                                  or "未知初始化错误")
+                               + "。请检查 .env 的 AGNES_API_KEY"
+                               "（AGNES_VIDEO_MODEL 可省略,默认"
+                               " agnes-video-2.5-flash）后重启 PWA")
         seg_files, failed = [], []
         for i, shot in enumerate(shots):
             P(32 + int(55 * i / len(shots)),
@@ -3576,8 +3580,12 @@ async def _run_video(tid: str, req: VideoRequest):
             })
             if not getattr(gen, "_video_engine", None):
                 raise RuntimeError(
-                    "Agnes 视频引擎不可用:请检查 .env 的 AGNES_API_KEY / "
-                    "AGNES_VIDEO_MODEL 配置后重启 PWA")
+                    "Agnes 视频引擎不可用:"
+                    + (getattr(gen, "_video_engine_error", "")
+                       or "未知初始化错误")
+                    + "。请检查 .env 的 AGNES_API_KEY"
+                    "（AGNES_VIDEO_MODEL 可省略,默认"
+                    " agnes-video-2.5-flash）后重启 PWA")
             # 捕获引擎日志映射段进度
             class _H(logging.Handler):
                 def emit(self, record):
