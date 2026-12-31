@@ -711,7 +711,7 @@
   <div class="field"><label><input type="checkbox" id="vAllowPaid"> 允许付费方案（fal.ai / Replicate,有 Key 才启用）</label></div>
   <div class="field"><button type="button" onclick="loadVideoProviders()">刷新方案状态</button>
     <div id="vProviders" style="font-size:13px;color:#666;word-break:break-all;margin-top:6px"></div></div>
-  <div class="field"><label><input type="checkbox" id="vBgm" checked> ffmpeg 兜底时加 BGM（assets/music 随机一首）</label></div>
+  <div class="field"><label><input type="checkbox" id="vBgm" checked> 生成视频加 BGM（默认开；云端无声时自动混入 assets/music 随机一首，关则静音轨）</label></div>
   <div class="field"><label>模式</label>
     <select id="vMode" onchange="toggleVideoMode()">
       <option value="manual">手动（提示词/时长/段数）</option>
@@ -2416,7 +2416,7 @@ async function submitVideoBody(body) {
       vid.src = url;
       const cap = document.createElement('div');
       cap.style.cssText = 'font-size:13px;color:#888;word-break:break-all;margin-top:6px';
-      cap.textContent = [res.engine ? '引擎:'+res.engine : '', res.fallback_reason ? '兜底原因:'+res.fallback_reason : '', res.bgm_name ? 'BGM:'+res.bgm_name : '', res.character && res.character!=='none' ? '主角:'+res.character : '',
+      cap.textContent = [res.engine ? '引擎:'+res.engine : '', res.fallback_reason ? '兜底原因:'+res.fallback_reason : '', res.bgm_name ? 'BGM:'+res.bgm_name : '', res.audio_status ? '音频:'+res.audio_status : '', res.character && res.character!=='none' ? '主角:'+res.character : '',
         res.character2 && res.character2!=='none' ? '第二人物:'+res.character2 : '',
         res.duration ? res.duration+'秒' : '',
         res.segments ? res.segments+'段' : '',

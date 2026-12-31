@@ -97,7 +97,7 @@ def _install_conn_reset_handler():
             loop.default_exception_handler(context)
     loop.set_exception_handler(_handler)
 
-BUILD_ID = "20261231-submit25"
+BUILD_ID = "20261231-submit26"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -3160,7 +3160,7 @@ class VideoRequest(BaseModel):
     engine: str = "auto"             # auto/agent 多方案路由 / bigmodel/agnes/magichour/fal/replicate/ffmpeg
     strategy: str = "free_first"     # free_first 免费优先 / balanced / quality 质量优先
     allow_paid: bool = False         # fal/Replicate 付费方案须勾选才启用
-    bgm: bool = True                 # ffmpeg 兜底时加 BGM(assets/music 随机)
+    bgm: bool = True                 # 默认加 BGM:云端无声时自动混入 assets/music
     story: str = ""                  # 故事文本(故事模式)
     shots: Optional[List[VideoShot]] = None  # 已编辑分镜表;空=任务内自动拆
     client_request_id: Optional[str] = None
@@ -3599,9 +3599,62 @@ def _mux_bgm(video_path, bgm_enabled=True):
                 _t.sleep(1)
         logger.warning(f"BGM 替换被占用,保留带BGM文件交付: {tmp}")
         return bgm.name, tmp
+    logger.warning("BGM 混音失败: "
+                   + r.stderr.decode("utf-8", "ignore")[-500:])
     try: tmp.unlink()
     except Exception: pass
     return "", Path(video_path)
+
+def _probe_has_audio(path):
+    """ffprobe 查是否有音频流;失败返回 False 并记日志。"""
+    import subprocess, json as _json
+    try:
+        r = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a",
+             "-show_entries", "stream=codec_type", "-of", "json", str(path)],
+            capture_output=True, timeout=30)
+        data = _json.loads(r.stdout.decode("utf-8", "ignore") or "{}")
+        return bool(data.get("streams"))
+    except Exception as e:
+        logger.warning(f"ffprobe 音频流校验失败 {path}: {e}")
+        return False
+
+def _ensure_audio(video_path, bgm_enabled=True):
+    """交付前保证有音频流:已有音频保留;无音频且 BGM 开则混入随机 BGM;
+    BGM 关/无音乐/混音失败则加静音 AAC 轨。返回 (bgm_name, path, status)。"""
+    video_path = Path(video_path)
+    if _probe_has_audio(video_path):
+        return "", video_path, "已有音频流"
+    if bgm_enabled:
+        bgm_name, out = _mux_bgm(video_path, True)
+        if bgm_name and _probe_has_audio(out):
+            return bgm_name, out, f"已混入 BGM:{bgm_name}"
+        logger.warning(f"BGM 未混入 {video_path.name},改加静音轨")
+    import subprocess
+    import uuid as _uuid
+    tmp = video_path.with_suffix(f".silent-{_uuid.uuid4().hex[:8]}.mp4")
+    dur = _probe_duration(video_path) or 5
+    r = subprocess.run(
+        ["ffmpeg", "-y", "-i", str(video_path),
+         "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+         "-t", f"{dur:.3f}", "-map", "0:v:0", "-map", "1:a:0",
+         "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest", str(tmp)],
+        capture_output=True, timeout=300)
+    if r.returncode == 0 and tmp.exists() and tmp.stat().st_size > 0 \
+            and _probe_has_audio(tmp):
+        import time as _t
+        for _ in range(5):
+            try:
+                tmp.replace(video_path)
+                return "", video_path, "无 BGM,已加静音音频轨"
+            except OSError:
+                _t.sleep(1)
+        return "", tmp, "无 BGM,已加静音音频轨(原文件被占用,交付新文件)"
+    logger.warning("静音轨添加失败: "
+                   + r.stderr.decode("utf-8", "ignore")[-500:])
+    try: tmp.unlink()
+    except Exception: pass
+    return "", video_path, "⚠️无音频流且补轨失败"
 
 def _video_fallback_worthy(e) -> bool:
     """Agnes 队列满/超时/引擎不可用/503 等失败值得切 ffmpeg。"""
@@ -4032,15 +4085,18 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         if not _merge_mp4_reencode(seg_files, final, seg_targets, width, height):
             warnings.append("合并失败,已交付第一段视频,各段在 segments 目录")
             _sh.copyfile(seg_files[0], final)
-        if "ffmpeg" in str(t.get("engine") or ""):
-            bgm_name, final = _mux_bgm(final, req.bgm)
-            if bgm_name:
-                warnings.append(f"ffmpeg 兜底 BGM:{bgm_name}")
-        return shots, source, total, final, kf_paths, failed, work
+        # BigModel 默认 with_audio=0、合并 concat a=0:云端成片常无音频流。
+        # 不再只 ffmpeg 兜底才加 BGM,所有引擎交付前统一补音频。
+        P(95, "检查音频流并混入 BGM…")
+        bgm_name, final, audio_status = _ensure_audio(final, req.bgm)
+        warnings.append(audio_status)
+        return (shots, source, total, final, kf_paths, failed, work,
+                bgm_name, audio_status)
 
     loop = asyncio.get_running_loop()
     try:
-        shots, source, total, final, kf_paths, failed, work = \
+        (shots, source, total, final, kf_paths, failed, work,
+         bgm_name, audio_status) = \
             await asyncio.wait_for(loop.run_in_executor(None, _do),
                                    timeout=29 * 60)
     except asyncio.TimeoutError:
@@ -4055,6 +4111,7 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         "allow_paid": req.allow_paid,
         "agent_plan": t.get("agent_plan"),
         "agent_decisions": t.get("agent_decisions") or [], "bgm": req.bgm,
+        "bgm_name": bgm_name, "audio_status": audio_status,
         "fallback_reason": t.get("fallback_reason"),
         "ref_strength": req.ref_strength,
         "keep_pose": req.keep_pose, "character": req.character,
@@ -4410,6 +4467,9 @@ async def _run_video(tid: str, req: VideoRequest):
             path = (PROJECT_ROOT / path).resolve()
         if not path.exists() or path.stat().st_size == 0:
             raise RuntimeError("视频生成返回成功但未找到 MP4 文件: " + str(path))
+        bgm_name, path, audio_status = _ensure_audio(path, req.bgm)
+        if not bgm_name:
+            bgm_name = data.get("bgm") or ""
         actual_segments = int(data.get("segments") or segments)
         base = f"video_{req.character}" if req.character != "none" else "video"
         t["result"] = {
@@ -4425,12 +4485,13 @@ async def _run_video(tid: str, req: VideoRequest):
         "allow_paid": req.allow_paid,
         "agent_plan": t.get("agent_plan"),
         "agent_decisions": t.get("agent_decisions") or [], "bgm": req.bgm,
-            "bgm_name": data.get("bgm") or "",
+            "bgm_name": bgm_name, "audio_status": audio_status,
             "fallback_reason": data.get("fallback_reason")
                                or t.get("fallback_reason"),
             "warnings": ([f"Agnes 失败已切 ffmpeg Ken Burns 兜底: "
                           f"{data.get('fallback_reason')}"]
-                         if data.get("fallback_reason") else []),
+                         if data.get("fallback_reason") else [])
+                        + [audio_status],
             "ref_source": ref_source, "ref_strength": req.ref_strength,
             "keep_pose": req.keep_pose,
             "video_path": str(path), "video_name": path.name,
