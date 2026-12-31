@@ -1,0 +1,19 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+pubspec.lock
+
+# 平台目录由 flutter create 生成（见 README.md），生成后按需决定是否入库；
+# 下面只忽略其中的构建产物，不忽略目录本身。
+android/.gradle/
+android/local.properties
+windows/flutter/ephemeral/
+web/.dart_tool/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
