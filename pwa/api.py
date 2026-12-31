@@ -97,7 +97,7 @@ def _install_conn_reset_handler():
             loop.default_exception_handler(context)
     loop.set_exception_handler(_handler)
 
-BUILD_ID = "20261231-submit34"
+BUILD_ID = "20261231-submit37"
 
 # 引擎规则(2026-12-31 用户决定):文生图可选 API,图生图固定 Agnes。
 TEXT_ENGINES = ("agnes", "pollinations", "bigmodel", "cloudflare")
@@ -163,6 +163,9 @@ def _safety_dict(info=None, hit_count=None):
         "status": status,
         "hits": hit_count,
         "hit_count": hit_count,
+        "real_person": bool((info or {}).get("real_person", False)),
+        "chain": (info or {}).get("chain", ""),
+        "character_chain": (info or {}).get("character_chain", ""),
     }
 
 def _merge_safety(prev, info):
@@ -173,7 +176,27 @@ def _merge_safety(prev, info):
         if isinstance(prev_hits, (list, tuple)):
             prev_hits = len(prev_hits)
     new_hits = (info or {}).get("hit_count", 0) or 0
-    return _safety_dict(info, hit_count=int(prev_hits) + int(new_hits))
+    merged = _safety_dict(info, hit_count=int(prev_hits) + int(new_hits))
+    if isinstance(prev, dict):
+        for _k in ("real_person", "chain", "character_chain"):
+            if prev.get(_k) and not merged.get(_k):
+                merged[_k] = prev[_k]
+    return merged
+
+def _character_real(*names):
+    """submit37:按 profile origin 判定真人链路;异常 fail-closed 按真人。"""
+    try:
+        from core.safety import characters_real_person
+        return characters_real_person(*names, root=PROJECT_ROOT)
+    except Exception:
+        return True
+
+def _character_chain(*names):
+    try:
+        from core.safety import characters_chain_label
+        return characters_chain_label(*names, root=PROJECT_ROOT)
+    except Exception:
+        return "人物来源判定失败,按真人链路"
 
 def _gate_text(text, style="", subject="", real_person=False):
     """统一门:返回 (处理后文本, info)。拦截/异常 fail-closed 抛错,不静默放行。"""
@@ -883,10 +906,14 @@ async def _run_generate(tid: str, req: GenerateRequest):
             "poem text, red seal, watermark, logo, letters, words"
         )
 
+        _gen_real = bool(req.reference_image or req.source_rel
+                         or req.source_path
+                         or _character_real(req.character))
         prompt, _safety_info = _gate_text(
             prompt, style=detail.get("style", ""),
-            subject=detail.get("subject", ""),
-            real_person=bool(req.character and req.character != "none"))
+            subject=f"{detail.get('subject', '')} {req.category or ''}",
+            real_person=_gen_real)
+        _safety_info["character_chain"] = _character_chain(req.character)
         _check_hard_only(negative, "negative")
         t["safety"] = _safety_dict(_safety_info)
         P(8, "prompt 就绪 · " + t["safety"]["status"]
@@ -942,7 +969,7 @@ async def _run_generate(tid: str, req: GenerateRequest):
                     ref_prompt = ("严格保留参考图的人物、脸、姿态、服装和场景构图,"
                                   "只按以下风格重新渲染,不要改变场景不要添加无关物体: " + prompt)
                     # 参考图前缀拼接后整体再过统一门(锁脸=真人链路)
-                    ref_prompt, _ri = _gate_text(ref_prompt, real_person=True)
+                    ref_prompt, _ri = _gate_text(ref_prompt, real_person=_gen_real)
                     _ref_safety.update(_ri)
                     r = gen.generate_from_image(
                         ref_prompt, [ref_path],
@@ -1415,7 +1442,7 @@ async def _run_pipeline(tid: str, req: PipelineRequest):
                 negative = builder.get_negative() + (
                     ", calligraphy, text, chinese characters, seal, stamp, signature, watermark")
                 prompt, _si = _gate_text(prompt, style=detail.get("style", ""),
-                                         subject=detail.get("subject", ""))
+                                         subject=f"{detail.get('subject', '')} {req.category or ''}")
                 _check_hard_only(negative, "negative")
                 safety = _merge_safety(safety, _si)
                 t["safety"] = safety
@@ -1905,7 +1932,7 @@ async def _run_batch(tid: str, req: BatchRequest):
                         "poem text, red seal, watermark, logo, letters, words")
                     full_prompt, _si = _gate_text(
                         full_prompt, style=detail.get("style", ""),
-                        subject=detail.get("subject", ""))
+                        subject=f"{detail.get('subject', '')} {req.category or ''}")
                     _check_hard_only(negative, "negative")
                     safety = _merge_safety(safety, _si)
                     t["safety"] = safety
@@ -2193,10 +2220,12 @@ async def _run_skill(tid, req):
     tmp_ctx = None
     try:
         t["status"] = "running"; t["progress"] = 10; t["message"] = "运行中…"
-        # Skills 入口 prompt 过统一门(带图/人物=真人链路;敏感 skill 拦截在第3层 markflow)
+        # Skills 入口 prompt 过统一门(submit37:带任意图=真人输入;
+        # 人物包按 origin,虚构人物走虚构链路;敏感 skill 拦截在 markflow)
         _real = bool(req.image or req.source_rel or req.source_path
-                     or (req.character and req.character != "none"))
+                     or _character_real(req.character))
         _gated_prompt, _si = _gate_text(req.prompt or "", real_person=_real)
+        _si["character_chain"] = _character_chain(req.character)
         safety = _safety_dict(_si)
         t["safety"] = safety
         # 原图就地 / 输出目录统一解析(同 _run_generate)
@@ -2319,14 +2348,17 @@ def list_characters():
             profile = cr.resolve_character(name, root=PROJECT_ROOT)
         except Exception as e:
             items.append({"name": name, "label": name, "status": "error",
-                          "error": str(e), "output_dirs": {}})
+                          "origin": "real", "error": str(e), "output_dirs": {}})
             continue
         output_dirs = {}
         for mode in cr.OUTPUT_MODES:
             d = cr.output_dir(profile, mode, root=PROJECT_ROOT)
             output_dirs[mode] = str(d.relative_to(PROJECT_ROOT)).replace("\\", "/")
         items.append({"name": profile.name, "label": profile.label,
-                      "status": profile.status, "output_dirs": output_dirs})
+                      "status": profile.status,
+                      "origin": getattr(profile, "origin", "real"),
+                      "chain": getattr(profile, "chain_label", ""),
+                      "output_dirs": output_dirs})
     return {"characters": items, "modes": list(HEROINE_MODES), "manga": True, "video": True}
 
 
@@ -3116,7 +3148,9 @@ async def heroine(req: HeroineRequest):
     out = cr.output_dir(profile, req.mode, root=PROJECT_ROOT)
     return {"task_id": tid, "build": BUILD_ID, "status": "pending",
             "character": profile.name, "mode": req.mode,
-            "safety": _safety_dict(),
+            "origin": getattr(profile, "origin", "real"),
+            "safety": {**_safety_dict(),
+                       "character_chain": _character_chain(profile.name)},
             "output_dir": str(out)}
 
 @app.get("/api/heroine/task/{task_id}")
@@ -3187,7 +3221,9 @@ async def manga(req: MangaRequest):
     return {"task_id": tid, "build": BUILD_ID, "status": "pending",
             "character": req.character, "character2": req.character2,
             "pages": req.pages, "output_dir": str(out),
-            "safety": _manga_safety_status()}
+            "safety": {**_manga_safety_status(),
+                       "character_chain": _character_chain(
+                           req.character, req.character2)}}
 
 @app.get("/api/manga/task/{task_id}")
 def manga_status(task_id: str):
@@ -3367,7 +3403,9 @@ async def _run_manga(tid: str, req: MangaRequest):
             "theme": ((script_info.get("safety") or {}).get("display_theme")
                       or script_info.get("theme") or req.theme),
             "safety": {**_manga_safety_status(),
-                       **(script_info.get("safety") or {})},
+                       **(script_info.get("safety") or {}),
+                       "character_chain": _character_chain(
+                           req.character, req.character2)},
             "title": script_info.get("title") or req.title,
             "episode": script_info.get("episode"),
             "episode_title": script_info.get("episode_title"),
@@ -3687,7 +3725,7 @@ def _safe_video_text_info(text, real_person=True):
             raise
         raise RuntimeError(f"视频文本敏感过滤异常,已 fail-closed 拒绝生成: {e}") from e
 
-def _normalize_shots(raw, target_duration: int = 0):
+def _normalize_shots(raw, target_duration: int = 0, real_person=True):
     """规范化分镜:每镜头 3-10 秒,最多 6 镜头,总时长<=60;目标时长按比例缩放。"""
     shots = []
     for x in (raw or [])[:6]:
@@ -3704,7 +3742,7 @@ def _normalize_shots(raw, target_duration: int = 0):
             _raw = str(x.get(_k) or "").strip()
             if _k == "camera" and not _raw:
                 _raw = "镜头平稳"
-            _clean, _info = _safe_video_text_info(_raw)
+            _clean, _info = _safe_video_text_info(_raw, real_person=real_person)
             _fields[_k] = _clean[:_lim]
             _hits += int(_info.get("hit_count", 0) or 0)
         shots.append({
@@ -3742,13 +3780,13 @@ def _normalize_shots(raw, target_duration: int = 0):
         shots.pop()
     return shots
 
-def _fallback_shots(story: str, target_duration: int = 0):
+def _fallback_shots(story: str, target_duration: int = 0, real_person=True):
     """LLM 不可用时本地分镜:只取每段对应子句,不把整句原样传每镜头。
 
     子句先过敏感词改写(酒店->大堂喝茶、温泉->小镇休息区等),每镜头
     配不同阶段模板(出发/途中/到达休息/收尾),场景/首尾帧各不相同。
     """
-    text = _safe_video_text(story).split("日常公共休闲场景")[0]
+    text = _safe_video_text(story, real_person=real_person).split("日常公共休闲场景")[0]
     # 先按句、再按子句拆,保证每镜头只拿到自己那一段
     clauses = [x.strip() for x in re.split(r"[。！？!?；;\n，,、]+", text)
                if x.strip() and "日常公共休闲场景" not in x]
@@ -3782,10 +3820,14 @@ def _fallback_shots(story: str, target_duration: int = 0):
     return _normalize_shots(raw, target_duration)
 
 def _plan_storyboard(story: str, character: str, aspect: str,
-                     target_duration: int = 0, character2: str = "none"):
+                     target_duration: int = 0, character2: str = "none",
+                     real_person=None):
     """Agnes text 拆分镜;失败回退按句拆分并带 warning。返回 (shots, source, warning)。"""
+    if real_person is None:
+        real_person = _character_real(character, character2)
     # 故事原文先过门;硬黑名单/fail-closed 在此抛错,不进 LLM 回退
-    story = _safe_video_text(str(story or "").strip())[:3000]
+    story = _safe_video_text(str(story or "").strip(),
+                             real_person=real_person)[:3000]
     if not story:
         raise ValueError("故事为空")
     try:
@@ -3804,7 +3846,10 @@ def _plan_storyboard(story: str, character: str, aspect: str,
               if character2 != "none" else
               "人物全程同一人、单人出镜、服装场景连贯;相邻镜头首尾姿态衔接")
              + "(上一镜头尾帧≈下一镜头首帧,换场景时在 scene 写明)。"
-             "只写日常公共休闲场景:酒店只写大堂入住/休息区喝茶,温泉只写小镇散步/足汤休息区,""服装得体完整,温馨自然互动。动作要具体可拍(肢体动作+方向+速度),镜头运动具体"
+             + ("只写日常公共休闲场景:酒店只写大堂入住/休息区喝茶,温泉只写小镇散步/足汤休息区,服装得体完整,温馨自然互动。"
+              if real_person else
+              "虚构人物:可写克制的艺术画氛围与场景,文字含蓄不露骨,温馨自然互动。")
+             + "动作要具体可拍(肢体动作+方向+速度),镜头运动具体"
              "(推/拉/摇/跟/固定)。优雅得体、美而不色情,无文字字幕。"
              '输出格式:{"shots":[{"duration":5,"action":"...","camera":"...",'
              '"scene":"...","start_keyframe":"首帧画面描述",'
@@ -3813,13 +3858,13 @@ def _plan_storyboard(story: str, character: str, aspect: str,
         text = _call_llm_scene(client, messages, timeout=60)
         m = re.search(r"\{.*\}", text, re.S)
         data = json.loads(m.group(0)) if m else {}
-        shots = _normalize_shots(data.get("shots"), target_duration)
+        shots = _normalize_shots(data.get("shots"), target_duration, real_person=real_person)
         return shots, "llm", ""
     except Exception as e:
         if "黑名单" in str(e) or "fail-closed" in str(e):
             raise  # 安全拦截不回退本地分镜绕过
         logger.warning(f"故事分镜 LLM 失败,回退按句拆分: {e}")
-        return (_fallback_shots(story, target_duration), "fallback",
+        return (_fallback_shots(story, target_duration, real_person=real_person), "fallback",
                 f"大模型分镜失败({e}),已按故事句子自动拆分,可在分镜表修改")
 
 @app.post("/api/video/storyboard")
@@ -3850,8 +3895,9 @@ async def video_storyboard(req: StoryboardRequest):
             "character2": character2,
             "aspect": req.aspect, "shots": shots, "source": source,
             "warning": warning,
-            "safety": _safety_dict(hit_count=sum(
+            "safety": {**_safety_dict(hit_count=sum(
                 int(x.get("safety_hits", 0) or 0) for x in shots)),
+                       "character_chain": _character_chain(character, character2)},
             "total_duration": sum(x["duration"] for x in shots)}
 
 
@@ -4086,15 +4132,20 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
     def _do_inner():
         import shutil as _sh
         from PIL import Image as PILImage
+        _video_real = bool(req.reference_image or req.reference_image2
+                           or _character_real(req.character, req.character2))
+        t["safety"] = {**_safety_dict(),
+                       "character_chain": _character_chain(
+                           req.character, req.character2)}
         if req.shots:
             shots = _normalize_shots([x.model_dump() for x in req.shots],
-                                     0)
+                                     0, real_person=_video_real)
             source = "edited"
         else:
             P(5, "大模型拆分镜中…")
             shots, source, warn = _plan_storyboard(
                 req.story, req.character, req.aspect, req.duration,
-                req.character2)
+                req.character2, real_person=_video_real)
             if warn:
                 warnings.append(warn)
         total = sum(x["duration"] for x in shots)
@@ -4127,7 +4178,7 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
             profiles[idx] = resolve_character(cname, root=PROJECT_ROOT)
             if base_refs[idx] is None:
                 refs = select_refs(profiles[idx],
-                                   scene=_safe_video_text(req.story), outfit="",
+                                   scene=_safe_video_text(req.story, real_person=_video_real), outfit="",
                                    count=1)
                 if not refs:
                     raise RuntimeError(f"人物 {cname} 没有可用参考图")
@@ -4189,7 +4240,7 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                                 + "不要室内瑜伽姿态,不要复制参考图的"
                                   "室内背景和服装,除非分镜明确要求瑜伽。")
                       + identity)
-            prompt, _ki = _gate_text(prompt, real_person=True)
+            prompt, _ki = _gate_text(prompt, real_person=_video_real)
             t["safety"] = _merge_safety(t.get("safety"), _ki)
             logger.info(f"[keyframe {label}] strength="
                         f"{_video_img_strength(req)} prompt={prompt[:220]}")
@@ -4299,7 +4350,7 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                       + f"尾帧画面「{shot['end_keyframe']}」,动作连贯完整,"
                       + solo + identity
                       + "画面连贯,无文字无水印无字幕。")
-            prompt, _spi = _gate_text(prompt, real_person=True)
+            prompt, _spi = _gate_text(prompt, real_person=_video_real)
             t["safety"] = _merge_safety(t.get("safety"), _spi)
             dst = seg_dir / f"segment_{i+1:02d}.mp4"
             pair = [x for x in (shot["start_keyframe_path"],
@@ -4453,7 +4504,10 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         "ref_strength": req.ref_strength,
         "keep_pose": req.keep_pose, "character": req.character,
         "character2": req.character2,
-        "story": _safe_video_text(req.story),
+        "story": _safe_video_text(req.story, real_person=bool(
+            req.reference_image or req.reference_image2
+            or _character_real(req.character, req.character2))),
+        "character_chain": _character_chain(req.character, req.character2),
         "safety": _merge_safety(
             t.get("safety"),
             {"hit_count": sum(int(x.get("safety_hits", 0) or 0)
@@ -4519,8 +4573,12 @@ async def _run_video(tid: str, req: VideoRequest):
                     ref_imgs[idx] = PILImage.open(
                         io.BytesIO(raw)).convert("RGB")
                     ref_source = "upload"
-            _scene_clean, _sci = _safe_video_text_info(req.scene)
-            _prompt_clean, _pri = _safe_video_text_info(req.prompt)
+            _video_real = bool(req.reference_image or req.reference_image2
+                               or _character_real(req.character, req.character2))
+            _scene_clean, _sci = _safe_video_text_info(
+                req.scene, real_person=_video_real)
+            _prompt_clean, _pri = _safe_video_text_info(
+                req.prompt, real_person=_video_real)
             t["safety"] = _merge_safety(
                 _merge_safety(t.get("safety"), _sci), _pri)
             prompt = "，".join(x for x in (_scene_clean, _prompt_clean) if x)
@@ -4588,7 +4646,7 @@ async def _run_video(tid: str, req: VideoRequest):
                                    + identity
                                    + "。场景:" + (_scene_clean or "与视频一致")
                                    + "。画面:" + prompt,
-                                   real_person=True)[0], paths,
+                                   real_person=_video_real)[0], paths,
                         strength=_video_img_strength(req), engine="agnes")
                     kp = (r.get("result") or {}).get("image_path") \
                         if isinstance(r, dict) else None
@@ -4625,7 +4683,7 @@ async def _run_video(tid: str, req: VideoRequest):
                                 _gate_text(duo + identity + "。场景:"
                                            + (_scene_clean or "与视频一致")
                                            + "。画面:" + prompt,
-                                           real_person=True)[0], paths,
+                                           real_person=_video_real)[0], paths,
                                 strength=_video_img_strength(req),
                                 engine="agnes")
                         kp = (r.get("result") or {}).get("image_path") \
@@ -4662,7 +4720,7 @@ async def _run_video(tid: str, req: VideoRequest):
             else:
                 ref_img = None
             prompt += "。画面连贯,镜头运动平稳,无文字无水印无字幕。"
-            prompt, _fpi = _gate_text(prompt, real_person=True)
+            prompt, _fpi = _gate_text(prompt, real_person=_video_real)
             t["safety"] = _merge_safety(t.get("safety"), _fpi)
             # ffmpeg 手动引擎:参考图/keyframe 推拉摇移;无图先文生图一张
             def _ffmpeg_manual(reason=""):
@@ -4846,7 +4904,11 @@ async def _run_video(tid: str, req: VideoRequest):
         t["result"] = {
             "character": req.character, "character2": req.character2,
             "prompt": prompt,
-            "scene": _safe_video_text(req.scene), "aspect": req.aspect,
+            "scene": _safe_video_text(req.scene, real_person=bool(
+                req.reference_image or req.reference_image2
+                or _character_real(req.character, req.character2))),
+            "character_chain": _character_chain(req.character, req.character2),
+            "aspect": req.aspect,
             "safety": t.get("safety") or _safety_dict(),
             "width": width, "height": height,
             "duration": data.get("duration", total_duration),
@@ -4932,12 +4994,16 @@ async def _run_heroine(tid: str, req: HeroineRequest):
             history = load_history(history_path)
             new_keys = []
             count = max(1, min(req.count, 12))
-            # 用户 scene/outfit 先过统一门(真人锁脸 real_person=True);
+            # 用户 scene/outfit 先过统一门(submit37:按人物 origin,
+            # heroine/male/linxiaoman 真人,虚构人物/none 虚构);
             # LLM 场景词过滤(_forbidden_reason 等)在规划内保留
+            _hero_real = bool(getattr(profile, "real_person", True))
+            logger.info(f"[heroine] {getattr(profile, 'chain_label', profile.name)}")
             custom_scene, _hsi = _gate_text(
-                (req.scene or "").strip(), real_person=True)
+                (req.scene or "").strip(), real_person=_hero_real)
             custom_outfit, _hoi = _gate_text(
-                (req.outfit or "").strip(), real_person=True)
+                (req.outfit or "").strip(), real_person=_hero_real)
+            _hsi["character_chain"] = _character_chain(profile.name)
             safety = _merge_safety(_merge_safety(None, _hsi), _hoi)
             t["safety"] = safety
             is_custom = bool(custom_scene or custom_outfit)
@@ -5028,8 +5094,8 @@ async def _run_heroine(tid: str, req: HeroineRequest):
             errors = []
             for i, (cat, scene, outfit) in enumerate(picks):
               try:
-                scene, _psi = _gate_text(scene or "", real_person=True)
-                outfit, _poi = _gate_text(outfit or "", real_person=True)
+                scene, _psi = _gate_text(scene or "", real_person=_hero_real)
+                outfit, _poi = _gate_text(outfit or "", real_person=_hero_real)
                 safety = _merge_safety(
                     _merge_safety(safety, _psi), _poi)
                 t["safety"] = safety
@@ -5059,7 +5125,7 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                               + build_solo_prompt(profile, scene=scene,
                                                   outfit=outfit_text)
                               + priority + solo)
-                    prompt, _fhi = _gate_text(prompt, real_person=True)
+                    prompt, _fhi = _gate_text(prompt, real_person=_hero_real)
                     safety = _merge_safety(safety, _fhi); t["safety"] = safety
                     eff_strength = _custom_strength(
                         req.strength, bool(custom_scene))
@@ -5101,7 +5167,7 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                         prompt = (solo + build_solo_prompt(
                             profile, scene=f"{tpl.stem}姿态,{scene}",
                             outfit=outfit) + solo)
-                    prompt, _thi = _gate_text(prompt, real_person=True)
+                    prompt, _thi = _gate_text(prompt, real_person=_hero_real)
                     safety = _merge_safety(safety, _thi); t["safety"] = safety
                     if images_in:
                         r = gen.generate_from_image(
@@ -5135,6 +5201,8 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                 raise RuntimeError("女主生成全部失败: " + "; ".join(errors))
             return {"images": images, "output_dir": str(out),
                     "character": profile.name, "mode": mode, "seed": seed,
+                    "origin": getattr(profile, "origin", "real"),
+                    "character_chain": _character_chain(profile.name),
                     "engine": actual_engine,
                     "engine_requested": req.engine,
                     "warnings": warnings,
