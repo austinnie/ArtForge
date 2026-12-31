@@ -1,6 +1,6 @@
 """
 ArtForge Tkinter GUI（桌面版 - 支持多选批量生成）
-用法: python run_gui_tk.py
+用法: python run_gui_Tkinter.py
 """
 from __future__ import annotations
 import os
@@ -9,6 +9,7 @@ import threading
 import subprocess
 from pathlib import Path
 from datetime import datetime
+import tkinter as tk
 from tkinter import (
     Tk, ttk, StringVar, IntVar, BooleanVar,
     Frame, Label, Button, Text, Canvas, Scrollbar,
@@ -62,6 +63,44 @@ LANGUAGES = {
     "japanese": "日文",
 }
 ENGINES = ["pollinations", "agnes", "siliconflow"]
+CHARACTER_MODES = ["daily", "painting", "pose", "portrait"]
+
+def _load_character_options():
+    """人物下拉数据源: scripts.character_resolver(统一目录+旧路径 fallback)。"""
+    try:
+        scripts_dir = str(PROJECT_ROOT / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        from character_resolver import available_characters, resolve_character
+        options = []
+        for name in available_characters(PROJECT_ROOT):
+            if name == "none":
+                options.append(("none [none] 不锁人物", "none"))
+                continue
+            try:
+                profile = resolve_character(name, root=PROJECT_ROOT)
+                options.append((f"{name} [{profile.status}] {profile.label}", name))
+            except Exception:
+                options.append((name, name))
+        return options
+    except Exception as e:
+        print(f"⚠️ 加载人物列表失败: {e}")
+        return [("none [none] 不锁人物", "none"), ("heroine [ready] 女主", "heroine")]
+
+def _character_output_dir(character: str, mode: str) -> Path:
+    """统一输出目录 output/characters/<name>/<mode>/<date>(none 走 generic)。"""
+    try:
+        scripts_dir = str(PROJECT_ROOT / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        from character_resolver import output_dir, resolve_character
+        return output_dir(resolve_character(character, root=PROJECT_ROOT),
+                          mode, root=PROJECT_ROOT)
+    except Exception:
+        day = datetime.now().strftime("%Y%m%d")
+        if character == "none":
+            return PROJECT_ROOT / "output" / "generic" / mode / day
+        return PROJECT_ROOT / "output" / "characters" / character / mode / day
 
 # ============================================================
 # 主窗口
@@ -78,6 +117,8 @@ class ArtForgeApp:
         self._preview_img = None       # 防止 GC
         self._current_image_path = None
 
+        self._character_options = _load_character_options()
+        self._character_by_label = {label: name for label, name in self._character_options}
         # 加载预设
         self._load_presets()
         # 构建 UI
@@ -105,6 +146,29 @@ class ArtForgeApp:
             font=("Microsoft YaHei", 14, "bold"), fg="#333", pady=8,
         )
         title.pack(side=TOP)
+        char_frame = ttk.Frame(menubar)
+        char_frame.pack(side=TOP, fill=X, padx=12, pady=(0, 6))
+        Label(char_frame, text="人物").pack(side=LEFT, padx=(0, 4))
+        # Tkinter 是东方艺术预设 GUI,默认 none 保持原行为;选人物后身份写入 prompt
+        # 并保存到统一人物输出目录。真锁脸生成请用 Web/Gradio 或 heroine_* 脚本。
+        self.var_character = StringVar(value="none [none] 不锁人物")
+        self.combo_character = ttk.Combobox(
+            char_frame, textvariable=self.var_character,
+            values=[label for label, _ in self._character_options],
+            state="readonly", width=34)
+        self.combo_character.pack(side=LEFT, padx=(0, 10))
+        self.combo_character.bind("<<ComboboxSelected>>", self._on_character_change)
+        Label(char_frame, text="mode").pack(side=LEFT, padx=(0, 4))
+        self.var_mode = StringVar(value="daily")
+        self.combo_mode = ttk.Combobox(
+            char_frame, textvariable=self.var_mode, values=CHARACTER_MODES,
+            state="readonly", width=12)
+        self.combo_mode.pack(side=LEFT, padx=(0, 10))
+        self.combo_mode.bind("<<ComboboxSelected>>", self._on_character_change)
+        self.var_output_dir = StringVar(value="")
+        Label(char_frame, textvariable=self.var_output_dir, anchor="w",
+              font=("Microsoft YaHei", 9), fg="#555").pack(side=LEFT, fill=X, expand=True)
+        self._on_character_change()
         Button(
             menubar, text="🔄 刷新预设",
             command=self._on_refresh_presets,
@@ -246,6 +310,18 @@ class ArtForgeApp:
     # ============================================================
     # 事件
     # ============================================================
+    def _selected_character(self) -> str:
+        return self._character_by_label.get(self.var_character.get(), "none")
+
+    def _selected_output_dir(self) -> Path:
+        return _character_output_dir(self._selected_character(), self.var_mode.get())
+
+    def _on_character_change(self, event=None):
+        try:
+            self.var_output_dir.set(f"输出: {self._selected_output_dir()}")
+        except Exception as e:
+            self.var_output_dir.set(f"输出目录解析失败: {e}")
+
     def _on_category_change(self, event=None):
         # 更新预设列表（基于第一个选中的分类）
         sel = self.list_category.curselection()
@@ -278,7 +354,7 @@ class ArtForgeApp:
             self.canvas.create_text(w // 2, h // 2, text="（还没生成图片）\n\n点击左侧「🚀 批量生成」", fill="#999", font=("Microsoft YaHei", 12), tags="placeholder")
 
     def _on_open_output(self):
-        out_dir = PROJECT_ROOT / "output"
+        out_dir = self._selected_output_dir()
         out_dir.mkdir(parents=True, exist_ok=True)
         try:
             if sys.platform == "win32": os.startfile(str(out_dir))
@@ -289,7 +365,7 @@ class ArtForgeApp:
             messagebox.showerror("打开失败", str(e))
 
     def _on_pick_image(self):
-        path = filedialog.askopenfilename(title="选择图片", filetypes=[("图片", "*.png *.jpg *.jpeg *.webp"), ("所有文件", "*.*")], initialdir=str(PROJECT_ROOT / "output"))
+        path = filedialog.askopenfilename(title="选择图片", filetypes=[("图片", "*.png *.jpg *.jpeg *.webp"), ("所有文件", "*.*")], initialdir=str(self._selected_output_dir() if self._selected_output_dir().exists() else PROJECT_ROOT / "output"))
         if not path: return
         self._show_image(path)
         self._current_image_path = path
@@ -320,6 +396,9 @@ class ArtForgeApp:
             "use_seal": self.var_seal.get(),
             "use_watermark": self.var_watermark.get(),
             "use_scroll": self.var_scroll.get(),
+            "character": self._selected_character(),
+            "mode": self.var_mode.get(),
+            "output_dir": str(self._selected_output_dir()),
         }
         seed_str = self.var_seed.get().strip()
         try:
@@ -334,6 +413,8 @@ class ArtForgeApp:
         self._log(f"  选中分类: {params['categories']}")
         self._log(f"  选中预设: {params['presets']}")
         self._log(f"  引擎: {params['engine']}")
+        self._log(f"  人物/mode: {params['character']} / {params['mode']}")
+        self._log(f"  输出目录: {params['output_dir']}")
         self._log("=" * 60)
 
         self.btn_generate.config(state=DISABLED, text="⏳ 批量生成中...")
@@ -377,6 +458,20 @@ class ArtForgeApp:
                 detail.pop("inscription", None)
                 parts = [detail[k] for k in builder.LAYER_ORDER if detail.get(k)]
                 prompt = ", ".join(parts)
+                if params.get("character") not in (None, "", "none"):
+                    try:
+                        scripts_dir = str(PROJECT_ROOT / "scripts")
+                        if scripts_dir not in sys.path:
+                            sys.path.insert(0, scripts_dir)
+                        from character_resolver import resolve_character, select_refs
+                        profile = resolve_character(params["character"], root=PROJECT_ROOT)
+                        refs = select_refs(profile, scene=category, pose=preset)
+                        self._log(f"👤 人物 {profile.name} 参考图: {refs[0] if refs else '无'}")
+                        prompt = (f"{profile.label}, exactly one person, solo portrait, "
+                                  f"no clones, no duplicate person, {profile.identity}, "
+                                  f"{profile.body}, " + prompt)
+                    except Exception as e:
+                        self._log(f"⚠️ 人物身份注入跳过: {e}")
                 negative = builder.get_negative() + ", calligraphy, text, chinese characters, japanese text, kanji, kana, seal, stamp, signature, watermark, logo, letters, words"
                 
                 width, height = pick_size(detail)
@@ -426,7 +521,7 @@ class ArtForgeApp:
                     except Exception as e: self._log(f"⚠️ 水印跳过: {e}")
                 
                 # 保存
-                out_dir = PROJECT_ROOT / "output" / category
+                out_dir = Path(params["output_dir"])
                 out_dir.mkdir(parents=True, exist_ok=True)
                 ts = datetime.now().strftime("%Y%m%d_%H%M%S")
                 out_path = out_dir / f"{preset}_{ts}.png"
