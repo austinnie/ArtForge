@@ -4,25 +4,263 @@
   "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\sato_misaki\\input",
   "kept": [
     {
-      "file": "scene2.webp",
+      "file": "scene5.webp",
       "as": "sato_misaki_01",
       "size": [
         1152,
         2048
       ],
-      "sharpness": 1571.5,
-      "caption": "sato_misaki, vertical portrait photo"
+      "sharpness": 1132.3,
+      "caption": "sato_misaki, vertical portrait photo, 正面，坐姿手持咖啡杯，咖啡馆，浅色针织衫配格纹长裙，微笑看镜头，半身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
     },
     {
-      "file": "reference.webp",
+      "file": "scene3.webp",
       "as": "sato_misaki_02",
       "size": [
         1152,
         2048
       ],
+      "sharpness": 2275.8,
+      "caption": "sato_misaki, vertical portrait photo, 正面，站立手持小包，日式庭院，深蓝色花卉和服，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "scene10.webp",
+      "as": "sato_misaki_03",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 2165.2,
+      "caption": "sato_misaki, vertical portrait photo, 正面，站立手持小包，雪地公园小径，米白大衣配围巾，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "scene8.webp",
+      "as": "sato_misaki_04",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 2121.6,
+      "caption": "sato_misaki, vertical portrait photo, 正面，站立手持小包，樱花树下小路，粉开衫配碎花裙，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "scene14.webp",
+      "as": "sato_misaki_05",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 2285.5,
+      "caption": "sato_misaki, vertical portrait photo, 正面，站立推购物车，超市蔬果区，灰针织衫配深色长裙，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "scene7.webp",
+      "as": "sato_misaki_06",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1591.7,
+      "caption": "sato_misaki, vertical portrait photo, 正面，站立手持包，街道，米色风衣配长裙，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "scene2.webp",
+      "as": "sato_misaki_07",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1571.5,
+      "caption": "sato_misaki, vertical portrait photo, 正面，站立双手持托盘，日式庭院室内，深蓝V领针织长裙，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "scene9.webp",
+      "as": "sato_misaki_08",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1276.8,
+      "caption": "sato_misaki, vertical portrait photo, 正面，站立手持物品，夜晚露台，深蓝西装裙套装，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "scene4.webp",
+      "as": "sato_misaki_09",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1186.3,
+      "caption": "sato_misaki, vertical portrait photo, 正面，站立手持物品，办公室，米色西装配深蓝长裙，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "scene13.webp",
+      "as": "sato_misaki_10",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1039.2,
+      "caption": "sato_misaki, vertical portrait photo, 正面，站立手持书本，室内书店书架间，米色开衫白衬衫深蓝长裙，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "reference.webp",
+      "as": "sato_misaki_11",
+      "size": [
+        1152,
+        2048
+      ],
       "sharpness": 1020.4,
-      "caption": "sato_misaki, vertical portrait photo"
+      "caption": "sato_misaki, vertical portrait photo, 正面，站立手持物品，室内客厅厨房，黑色针织长裙，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "scene11.webp",
+      "as": "sato_misaki_12",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 888.7,
+      "caption": "sato_misaki, vertical portrait photo, 正面，站立手持行李，火车站台，卡其风衣配深色长裤，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "scene16.webp",
+      "as": "sato_misaki_13",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 882.7,
+      "caption": "sato_misaki, vertical portrait photo, 正面，坐姿手持书本，室内，浅色针织衫配深色长裙，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "scene12.webp",
+      "as": "sato_misaki_14",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 881.9,
+      "caption": "sato_misaki, vertical portrait photo, 正面，单腿站立双手合十，室内瑜伽房，浅绿长袖配黑色紧身裤，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "scene15.webp",
+      "as": "sato_misaki_15",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 821.8,
+      "caption": "sato_misaki, vertical portrait photo, 正面，站立手持草帽，海边栏杆旁，蓝灰开衫配白长裙，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
+    },
+    {
+      "file": "scene6.webp",
+      "as": "sato_misaki_16",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 713.8,
+      "caption": "sato_misaki, vertical portrait photo, 正面，站立手持托盘，厨房，浅蓝衬衫配白围裙长裙，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash",
+      "reference_protected": false
     }
   ],
-  "rejected": []
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "scene14.webp": "agnes/agnes-2.5-flash",
+    "scene3.webp": "agnes/agnes-2.5-flash",
+    "scene10.webp": "agnes/agnes-2.5-flash",
+    "scene8.webp": "agnes/agnes-2.5-flash",
+    "scene7.webp": "agnes/agnes-2.5-flash",
+    "scene2.webp": "agnes/agnes-2.5-flash",
+    "scene9.webp": "agnes/agnes-2.5-flash",
+    "scene4.webp": "agnes/agnes-2.5-flash",
+    "scene5.webp": "agnes/agnes-2.5-flash",
+    "scene13.webp": "agnes/agnes-2.5-flash",
+    "reference.webp": "agnes/agnes-2.5-flash",
+    "scene11.webp": "agnes/agnes-2.5-flash",
+    "scene16.webp": "agnes/agnes-2.5-flash",
+    "scene12.webp": "agnes/agnes-2.5-flash",
+    "scene15.webp": "agnes/agnes-2.5-flash",
+    "scene6.webp": "agnes/agnes-2.5-flash"
+  },
+  "references_selection": [
+    {
+      "file": "scene5.webp",
+      "score": 58.3,
+      "reasons": [
+        "脸部/半身近景(正面,半身)",
+        "清晰度百分位46",
+        "补角度:正面"
+      ]
+    },
+    {
+      "file": "scene3.webp",
+      "score": 15.7,
+      "reasons": [
+        "脸部/半身近景(正面)",
+        "清晰度百分位93",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "scene10.webp",
+      "score": 14.3,
+      "reasons": [
+        "脸部/半身近景(正面)",
+        "清晰度百分位86",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "scene8.webp",
+      "score": 13.0,
+      "reasons": [
+        "脸部/半身近景(正面)",
+        "清晰度百分位80",
+        "全身构图降权"
+      ]
+    }
+  ],
+  "cleaned_stale": [
+    "dataset/10_sato_misaki/sato_misaki_01.jpg",
+    "dataset/10_sato_misaki/sato_misaki_01.txt",
+    "dataset/10_sato_misaki/sato_misaki_02.jpg",
+    "dataset/10_sato_misaki/sato_misaki_02.txt",
+    "references/sato_misaki_01.png",
+    "references/sato_misaki_02.png"
+  ]
 }

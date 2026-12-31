@@ -14,7 +14,7 @@
     "日式庭院茶室，深蓝针织连衣裙，手持茶盘"
   ],
   "trigger": "sato_misaki",
-  "status": "template",
+  "status": "ready",
   "origin": "fictional",
   "gender_zh": "女性",
   "glasses": "never",
@@ -25,11 +25,12 @@
   "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
   "references": [
     "references/sato_misaki_01.png",
-    "references/sato_misaki_02.png"
+    "references/sato_misaki_02.png",
+    "references/sato_misaki_03.png",
+    "references/sato_misaki_04.png"
   ],
   "dataset": "dataset/10_sato_misaki",
   "lora_path": "",
-  "note": "只有 2 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
   "authorized": true,
   "lora_weight": 0.8
 }
