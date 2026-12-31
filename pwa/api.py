@@ -3758,12 +3758,28 @@ async def _run_video(tid: str, req: VideoRequest):
                     " agnes-video-2.5-flash）后重启 PWA")
             # 捕获引擎日志映射段进度
             class _H(logging.Handler):
+                # 防重入:本 handler 挂在 root 上,emit 里绝不能再
+                # logger.info,否则新记录又进 root 触发自身无限递归
+                # (日志前缀 [video] 嵌套、maximum recursion depth)。
+                # 原始日志已由 root 的其它 handler 输出,这里只映射进度。
+                _local = threading.local()
+
                 def emit(self, record):
-                    try:
-                        line = record.getMessage()
-                    except Exception:
+                    if getattr(self._local, "in_emit", False):
                         return
-                    logger.info("[video %s] %s", tid[:8], line)
+                    self._local.in_emit = True
+                    try:
+                        try:
+                            line = record.getMessage()
+                        except Exception:
+                            return
+                        if line.startswith("[video "):
+                            return
+                        self._map_progress(line)
+                    finally:
+                        self._local.in_emit = False
+
+                def _map_progress(self, line):
                     m = re.search(r"第\s*(\d+)\s*/\s*(\d+)\s*段", line)
                     if m:
                         n, total = int(m.group(1)), max(1, int(m.group(2)))
@@ -3779,6 +3795,10 @@ async def _run_video(tid: str, req: VideoRequest):
                         P(15, "Agnes 已受理,等待生成…")
             handler = _H()
             root_logger = logging.getLogger()
+            # 不重复添加:清掉残留的同类 handler(异常路径未移除时)
+            for _old in list(root_logger.handlers):
+                if type(_old).__name__ == "_H":
+                    root_logger.removeHandler(_old)
             root_logger.addHandler(handler)
             try:
                 P(10, f"提交 Agnes 视频任务({total_duration}秒/{segments}段)…")
