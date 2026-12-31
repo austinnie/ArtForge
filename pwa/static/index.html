@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit32">
+<meta name="artforge-build" content="20261231-submit34">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit32</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit34</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit32</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit34</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -939,7 +939,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit32';
+const BUILD_ID = '20261231-submit34';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -1057,6 +1057,7 @@ $$('.tab-btn').forEach(btn => {
     if (tab === 'config') loadConfig();
     if (tab === 'gallery') loadGallery();
     if (tab === 'skills') loadSkills();
+    if (tab === 'manga') loadMangaSafety();
   };
 });
 
@@ -1065,6 +1066,19 @@ $$('.tab-btn').forEach(btn => {
 // ============================================================
 
 function setStatus(text) { $('#status').textContent = text; }
+// 敏感过滤状态统一显示(submit34):safety 对象来自后端 core.safety 口径
+function safetyText(s) {
+  if (!s) return '';
+  const hits = (s.hit_count != null ? s.hit_count : (Array.isArray(s.hits) ? s.hits.length : (s.hits || 0)));
+  return '敏感过滤:' + (s.status || ('SAFE_MODE=' + s.safe_mode + ' · ENABLE_SAFETY_CHECK='
+    + s.enable_safety_check + ' · ALLOW_ART_NUDE=' + s.allow_art_nude
+    + ' · 过滤' + (s.effective ? '生效' : '未生效')))
+    + ' · 命中' + hits + (s.warning ? ' · ⚠️' + s.warning : '');
+}
+function safetyLine(s) {
+  const t = safetyText(s);
+  return t ? '<div class="result-path"><b>敏感过滤</b>：' + escapeHtml(t.replace(/^敏感过滤:/,'')) + '</div>' : '';
+}
 
 function setProgress(barId, msgId, p, msg) {
   const bar = $('#' + barId);
@@ -1507,6 +1521,7 @@ function showGenResult(tid, meta) {
       <div><b>尺寸</b>：${meta.width} × ${meta.height}</div>
       ${meta.engine ? `<div><b>实际引擎</b>：${escapeHtml(meta.engine)}${meta.engine_requested && meta.engine_requested !== meta.engine ? '（所选 ' + escapeHtml(meta.engine_requested) + '）' : ''}</div>` : ''}
       ${meta.inscription ? `<div><b>题词</b>：${escapeHtml(meta.inscription)}</div>` : ''}
+      ${safetyLine(meta.safety)}
       ${meta.output_dir ? `<div class="result-path"><b>输出目录</b>：${escapeHtml(meta.output_dir)}</div>` : ''}
       ${meta.source_path ? `<div class="result-path"><b>原图</b>：${escapeHtml(meta.source_path)}</div>` : ''}
       ${(meta.warnings && meta.warnings.length) ? `<div class="result-path">⚠️ ${escapeHtml(meta.warnings.join('；'))}</div>` : ''}
@@ -1732,6 +1747,7 @@ function showPipelineResult(tid, res) { res=res||{};
       <div><b>生成图片</b>：${res.count} 张</div>
       ${res.engine ? `<div><b>出图引擎（文生图）</b>：${escapeHtml(res.engine)}${res.curate_engine ? ' · 鉴赏引擎：' + escapeHtml(res.curate_engine) : ''}</div>` : ''}
       ${(res.warnings && res.warnings.length) ? `<div class="result-path">⚠️ ${escapeHtml(res.warnings.join('；'))}</div>` : ''}
+      ${safetyLine(res.safety)}
       <div class="result-path"><b>图片目录</b>：${escapeHtml(res.image_dir)}</div>
     </div>
     <div class="download-group">${links.join('')}</div>`;
@@ -1814,13 +1830,20 @@ function showUkiyoeResult(tid, res) { res=res||{}; res.images=res.images||[];
 async function loadConfig() {
   try {
     const r = await authFetch('/api/config');
-    const {config} = await readJsonOrThrow(r,'配置加载');
+    const cfgData = await readJsonOrThrow(r,'配置加载');
+    const config = cfgData.config || {};
     const rows = Object.entries(config)
       .map(([k, v]) => `<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px solid #eee;">
         <b style="flex:0 1 200px;min-width:0;overflow-wrap:anywhere;font-family:monospace;font-size:12px;">${escapeHtml(k)}</b>
         <span style="flex:1;min-width:0;font-family:monospace;font-size:12px;word-break:break-all;">${escapeHtml(v)}</span>
       </div>`).join('');
-    $('#configBox').innerHTML = rows || '<em>（无配置）</em>';
+    const safetyHtml = cfgData.safety
+      ? '<div style="padding:8px;margin-bottom:10px;border:1px solid #ddd;border-radius:8px">'
+        + '<b>敏感过滤当前生效值</b>：' + escapeHtml(safetyText(cfgData.safety).replace(/^敏感过滤:/,''))
+        + '<div style="color:#888;font-size:12px;margin-top:4px">'
+        + escapeHtml(cfgData.restart_hint || (cfgData.safety && cfgData.safety.restart_hint) || '改 .env 后需重启 PWA 才生效')
+        + '</div></div>' : '';
+    $('#configBox').innerHTML = safetyHtml + (rows || '<em>（无配置）</em>');
   } catch (e) {
     if (!e.__auth_failed) $('#configBox').innerHTML = '加载失败: ' + e.message;
   }
@@ -1955,6 +1978,7 @@ function showBatchResult(taskId, res) { res=res||{}; res.images=res.images||[];
     <div class="card">
       <div><b>生成</b>：${res.count} / ${res.total} 张</div>
       ${res.engine ? `<div><b>文生图引擎</b>：${escapeHtml(res.engine)}</div>` : ''}
+      ${safetyLine(res.safety)}
       <div class="result-path"><b>目录</b>：${escapeHtml(res.output_dir)}</div>
       ${errs}
     </div>
@@ -2187,9 +2211,7 @@ async function loadMangaSafety() {
     const r = await authFetch('/api/manga/safety');
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const s = (await r.json()).safety || {};
-    el.textContent = 'SAFE_MODE=' + s.safe_mode + ' · ENABLE_SAFETY_CHECK=' + s.enable_safety_check
-      + ' · ALLOW_ART_NUDE=' + s.allow_art_nude + ' · 过滤' + (s.effective ? '生效' : '未生效')
-      + (s.warning ? ' · ⚠️' + s.warning : '');
+    el.textContent = safetyText(s).replace(/^敏感过滤:/,'');
   } catch (e) { if (!e.__auth_failed) el.textContent = '敏感过滤状态读取失败: ' + e.message; }
 }
 loadMangaSafety();
@@ -2236,6 +2258,7 @@ async function runHeroine() {
       msg.textContent = '完成 ' + okCount + '/' + images.length + ' 张'
         + ' · ' + (res.character || '') + '/' + (res.mode || '')
         + (res.engine ? ' · 实际引擎:' + res.engine : '')
+        + (res.safety ? ' · ' + safetyText(res.safety) : '')
         + ((res.warnings && res.warnings.length) ? ' · ⚠️' + res.warnings.join('；') : '')
         + (res.output_dir ? ' · ' + res.output_dir : '');
       if (res.output_dir) $('#hOutDir').textContent = res.output_dir;
@@ -2268,6 +2291,7 @@ async function runManga() {
       pages: pages, theme: $('#mTheme').value.trim(), title: $('#mTitle').value.trim(),
     }, '提交漫画任务');
     if (submit.output_dir) $('#mOutDir').textContent = submit.output_dir;
+    if (submit.safety) { const _ms = $('#mSafety'); if (_ms) _ms.textContent = safetyText(submit.safety).replace(/^敏感过滤:/,''); }
     setProgress('mBar','mMsg',3,'✅ 服务端已收到，任务 ' + submit.task_id.slice(0,8) + ' 生成中（编剧→出图→气泡→排版）…');
     pollTask('/api/manga', submit.task_id, 'mBar', 'mMsg', async (tid, result) => {
       const res = result || {}; const images = res.images || [];
@@ -2304,9 +2328,7 @@ async function runManga() {
         ? ' · beat覆盖:' + res.beat_coverage.filter(x => x.ok).length + '/' + res.beat_coverage.length : '';
       msg.textContent = '完成 拼图' + sheetN + '张+单页' + pageN + '格 ' + head + beatTxt + covTxt
         + (res.engine ? ' · 实际引擎:' + res.engine + '（固定）' : '')
-        + (res.safety ? ' · 过滤' + (res.safety.effective ? '生效' : '未生效')
-           + '(SAFE_MODE=' + res.safety.safe_mode + '/ENABLE_SAFETY_CHECK=' + res.safety.enable_safety_check
-           + '/ALLOW_ART_NUDE=' + res.safety.allow_art_nude + ',命中' + (res.safety.hits || 0) + ')' : '')
+        + (res.safety ? ' · ' + safetyText(res.safety) : '')
         + (res.hook ? ' · 钩子:' + res.hook : '')
         + (res.output_dir ? ' · ' + res.output_dir : '');
       if (res.output_dir) $('#mOutDir').textContent = res.output_dir;
@@ -2560,7 +2582,7 @@ async function submitVideoBody(body) {
         res.segments ? res.segments+'段' : '',
         res.aspect || '',
         res.size_bytes ? (res.size_bytes/1048576).toFixed(2)+'MB' : '',
-        res.partial ? '⚠️部分段失败' : '',
+        res.partial ? '⚠️部分段失败' : '', safetyText(res.safety),
         res.output_dir || ''].filter(Boolean).join(' · ');
       const dl = document.createElement('a');
       dl.href = url; dl.download = dlName; dl.textContent = '下载 MP4';
@@ -2778,7 +2800,7 @@ skillStatus.textContent='✅ 服务端已收到，任务 '+d.task_id.slice(0,8)+
 pollTask('/api/skills',d.task_id,'skillBar','skillStatus',async(tid,result)=>{
 skillResult.textContent=JSON.stringify({status:'done',result:result},null,2);
 const res=(result&&typeof result==='object')?result:{};
-skillStatus.textContent='完成'+(res.engine?' 实际引擎: '+res.engine:'')+((res.warnings&&res.warnings.length)?' ⚠️'+res.warnings.join('；'):'')+(res.output_dir?' 输出目录: '+res.output_dir:'');
+skillStatus.textContent='完成'+(res.engine?' 实际引擎: '+res.engine:'')+(res.safety?' '+safetyText(res.safety):'')+((res.warnings&&res.warnings.length)?' ⚠️'+res.warnings.join('；'):'')+(res.output_dir?' 输出目录: '+res.output_dir:'');
 if(res.image_url){
   try{
     const ir=await authFetch(res.image_url,{timeoutMs:120000});

@@ -99,14 +99,26 @@ _SAFE_REPLACEMENTS = [
 ]
 _SAFE_SUFFIX = "。日常公共休闲场景,服装得体完整,温馨自然互动,画面明亮清新。"
 
-def sanitize_video_prompt(text) -> str:
-    """Rewrite sensitive story wording to everyday non-explicit scenes."""
-    out = str(text or "")
-    for pat, rep in _SAFE_REPLACEMENTS:
-        out = re.sub(pat, rep, out, flags=re.I)
-    out = re.sub(r"\s+", " ", out).strip()
-    if out and "日常公共休闲场景" not in out:
-        out += _SAFE_SUFFIX
+def sanitize_video_prompt(text, real_person: bool = True) -> str:
+    """视频 prompt 过 core.safety 统一门(submit34)。
+
+    effective=SAFE_MODE and ENABLE_SAFETY_CHECK 时替换敏感表达;
+    任一关不做普通替换;硬黑名单恒拦截;过滤异常 fail-closed 抛错,
+    不再异常时原样放行。视频多为真人锁脸,默认 real_person=True
+    不享艺术豁免,不接 ALLOW_ART_NUDE。"""
+    try:
+        from core.safety import gate_prompt
+    except Exception as e:
+        raise RuntimeError(
+            f"敏感过滤入口不可用,已 fail-closed 拒绝生成: {e}") from e
+    try:
+        out, _info = gate_prompt(str(text or ""),
+                                 real_person=bool(real_person))
+    except Exception as e:
+        if "黑名单" in str(e) or "fail-closed" in str(e):
+            raise
+        raise RuntimeError(
+            f"视频文本敏感过滤异常,已 fail-closed 拒绝生成: {e}") from e
     return out
 
 _GENERIC_SAFE_PROMPT = ("成年人物在明亮的公共休闲场所自然散步、微笑交谈,"
@@ -646,6 +658,13 @@ def cloud_segment(provider, prompt, duration, ref_path, end_ref_path,
     except Exception as e:
         if not _is_content_filter(e):
             raise
+        try:
+            from core.safety import safety_effective
+            _effective = safety_effective()
+        except Exception:
+            _effective = True
+        if not _effective:
+            raise  # 过滤未生效时不做安全改写重试,原错误原样抛出
         if progress:
             progress(f"{provider} 内容审核未通过,已改日常非露骨表达重试一次…")
         try:
