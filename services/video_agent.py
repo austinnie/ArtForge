@@ -38,8 +38,8 @@ PROVIDERS = {
     "magichour": {"label": "Magic Hour 免费额度", "cost": "free_credits",
                   "quality": 65, "env_key": "MAGIC_HOUR_API_KEY",
                   "paid": False, "model_env": "MAGIC_HOUR_VIDEO_MODEL",
-                  "model_default": "default",
-                  "note": "注册免费 credits,480p,需 Key"},
+                  "model_default": "wan-2.2",
+                  "note": "注册免费 credits,Wan 2.2 480p,需 Key"},
     "fal": {"label": "fal.ai Wan", "cost": "paid", "quality": 90,
             "env_key": "FAL_KEY", "paid": True,
             "model_env": "FAL_VIDEO_MODEL",
@@ -303,26 +303,45 @@ def _magichour_segment(prompt, duration, ref_path, end_ref_path, out_path,
 
     def upload(path):
         ext = Path(path).suffix.lower().lstrip(".") or "jpg"
+        supported = {"png", "jpg", "jpeg", "jpe", "jfif", "heic", "heif",
+                     "webp", "avif", "jp2", "tiff", "tif", "bmp"}
+        if ext not in supported:
+            raise RuntimeError(f"Magic Hour 不支持参考图扩展名 .{ext}")
         r = requests.post(f"{base}/files/upload-urls", headers=headers,
                           json={"items": [{"type": "image",
                                            "extension": ext}]}, timeout=60)
-        r.raise_for_status()
+        if r.status_code >= 400:
+            raise RuntimeError(
+                f"Magic Hour 上传签名 HTTP {r.status_code}: {r.text[:200]}")
         item = (r.json().get("items") or [{}])[0]
+        if not item.get("upload_url") or not item.get("file_path"):
+            raise RuntimeError(f"Magic Hour 上传签名响应不完整: {str(item)[:200]}")
+        # Presigned PUT: URL itself authorizes; do not send API key.
         put = requests.put(item["upload_url"],
-                           data=Path(path).read_bytes(),
-                           headers={"Content-Type": "application/octet-stream"},
-                           timeout=300)
-        put.raise_for_status()
+                           data=Path(path).read_bytes(), timeout=300)
+        if put.status_code >= 400:
+            raise RuntimeError(f"Magic Hour 素材上传 HTTP {put.status_code}")
         return item["file_path"]
 
+    model = os.getenv("MAGIC_HOUR_VIDEO_MODEL", "wan-2.2") or "wan-2.2"
     assets = {"image_file_path": upload(ref_path)}
-    if end_ref_path:
+    # Official schema: wan-2.2 does not support an end frame.
+    if end_ref_path and model != "wan-2.2":
         assets["end_image_file_path"] = upload(end_ref_path)
+    if model == "wan-2.2":
+        allowed = [3, 4, 5, 6, 7, 8, 9, 10, 15]
+        end_seconds = min(allowed, key=lambda x: abs(x - float(duration or 5)))
+        # Free tier cap is 10s; 15s needs qualifying purchase/auto-reload.
+        end_seconds = min(end_seconds, 10)
+    else:
+        end_seconds = max(1, min(10, round(float(duration or 5))))
     body = {"assets": assets,
-            "end_seconds": 5 if duration <= 5 else 10,
-            "style": {"prompt": prompt[:1000]},
+            "end_seconds": end_seconds,
+            "style": {"prompt": prompt[:10000]},
             "resolution": os.getenv("MAGIC_HOUR_RESOLUTION", "480p"),
-            "model": os.getenv("MAGIC_HOUR_VIDEO_MODEL", "default")}
+            "audio": False,
+            "model": model,
+            "name": "ArtForge Magic Hour video"}
     r = requests.post(f"{base}/image-to-video", headers=headers,
                       json=body, timeout=120)
     if r.status_code >= 400:
@@ -330,11 +349,17 @@ def _magichour_segment(prompt, duration, ref_path, end_ref_path, out_path,
     pid = r.json().get("id")
     if not pid:
         raise RuntimeError(f"Magic Hour 未返回任务 id: {r.text[:200]}")
-    data = _poll(lambda: requests.get(
-        f"{base}/video-projects/{pid}", headers=headers,
-        timeout=60).json(), {"complete", "completed", "succeeded"},
-        {"error", "failed", "cancelled", "canceled"},
-        progress=progress, label="Magic Hour")
+    def fetch_project():
+        resp = requests.get(f"{base}/video-projects/{pid}",
+                            headers=headers, timeout=60)
+        if resp.status_code >= 400:
+            raise RuntimeError(
+                f"Magic Hour 查询 HTTP {resp.status_code}: {resp.text[:200]}")
+        return resp.json()
+
+    data = _poll(fetch_project, {"complete"},
+                 {"error", "canceled"},
+                 progress=progress, label="Magic Hour")
     downloads = data.get("downloads") or []
     url = (downloads[0].get("url") if downloads else None)
     if not url:
