@@ -48,6 +48,35 @@ DAILY_BLACKLIST = {
     "war", "beast", "mythical", "astrology", "medicine"
 }
 
+def _safety():
+    """submit35:读统一敏感开关;读取失败按默认安全值 fail-closed。"""
+    try:
+        from core.safety import (art_nude_allowed, format_safety_status,
+                                 get_safety_settings, is_art_nude_category)
+        st = get_safety_settings()
+        return st, format_safety_status(st), is_art_nude_category, art_nude_allowed()
+    except Exception as e:
+        logger.warning("安全设置读取失败,按默认 true/true/false 处理: %s", e)
+        return ({"safe_mode": True, "enable_safety_check": True,
+                 "allow_art_nude": False, "effective": True,
+                 "label": "过滤生效"},
+                "SAFE_MODE=true · ENABLE_SAFETY_CHECK=true · "
+                "ALLOW_ART_NUDE=false · 过滤生效",
+                lambda n: str(n or "").lower().startswith("art_nude"), False)
+
+def _blocked_categories() -> set:
+    """当前开关下不可选分类:art_nude 看 ALLOW_ART_NUDE;
+    其余黑名单仅过滤 effective 时排除,未生效时放行。"""
+    st, _status, is_art, allow_art = _safety()
+    blocked = set()
+    if st["effective"]:
+        blocked |= DAILY_BLACKLIST
+    if allow_art:
+        blocked -= {c for c in DAILY_BLACKLIST if is_art(c)}
+    else:
+        blocked |= {c for c in DAILY_BLACKLIST if is_art(c)}
+    return blocked
+
 DAILY_CATEGORY_POOL = {
     "tang": 4, "japanese": 4, "gufeng": 4, "genji": 3, "yokai": 3,
     "landscape": 3, "mountain": 2, "water": 2, "tree": 2, "flower": 2, 
@@ -134,7 +163,17 @@ class ArtForgeDaily:
             if isinstance(item, dict) and item.get("category")
         } if avoid_days > 0 else set()
 
+        _st, _status, _is_art, _allow_art = _safety()
+        logger.info("🛡️ 敏感过滤: %s", _status)
+        _blocked = _blocked_categories()
         if category:
+            if _is_art(category) and not _allow_art:
+                raise ValueError(
+                    f"分类 {category} 为 art_nude,ALLOW_ART_NUDE=false 时不可选"
+                    f"（{_status}）;如需启用改 .env 的 ALLOW_ART_NUDE=true")
+            if category in _blocked:
+                raise ValueError(
+                    f"分类 {category} 在 Daily 黑名单中,过滤生效时不可选（{_status}）")
             if category not in all_cats:
                 raise ValueError(f"指定分类不存在或没有预设：{category}")
             ctx.category = category
@@ -150,16 +189,16 @@ class ArtForgeDaily:
                 valid_pool = {
                     c: DAILY_CATEGORY_POOL.get(c, 1)
                     for c in base_pool
-                    if c not in DAILY_BLACKLIST and c in all_cats and c not in recent_cats
+                    if c not in _blocked and c in all_cats and c not in recent_cats
                 }
                 # 与旧版相同：近期分类过滤过严时，先放宽防重复，再回退到全部安全分类。
                 if not valid_pool:
                     valid_pool = {
                         c: DAILY_CATEGORY_POOL.get(c, 1)
-                        for c in base_pool if c not in DAILY_BLACKLIST and c in all_cats
+                        for c in base_pool if c not in _blocked and c in all_cats
                     }
                 if not valid_pool:
-                    valid_pool = {c: 1 for c in all_cats if c not in DAILY_BLACKLIST}
+                    valid_pool = {c: 1 for c in all_cats if c not in _blocked}
                 if not valid_pool:
                     raise RuntimeError("没有可用的安全分类（分类池为空或全部在黑名单中）")
                 ctx.category = random.choices(
@@ -167,7 +206,7 @@ class ArtForgeDaily:
                 )[0]
                 logger.info("🎯 智能选中分类: %s", ctx.category)
             else:
-                safe_cats = [c for c in all_cats if c not in DAILY_BLACKLIST]
+                safe_cats = [c for c in all_cats if c not in _blocked]
                 if not safe_cats:
                     raise RuntimeError("没有可用的安全分类")
                 ctx.category = random.choice(safe_cats)
@@ -196,7 +235,8 @@ class ArtForgeDaily:
     def _generate_artwork(self, ctx: PipelineContext) -> None:
         """生成原始图片，并按旧版顺序执行五项可独立开关的后期处理。"""
         from core.prompt_builder import PromptBuilder
-        from core.safety import check_safety
+        from core.safety import check_safety, format_safety_status
+        logger.info("🛡️ 敏感过滤: %s", format_safety_status())
         from api_engines import create_engine
         from compose_artwork import pick_size, theme_from_preset, load_config, ARTIST_NAME
 
@@ -515,7 +555,10 @@ class ArtForgeDaily:
     # ==================== 🚀 主引擎入口 ====================
     def execute(self, **kwargs) -> Dict[str, Any]:
         start = time.time()
+        _st, _status, _is_art, _allow_art = _safety()
+        _safety_info = {**_st, "status": _status}
         logger.info(f"执行 {self.name} v{self.version}")
+        logger.info("🛡️ 敏感过滤: %s", _status)
         self.config.update(kwargs) # 将 CLI 传入的参数合并进 config
         
         targets = kwargs.get("targets", ["newspic", "video"])
@@ -556,12 +599,13 @@ class ArtForgeDaily:
                     "video_path": str(ctx.video_path) if ctx.video_path else None,
                     **ctx.results
                 },
-                "metadata": {"elapsed": f"{time.time() - start:.1f}s"}
+                "metadata": {"elapsed": f"{time.time() - start:.1f}s"},
+                "safety": _safety_info,
             }
         except Exception as e:
             logger.error(f"执行失败: {e}")
             traceback.print_exc()
-            return {"status": "error", "error": str(e)}
+            return {"status": "error", "error": str(e), "safety": _safety_info}
 
     # --- 辅助函数：生成标题与更新文件（省略部分重复代码，逻辑保持不变） ---
     def _generate_smart_title(self, intro: str, category: str, presets: list) -> Optional[str]:
