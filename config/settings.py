@@ -207,6 +207,21 @@ class Settings:
         return self._env_str("AGNES_VIDEO_MODEL", "agnes-video-2.5-flash")
 
     @property
+    def bigmodel_api_key(self) -> Optional[str]:
+        return (os.environ.get("BIGMODEL_API_KEY")
+                or os.environ.get("ZHIPU_API_KEY"))
+
+    @property
+    def bigmodel_image_model(self) -> str:
+        return self._env_str("BIGMODEL_IMAGE_MODEL", "cogview-3-flash")
+
+    @property
+    def bigmodel_base_url(self) -> str:
+        return self._env_str(
+            "BIGMODEL_BASE_URL",
+            "https://open.bigmodel.cn/api/paas/v4").rstrip("/")
+
+    @property
     def pollinations_model(self) -> str:
         return self._env_str("POLLINATIONS_MODEL", "flux")
 
@@ -370,7 +385,14 @@ class Settings:
         用于传给 api_engines.create_engine(provider, config)。
         """
         # 中国路由(siliconflow/tongyi/yige/hunyuan)按用户要求不启用,不在此返回。
+        # BigModel 为用户明确选用的免费生图/视频方案,单独返回。
         return {
+            "bigmodel": {
+                "BIGMODEL_API_KEY": self.bigmodel_api_key,
+                "ZHIPU_API_KEY": self.bigmodel_api_key,
+                "BIGMODEL_IMAGE_MODEL": self.bigmodel_image_model,
+                "BIGMODEL_BASE_URL": self.bigmodel_base_url,
+            },
             "agnes": {
                 "AGNES_API_KEY": self.agnes_api_key,
                 "AGNES_BASE_URL": self.agnes_base_url,
@@ -468,6 +490,7 @@ class Settings:
         """检查各 API Key 是否已配置(只报布尔,不回显 Key)。"""
         return {
             "agnes": bool(self.agnes_api_key),
+            "bigmodel": bool(self.bigmodel_api_key),
             "pollinations": bool(self.pollinations_api_key),
             "huggingface": bool(self.hf_api_token),
             "freeapi": True,  # 社区免费代理,无需 Key

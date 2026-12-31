@@ -3,9 +3,11 @@
 
 非中国路由骨架已接线:pollinations / huggingface / freeapi / openrouter /
 replicate / stability / free_multimodal_proxy / freellmapi(+ agnes 主路由)。
-中国路由 siliconflow/tongyi/yige/hunyuan 按用户要求不启用,create_engine
-明确报错,不导入其模块。Agnes 只用主路由 apihub.agnes-ai.com,海外与
-中国不是同一个 Key,不切中国路由。
+BigModel(智谱 cogview-3-flash 免费文生图 + cogvideox-flash 免费视频)
+为用户明确选用的免费方案,单独启用。中国路由 siliconflow/tongyi/yige/
+hunyuan 按用户要求不启用,create_engine 明确报错,不导入其模块。
+Agnes 只用主路由 apihub.agnes-ai.com,海外与中国不是同一个 Key,
+不切中国路由。
 """
 
 import importlib
@@ -21,6 +23,16 @@ ENGINE_SPECS: Dict[str, Dict[str, Any]] = {
         "key_env": "AGNES_API_KEY", "cost": "限时免费", "local": False,
         "key_hint": "在 .env 设置 AGNES_API_KEY(海外主路由 Key,勿用中国路由 Key)",
         "capabilities": ["text", "image", "video", "vision"],
+    },
+    "bigmodel": {
+        "name": "BigModel 智谱 CogView 免费生图", "module": "bigmodel",
+        "cls": "BigModelEngine",
+        "key_env": "BIGMODEL_API_KEY",
+        "key_envs": ["BIGMODEL_API_KEY", "ZHIPU_API_KEY"],
+        "cost": "cogview-3-flash 免费文生图", "local": False,
+        "key_hint": "在 .env 设置 BIGMODEL_API_KEY 或 ZHIPU_API_KEY"
+                    "(https://bigmodel.cn/usercenter/proj-mgmt/apikeys)",
+        "capabilities": ["image", "video"],
     },
     "pollinations": {
         "name": "Pollinations", "module": "pollinations", "cls": "PollinationsEngine",
@@ -75,6 +87,7 @@ ENGINE_SPECS: Dict[str, Dict[str, Any]] = {
 }
 
 ALIASES = {
+    "zhipu": "bigmodel", "glm": "bigmodel", "cogview": "bigmodel",
     "hf": "huggingface", "hugging_face": "huggingface",
     "free_api": "freeapi", "free-multimodal-proxy": "free_multimodal_proxy",
     "free_llm_api": "freellmapi", "free-llm-api": "freellmapi",
@@ -114,7 +127,8 @@ def create_engine(provider: str, config: Optional[Dict[str, Any]] = None):
         raise ValueError(
             f"不支持的 API 提供商: {provider};可用: {', '.join(ENGINE_SPECS)}")
     key_env = spec["key_env"]
-    key = _cfg(config, key_env) if key_env else None
+    key_envs = spec.get("key_envs") or ([key_env] if key_env else [])
+    key = next((_cfg(config, k) for k in key_envs if _cfg(config, k)), None)
     if key_env and not key:
         raise ValueError(f"引擎 {p} 未配置 Key:{spec['key_hint']}")
     cls = _load_cls(spec)
@@ -125,6 +139,11 @@ def create_engine(provider: str, config: Optional[Dict[str, Any]] = None):
                    text_model=_cfg(config, "AGNES_TEXT_MODEL"),
                    video_model=_cfg(config, "AGNES_VIDEO_MODEL"),
                    vision_model=_cfg(config, "AGNES_VISION_MODEL"))
+    if p == "bigmodel":
+        return cls(api_key=key,
+                   model=_cfg(config, "BIGMODEL_IMAGE_MODEL",
+                              "cogview-3-flash"),
+                   base_url=_cfg(config, "BIGMODEL_BASE_URL"))
     if p == "pollinations":
         return cls(api_key=key, model=_cfg(config, "POLLINATIONS_MODEL"),
                    video_model=_cfg(config, "POLLINATIONS_VIDEO_MODEL"),
@@ -172,12 +191,14 @@ def engine_status(provider: str, config: Optional[Dict[str, Any]] = None,
         return {"id": p, "name": p, "enabled": False, "configured": False,
                 "ready": False, "message": f"未知引擎;可用: {', '.join(ENGINE_SPECS)}"}
     key_env = spec["key_env"]
-    configured = True if not key_env else bool(_cfg(config, key_env))
+    key_envs = spec.get("key_envs") or ([key_env] if key_env else [])
+    configured = True if not key_env else any(_cfg(config, k)
+                                               for k in key_envs)
     st: Dict[str, Any] = {
         "id": p, "name": spec["name"], "enabled": True, "china_route": False,
         "cost": spec["cost"], "local": spec["local"],
         "capabilities": spec["capabilities"],
-        "key_env": key_env, "key_configured": configured if key_env else None,
+        "key_env": "/".join(key_envs) if key_envs else None, "key_configured": configured if key_env else None,
         "configured": configured, "ready": False,
         "message": "已配置" if configured else f"未配置 Key:{spec['key_hint']}",
     }

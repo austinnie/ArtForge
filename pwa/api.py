@@ -97,7 +97,7 @@ def _install_conn_reset_handler():
             loop.default_exception_handler(context)
     loop.set_exception_handler(_handler)
 
-BUILD_ID = "20261231-submit26"
+BUILD_ID = "20261231-submit27"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -648,9 +648,9 @@ def list_presets():
 @app.get("/api/engines")
 def list_engines():
     return {"engines": [
+        {"id": "agnes", "name": "Agnes AI（推荐）"},
+        {"id": "bigmodel", "name": "BigModel 智谱 CogView 免费生图（需 Key）"},
         {"id": "pollinations", "name": "Pollinations（免费）"},
-        {"id": "agnes", "name": "Agnes AI（需 Key）"},
-        {"id": "siliconflow", "name": "硅基流动（需 Key）"},
     ]}
 
 
