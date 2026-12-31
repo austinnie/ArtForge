@@ -97,7 +97,7 @@ def _install_conn_reset_handler():
             loop.default_exception_handler(context)
     loop.set_exception_handler(_handler)
 
-BUILD_ID = "20261231-submit22"
+BUILD_ID = "20261231-submit23"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -4597,6 +4597,18 @@ async def _run_heroine(tid: str, req: HeroineRequest):
 
 STATIC_DIR = Path(__file__).parent / "static"
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/index.html", include_in_schema=False)
+def index_page():
+    # 前端版本由服务端 BUILD_ID 注入,避免只升 api.py 时 index.html 版本落后。
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    html = re.sub(r"20261231-submit\d+", BUILD_ID, html)
+    return Response(html, media_type="text/html", headers={
+        "Cache-Control": "no-store, no-cache, must-revalidate"})
+
+
 app.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="static")
 
 

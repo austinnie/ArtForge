@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit19">
+<meta name="artforge-build" content="20261231-submit23">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit19</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit23</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit19</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit23</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -844,7 +844,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit19';
+const BUILD_ID = '20261231-submit23';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -895,7 +895,12 @@ async function checkServerBuild() {
     if (badge) badge.textContent = BUILD_ID + ' / 服务端 ' + serverBuild;
     if (serverBuild !== BUILD_ID) {
       if (banner) { banner.style.display='block';
-        banner.textContent='⚠️ 版本不一致:手机前端 '+BUILD_ID+'，服务端 '+serverBuild+'。请重启 PC 的 PWA 后刷新手机页面；若仍不一致，清除本站缓存。'; }
+        banner.textContent='⚠️ 版本不一致:手机前端 '+BUILD_ID+'，服务端 '+serverBuild+'。正在清除旧缓存并自动刷新…';
+        const key='artforge_build_reloaded_'+serverBuild;
+        if (!sessionStorage.getItem(key)) { sessionStorage.setItem(key,'1');
+          (async()=>{ try{ const regs=await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r=>r.unregister())); }catch(e){}
+            try{ const keys=await caches.keys(); await Promise.all(keys.map(k=>caches.delete(k))); }catch(e){}
+            location.replace(location.pathname+'?v='+encodeURIComponent(serverBuild)+'&t='+Date.now()); })(); } }
       if (badge) badge.style.background='#b71c1c';
     } else if (banner) banner.style.display='none';
   } catch(e) {
