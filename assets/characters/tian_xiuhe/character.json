@@ -1,0 +1,43 @@
+{
+  "age": 28,
+  "appearance": "AI生成虚构成年女性，柔和鹅蛋脸，中分长直深棕发过胸，白皙肤色，眉眼温和，自然妆容淡红唇，身材修长匀称，亲和朴实",
+  "authorized": true,
+  "dataset": "dataset/10_tian_xiuhe",
+  "default_outfit_zh": "米白针织开衫配米色圆领上衣，正常领口，蓝色直筒牛仔裤",
+  "default_scene_zh": "现代乡村院子井边 / 田野集市",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "display_name": "田秀禾",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "id": "tian_xiuhe",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；AI生成虚构成年女性，柔和鹅蛋脸，中分长直深棕发过胸，白皙肤色，眉眼温和，自然妆容淡红唇，身材修长匀称，亲和朴实",
+  "lora_path": "",
+  "lora_weight": 0.8,
+  "name": "田秀禾",
+  "nationality": "中国",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化、不要低领口",
+  "origin": "fictional",
+  "outfit": "米白针织开衫配米色圆领上衣，正常领口，蓝色直筒牛仔裤",
+  "personality": "温和亲和、朴实勤快，带现代乡村生活气息",
+  "references": [
+    "references/tian_xiuhe_01.png",
+    "references/tian_xiuhe_02.png",
+    "references/tian_xiuhe_03.png",
+    "references/tian_xiuhe_04.png",
+    "references/tian_xiuhe_05.png",
+    "references/tian_xiuhe_06.png",
+    "references/tian_xiuhe_07.png",
+    "references/tian_xiuhe_08.png",
+    "references/tian_xiuhe_09.png",
+    "references/tian_xiuhe_10.png"
+  ],
+  "role": "现代乡村生成人物 / 日常生成人物",
+  "scene": "现代乡村院子井边 / 田野集市",
+  "scenes": [
+    "现代乡村院子井边，米白开衫牛仔裤，自然日光",
+    "绿色田野田埂，浅色日常装，清晨柔光",
+    "乡村集市街道，现代日常装，热闹生活气息"
+  ],
+  "status": "ready",
+  "trigger": "tian_xiuhe"
+}

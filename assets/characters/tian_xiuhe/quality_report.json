@@ -1,0 +1,227 @@
+{
+  "name": "tian_xiuhe",
+  "trigger": "tian_xiuhe",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\tian_xiuhe\\input",
+  "kept": [
+    {
+      "file": "03.webp",
+      "as": "tian_xiuhe_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 2170.5,
+      "caption": "tian_xiuhe, vertical portrait photo, tian_xiuhe, 米白针织开衫配米色圆领上衣正常领口, 中分长直深棕发, 45度侧脸半身, 绿植院墙",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "02.webp",
+      "as": "tian_xiuhe_02",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1003.1,
+      "caption": "tian_xiuhe, vertical portrait photo, tian_xiuhe, 米白针织开衫配米色圆领上衣正常领口, 中分长直深棕发, 正面半身看向镜头微笑, 乡村院子",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "05.webp",
+      "as": "tian_xiuhe_03",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1405.6,
+      "caption": "tian_xiuhe, vertical portrait photo, tian_xiuhe, 米白针织开衫配米色圆领上衣正常领口, 蓝色直筒牛仔裤, 中分长直深棕发, 乡村小路回眸全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "tian_xiuhe_04",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1568.6,
+      "caption": "tian_xiuhe, vertical portrait photo, tian_xiuhe, 米白针织开衫配米色圆领上衣正常领口, 蓝色直筒牛仔裤, 中分长直深棕发, 院子木凳坐姿",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "tian_xiuhe_05",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 533.0,
+      "caption": "tian_xiuhe, vertical portrait photo, tian_xiuhe, 米白针织开衫配米色圆领上衣正常领口, 中分长直深棕发, 微笑面部特写",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "tian_xiuhe_06",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1471.9,
+      "caption": "tian_xiuhe, vertical portrait photo, tian_xiuhe, 现代日常换装, 浅蓝衬衫配米色长裤正常领口, 中分长直深棕发, 乡村院子全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "tian_xiuhe_07",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1296.2,
+      "caption": "tian_xiuhe, vertical portrait photo, tian_xiuhe, 现代日常装正常领口, 中分长直深棕发, 乡村集市场景全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "04.webp",
+      "as": "tian_xiuhe_08",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1519.3,
+      "caption": "tian_xiuhe, vertical portrait photo, tian_xiuhe, 米白针织开衫配米色圆领上衣正常领口, 蓝色直筒牛仔裤, 中分长直深棕发, 井边侧身全身提粉色水桶",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "tian_xiuhe_09",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1285.1,
+      "caption": "tian_xiuhe, vertical portrait photo, tian_xiuhe, 米白针织开衫配米色圆领上衣正常领口, 蓝色直筒牛仔裤, 中分长直深棕发, 现代乡村院子井边全身站立, 设定图",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "07.webp",
+      "as": "tian_xiuhe_10",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1263.7,
+      "caption": "tian_xiuhe, vertical portrait photo, tian_xiuhe, 米白针织开衫配米色圆领上衣正常领口, 蓝色直筒牛仔裤, 中分长直深棕发, 田埂行走全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "03.webp": "existing",
+    "06.webp": "existing",
+    "04.webp": "existing",
+    "08.webp": "existing",
+    "05.webp": "existing",
+    "09.webp": "existing",
+    "01.webp": "existing",
+    "07.webp": "existing",
+    "02.webp": "existing",
+    "10.webp": "existing"
+  },
+  "references_selection": [
+    {
+      "file": "03.webp",
+      "score": 82.0,
+      "reasons": [
+        "脸部/半身近景(半身)",
+        "清晰度百分位100",
+        "补角度:45度,侧脸"
+      ]
+    },
+    {
+      "file": "02.webp",
+      "score": 43.2,
+      "reasons": [
+        "脸部/半身近景(正面,半身)",
+        "清晰度百分位11",
+        "补角度:正面"
+      ]
+    },
+    {
+      "file": "05.webp",
+      "score": 13.1,
+      "reasons": [
+        "清晰度百分位55",
+        "全身构图降权",
+        "补角度:回眸"
+      ]
+    },
+    {
+      "file": "06.webp",
+      "score": 9.8,
+      "reasons": [
+        "清晰度百分位88"
+      ]
+    },
+    {
+      "file": "10.webp",
+      "score": 4.0,
+      "reasons": [
+        "脸部/半身近景(特写)",
+        "清晰度百分位0"
+      ]
+    },
+    {
+      "file": "08.webp",
+      "score": -1.7,
+      "reasons": [
+        "清晰度百分位66",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "09.webp",
+      "score": -6.1,
+      "reasons": [
+        "清晰度百分位44",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "04.webp",
+      "score": -7.4,
+      "reasons": [
+        "清晰度百分位77",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "01.webp",
+      "score": -16.3,
+      "reasons": [
+        "清晰度百分位33",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "07.webp",
+      "score": -18.6,
+      "reasons": [
+        "清晰度百分位22",
+        "全身构图降权"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}
