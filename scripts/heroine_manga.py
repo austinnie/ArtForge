@@ -45,6 +45,8 @@ _STAGE_DEFS = [
     ]),
 ]
 _EXPLICIT_RE = re.compile(r"做爱|性爱|上床|高潮|裸体|裸|内衣|亲热|缠绵|房事")
+# submit37:虚构人物+ALLOW_ART_NUDE=true 时艺术裸露词不算露骨,性行为词仍算
+_EXPLICIT_RE_ART = re.compile(r"做爱|性爱|上床|高潮|亲热|缠绵|房事")
 
 # --- 敏感过滤设置:读项目 config/settings.py(.env 由 settings 以项目根
 # 绝对路径 load_dotenv,与 PWA 子进程/计划任务 cwd 无关) -------------------
@@ -65,14 +67,15 @@ def _load_safety_settings():
             "allow_art_nude": nude, "effective": bool(safe and check),
             "source": "config.settings (.env)", "warning": warning}
 
-def _safety_blocked(text):
-    """现有 SafetyFilter 黑名单 + 漫画呈现层露骨词;返回是否命中。"""
+def _safety_blocked(text, real_person=True, allow_art=False):
+    """现有 SafetyFilter 黑名单 + 漫画呈现层露骨词;返回是否命中。
+    submit37:real_person 按人物 origin(任一真人即真人链路)。"""
     text = str(text or "")
     if not text:
         return False
     try:
         from core.safety import SafetyFilter
-        ok, _reason = SafetyFilter().check(text)
+        ok, _reason = SafetyFilter().check(text, real_person=real_person)
         if not ok:
             return True
     except Exception as e:
@@ -80,15 +83,19 @@ def _safety_blocked(text):
         raise RuntimeError(
             f"安全过滤异常,停止该次生成(fail-closed): "
             f"{type(e).__name__}: {e}") from e
-    return bool(_EXPLICIT_RE.search(text))
+    _re = _EXPLICIT_RE_ART if (allow_art and not real_person) else _EXPLICIT_RE
+    return bool(_re.search(text))
 
 def _apply_safety_presentation(panels, title, episode_title, theme,
                                manual_beats, safety, solo=False,
-                               lead_name="女主"):
+                               lead_name="女主", real_person=True):
     """呈现层过滤:不删 beat;命中字段换成同 beat 的安全分镜字段。
     理解层(theme/beats 原文)不改;过滤关时原样返回。"""
     info = dict(safety)
-    info.update({"hits": 0, "filtered_fields": [], "display_theme": theme})
+    info.update({"hits": 0, "filtered_fields": [], "display_theme": theme,
+                 "real_person": bool(real_person),
+                 "chain": "真人链路" if real_person else "虚构链路"})
+    _allow_art = bool(safety.get("allow_art_nude"))
     if not safety.get("effective"):
         return panels, title, episode_title, info
     safe_panels = (_beat_panels(manual_beats, len(panels), solo=solo,
@@ -104,20 +111,20 @@ def _apply_safety_presentation(panels, title, episode_title, theme,
     for i, panel in enumerate(panels):
         p = dict(panel)
         for f in fields:
-            if _safety_blocked(p.get(f, "")):
+            if _safety_blocked(p.get(f, ""), real_person, _allow_art):
                 p[f] = (safe_panels[i].get(f) if i < len(safe_panels)
                         else generic[f])
                 info["hits"] += 1
                 info["filtered_fields"].append(f"page{i+1}.{f}")
         out.append(p)
-    if _safety_blocked(title):
+    if _safety_blocked(title, real_person, _allow_art):
         title = _manual_episode_title(manual_beats) if manual_beats else "日常故事"
         info["hits"] += 1; info["filtered_fields"].append("title")
-    if _safety_blocked(episode_title):
+    if _safety_blocked(episode_title, real_person, _allow_art):
         episode_title = (_manual_episode_title(manual_beats)
                          if manual_beats else "日常故事")
         info["hits"] += 1; info["filtered_fields"].append("episode_title")
-    if _safety_blocked(theme):
+    if _safety_blocked(theme, real_person, _allow_art):
         info["display_theme"] = ("→".join(b["label"] for b in manual_beats)
                                  if manual_beats else "日常主题")
         info["hits"] += 1; info["filtered_fields"].append("theme")
@@ -1064,10 +1071,24 @@ def main():
     # 每次生成独立种子:同日多次生成也推进,不按日期固定。
     run_seed = (time.time_ns() // 1_000_000) + episode * 7919
     safety = _load_safety_settings()
+    # submit37:主角+第二人物任一真人来源即真人链路
+    _manga_real = bool(getattr(character, "real_person", True)
+                       or (character2 is not None
+                           and getattr(character2, "real_person", True)))
+    try:
+        from core.safety import characters_chain_label as _ccl
+        safety["character_chain"] = _ccl(
+            character.name, character2.name if character2 else "none")
+    except Exception:
+        safety["character_chain"] = (
+            f"{character.name}={'real' if _manga_real else 'fictional'}")
+    safety["real_person"] = _manga_real
+    safety["chain"] = "真人链路" if _manga_real else "虚构链路"
     print(f"[manga-stage] safety: SAFE_MODE={str(safety['safe_mode']).lower()} "
           f"ENABLE_SAFETY_CHECK={str(safety['enable_safety_check']).lower()} "
           f"ALLOW_ART_NUDE={str(safety['allow_art_nude']).lower()} "
-          f"过滤={'生效' if safety['effective'] else '未生效'}"
+          f"过滤={'生效' if safety['effective'] else '未生效'} "
+          f"{safety['character_chain']}"
           + (f" 警告:{safety['warning']}" if safety["warning"] else ""),
           flush=True)
     beat_text = "→".join(b["label"] for b in manual_beats)
@@ -1141,7 +1162,7 @@ def main():
         episode_title = None
     panels, title, episode_title, safety_info = _apply_safety_presentation(
         panels, title, episode_title, theme, manual_beats, safety,
-        solo=solo, lead_name=lead_name)
+        solo=solo, lead_name=lead_name, real_person=_manga_real)
     print(f"[manga-stage] safety:apply 过滤="
           f"{'生效' if safety_info['effective'] else '未生效'} "
           f"命中={safety_info['hits']} 字段={safety_info['filtered_fields']}",
@@ -1168,8 +1189,11 @@ def main():
         print(f"[manga-stage] page:{i}/{len(panels)} 第{i}页出图中: {panel.get('scene','')[:60]}", flush=True)
         prompt = build_page_prompt(panel, theme, episode, i - 1,
                                    character, character2)
-        if safety_info["effective"] and _safety_blocked(prompt):
-            prompt = _EXPLICIT_RE.sub("后续情节", prompt)
+        if safety_info["effective"] and _safety_blocked(
+                prompt, _manga_real, bool(safety.get("allow_art_nude"))):
+            _re = (_EXPLICIT_RE_ART if (safety.get("allow_art_nude")
+                    and not _manga_real) else _EXPLICIT_RE)
+            prompt = _re.sub("后续情节", prompt)
             safety_info["hits"] += 1
             safety_info["filtered_fields"].append(f"page{i}.prompt")
         refs = [str(x) for x in select_refs(

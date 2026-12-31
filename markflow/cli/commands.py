@@ -134,10 +134,15 @@ def _gate_kwargs(skill_name, kwargs):
                  "safety": _safety_status()}, 0)
     # 敏感 skill 由开关控制(submit35):effective 时拦截,任一关放行;
     # 唯一保留:带真人参考图/真人人物包输入时仍拦截(真人边界)
+    # submit37:任意图片输入=真人输入;人物包按 origin(虚构不算真人输入)
+    try:
+        from core.safety import characters_real_person as _crp
+        _char_real = _crp(kwargs.get("character"))
+    except Exception:
+        _char_real = bool(kwargs.get("character")
+                          and kwargs.get("character") != "none")
     _real_input = bool(kwargs.get("image_path") or kwargs.get("input_path")
-                       or kwargs.get("image")
-                       or (kwargs.get("character")
-                           and kwargs.get("character") != "none"))
+                       or kwargs.get("image") or _char_real)
     if is_sensitive_skill(skill_name):
         _st = _safety_status()
         if _real_input:
@@ -159,10 +164,7 @@ def _gate_kwargs(skill_name, kwargs):
                  "error": f"分类 {category} 为 art_nude,ALLOW_ART_NUDE=false 时不可选;"
                           "如需启用请改 .env 的 ALLOW_ART_NUDE=true 并重启",
                  "safety": _safety_status()}, 0)
-    real_person = bool(kwargs.get("image_path") or kwargs.get("input_path")
-                       or kwargs.get("image")
-                       or (kwargs.get("character")
-                           and kwargs.get("character") != "none"))
+    real_person = _real_input
     hits = 0
     # prompt 缺省时云端路由会用 CLOUD_SKILLS 标签,同样先过门并写回,
     # 保证 Daily/云端路由层不绕过黑名单

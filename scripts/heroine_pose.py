@@ -62,7 +62,8 @@ def main():
         profile = resolve_character(args.character)
     except ValueError as e:
         ap.error(str(e))
-    print(f"[safety] {format_safety_status()}")
+    print(f"[safety] {format_safety_status()} · "
+          f"{getattr(profile, 'chain_label', profile.name)}")
 
     exts = (".png", ".jpg", ".jpeg", ".webp")
     tpl_base = ROOT / "assets" / "templates" / "style"
@@ -160,10 +161,10 @@ def main():
             prompt = solo + build_solo_prompt(
                 profile, scene=f"{pose_img.stem}姿态,{scene}",
                 outfit=outfit) + solo
-        # submit35 第3层: 真人锁脸链路过统一门(real_person=True,
+        # submit35 第3层: 真人锁脸链路过统一门(real_person=bool(getattr(profile, "real_person", True)),
         # ALLOW_ART_NUDE 永不接真人);拦截明确报错跳过该项,不静默
         try:
-            prompt, _info = gate_prompt(prompt, real_person=True)
+            prompt, _info = gate_prompt(prompt, real_person=bool(getattr(profile, "real_person", True)))
         except SafetyBlockedError as e:
             print(f"🚫 安全拦截,跳过该项 [{cat}]: {e} "
                   f"({format_safety_status()})")

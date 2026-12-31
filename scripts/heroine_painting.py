@@ -134,7 +134,8 @@ def main():
         profile = resolve_character(args.character)
     except ValueError as e:
         ap.error(str(e))
-    print(f"[safety] {format_safety_status()}")
+    print(f"[safety] {format_safety_status()} · "
+          f"{getattr(profile, 'chain_label', profile.name)}")
 
     from skills.image_generator.skill import ImageGenerator
     out = output_dir(profile, "painting", root=ROOT)
@@ -163,11 +164,11 @@ def main():
         elif profile.name != "heroine":
             scene = scene.replace("画中人物是参考图中的同一个女人,保留她的面部特征",
                                   "画中人物是参考图中的同一个人,保留其面部特征")
-        # submit35 第3层: scene/costume 过统一门(real_person=True,
+        # submit35 第3层: scene/costume 过统一门(real_person=bool(getattr(profile, "real_person", True)),
         # ALLOW_ART_NUDE 永不接真人);拦截明确报错跳过该项,不静默
         try:
-            scene, _s_info = gate_prompt(scene, real_person=True)
-            costume, _o_info = gate_prompt(costume, real_person=True)
+            scene, _s_info = gate_prompt(scene, real_person=bool(getattr(profile, "real_person", True)))
+            costume, _o_info = gate_prompt(costume, real_person=bool(getattr(profile, "real_person", True)))
         except SafetyBlockedError as e:
             print(f"🚫 安全拦截,跳过该项 [{name}]: {e} "
                   f"({format_safety_status()})")

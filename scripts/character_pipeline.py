@@ -61,9 +61,9 @@ DATASET_MAX_SIDE = 1024
 MAX_IMAGES = 30
 MIN_IMAGES = 10
 DEFAULT_REPEAT = 10
-# 真人人物包普通敏感词(submit35 读开关):硬黑名单恒拒;
-# 过滤 effective 时先经 core.safety 替换,残留命中拒绝;
-# 未生效放行并日志说明;ALLOW_ART_NUDE 永不接真人链路
+# 人物包普通敏感词(submit35 读开关;submit37 按 origin):
+# 真人人物硬黑名单恒拒、effective 时替换后残留拒绝;
+# 虚构人物 ALLOW_ART_NUDE=true 时艺术类表达豁免;未生效放行并日志说明
 BLOCKED_TERMS = ["nude", "naked", "lingerie", "underwear", "bikini",
                  "裸", "内衣", "比基尼", "泳装", "性感", "透视"]
 
@@ -449,6 +449,8 @@ def cmd_prepare(args) -> int:
                          or existing_profile.get("name") or name),
         "trigger": trigger,
         "status": new_status,
+        "origin": (getattr(args, "origin", "")
+                   or existing_profile.get("origin") or "real"),
         "authorized": True,
         "glasses": args.glasses or existing_profile.get("glasses") or "as_reference",
         "identity_zh": args.identity or existing_profile.get("identity_zh")
@@ -565,28 +567,33 @@ def cmd_check(args) -> int:
 # ---------------------------------------------------------------- generate
 def build_prompt(cfg: dict, scene: str, outfit: str, pose: str) -> str:
     sys.path.insert(0, str(ROOT))
-    from core.safety import (SafetyBlockedError, format_safety_status,
+    from core.safety import (SafetyBlockedError, character_origin,
+                             characters_chain_label, format_safety_status,
                              gate_prompt, get_safety_settings)
     settings = get_safety_settings()
     status = format_safety_status(settings)
-    print(f"[safety] {status}")
+    _origin = character_origin(cfg.get("id") or cfg.get("name"))
+    _real = _origin != "fictional"
+    _art_exempt = (not _real) and bool(settings.get("allow_art_nude"))
+    print(f"[safety] {status} · "
+          f"{characters_chain_label(cfg.get('id') or cfg.get('name'))}")
 
     def _gate(text, label):
-        if settings["effective"]:
+        if settings["effective"] and not _art_exempt:
             hit = [term for term in BLOCKED_TERMS
                    if term.lower() in (text or "").lower()]
             if hit:
                 raise SystemExit(
                     f"拒绝性化/人体艺术生成: {label} 命中「{hit[0]}」（{status}）")
         try:
-            gated, info = gate_prompt(text or "", real_person=True)
+            gated, info = gate_prompt(text or "", real_person=_real)
         except SafetyBlockedError as e:
             raise SystemExit(f"拒绝生成(安全拦截 {label}): {e}（{status}）")
         if info["hit_count"]:
             print(f"[safety] {label} 替换命中 {info['hit_count']} 处: {info['hits']}")
         remaining = [term for term in BLOCKED_TERMS
                      if term.lower() in gated.lower()]
-        if remaining and settings["effective"]:
+        if remaining and settings["effective"] and not _art_exempt:
             raise SystemExit(
                 f"拒绝性化/人体艺术生成: {label} 命中「{remaining[0]}」（{status}）")
         if remaining:
@@ -804,6 +811,8 @@ def main() -> int:
     p.add_argument("--glasses", choices=["always", "never", "as_reference"],
                    default=None, help="省略=保留已有 profile 设置")
     p.add_argument("--references", type=int, default=4, help="锁脸参考图张数")
+    p.add_argument("--origin", choices=["real", "fictional"], default="",
+                   help="人物来源:real=真人照片/fictional=虚构;省略保留已有标记,新人物默认 real")
     p.add_argument("--repeat", type=int, default=DEFAULT_REPEAT, help="kohya 每图重复次数")
     p.add_argument("--auto-caption", action=argparse.BooleanOptionalAction,
                    default=True,

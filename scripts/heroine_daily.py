@@ -339,7 +339,8 @@ def main():
         profile = resolve_character(args.character)
     except ValueError as e:
         ap.error(str(e))
-    print(f"[safety] {format_safety_status()}")
+    print(f"[safety] {format_safety_status()} · "
+          f"{getattr(profile, 'chain_label', profile.name)}")
 
     from skills.image_generator.skill import ImageGenerator
     out = output_dir(profile, "daily", root=ROOT)
@@ -397,11 +398,11 @@ def main():
         save_history(history_path, history + new_keys)
     for cat, scene, outfit in picks:
         outfit = outfit or "与场景搭配的服装"
-        # submit35 第3层: scene/outfit 过统一门(real_person=True,
+        # submit35 第3层: scene/outfit 过统一门(real_person=bool(getattr(profile, "real_person", True)),
         # ALLOW_ART_NUDE 永不接真人);拦截明确报错跳过该项,不静默
         try:
-            scene, _s_info = gate_prompt(scene, real_person=True)
-            outfit, _o_info = gate_prompt(outfit, real_person=True)
+            scene, _s_info = gate_prompt(scene, real_person=bool(getattr(profile, "real_person", True)))
+            outfit, _o_info = gate_prompt(outfit, real_person=bool(getattr(profile, "real_person", True)))
         except SafetyBlockedError as e:
             print(f"🚫 安全拦截,跳过该项 [{cat}]: {e} "
                   f"({format_safety_status()})")
