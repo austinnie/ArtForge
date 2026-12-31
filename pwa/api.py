@@ -491,7 +491,8 @@ def get_image(task_id: str):
     if not path.exists():
         raise HTTPException(404, "image missing")
     return FileResponse(path, media_type="image/png",
-                        filename=f"{t['result']['preset']}.png")
+                        filename=f"{t['result']['preset']}.png",
+                        content_disposition_type="inline")
 
 
 async def _run_generate(tid: str, req: GenerateRequest):
@@ -677,6 +678,7 @@ async def _run_generate(tid: str, req: GenerateRequest):
 
         t["result"] = {
             "image_path": str(out_path),
+            "image_url": f"/api/image/{tid}",
             "output_dir": str(out_dir),
             "output_rel": _output_rel(out_path),
             "source_path": str(source) if source else None,

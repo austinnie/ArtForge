@@ -162,7 +162,10 @@
     width: 100%; border-radius: 10px; display: block;
     box-shadow: 0 4px 24px rgba(0,0,0,.1);
     background: #f0ede6; margin-top: 14px;
+    min-height: 240px; object-fit: contain; cursor: zoom-in;
   }
+  .result-path { overflow-wrap: anywhere; word-break: break-all; }
+  .result-img-status { margin-top: 8px; font-size: 13px; color: #777; }
 
   /* 下载按钮组 */
   .download-group {
@@ -1083,29 +1086,39 @@ function resetGenBtn() {
 function showGenResult(tid, meta) {
   setStatus('完成');
   resetGenBtn();
-  const imgUrl = `/api/image/${tid}?t=${Date.now()}`;
+  const imgUrl = (meta && meta.image_url) || `/api/image/${tid}?t=${Date.now()}`;
   $('#genPreview').innerHTML = `
-    <img class="result-img" id="genImg" src="">
+    <img class="result-img" id="genImg" src="${imgUrl}" alt="生成结果，点击放大">
+    <div class="result-img-status" id="genImgStatus">图片加载中…</div>
     <div class="card">
       <div><b>主题</b>：${escapeHtml(meta.theme || '通用')}</div>
       <div><b>预设</b>：${escapeHtml(meta.preset)}</div>
       <div><b>尺寸</b>：${meta.width} × ${meta.height}</div>
       ${meta.inscription ? `<div><b>题词</b>：${escapeHtml(meta.inscription)}</div>` : ''}
-      ${meta.output_dir ? `<div><b>输出目录</b>：${escapeHtml(meta.output_dir)}</div>` : ''}
-      ${meta.source_path ? `<div><b>原图</b>：${escapeHtml(meta.source_path)}</div>` : ''}
+      ${meta.output_dir ? `<div class="result-path"><b>输出目录</b>：${escapeHtml(meta.output_dir)}</div>` : ''}
+      ${meta.source_path ? `<div class="result-path"><b>原图</b>：${escapeHtml(meta.source_path)}</div>` : ''}
     </div>
     <div class="download-group">
-      <a id="genDl" href="#" download="artforge.png">下载</a>
+      <a id="genDl" href="${imgUrl}" download="artforge.png">下载</a>
       <button id="genShare">分享</button>
     </div>`;
-  (async () => {
-    const r = await authFetch(imgUrl);
-    const blob = await r.blob();
-    const objUrl = URL.createObjectURL(blob);
-    $('#genImg').src = objUrl;
-    $('#genDl').href = objUrl;
-    $('#genShare').onclick = () => shareImg(objUrl);
-  })();
+  const img = $('#genImg'), status = $('#genImgStatus');
+  img.onclick = () => gZoom(img.currentSrc || img.src);
+  img.onload = () => { status.textContent = '点击图片可放大'; };
+  img.onerror = async () => {
+    status.textContent = '图片直连加载失败，正在重试…';
+    try {
+      const r = await authFetch(imgUrl, {timeoutMs: 120000});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const objUrl = URL.createObjectURL(await r.blob());
+      img.onerror = () => { status.textContent = '图片加载失败，请点下载或到作品库查看'; };
+      img.src = objUrl;
+      $('#genDl').href = objUrl;
+    } catch (e) {
+      status.textContent = '图片加载失败：' + e.message + '。请点下载或到作品库查看';
+    }
+  };
+  $('#genShare').onclick = () => shareImg(img.currentSrc || imgUrl);
   $('#genPreview').scrollIntoView({behavior:'smooth'});
 }
 
