@@ -1,0 +1,45 @@
+{
+  "body_zh": "身材瘦、腰腹不臃肿、姿态挺直、手指修长，戴银镯子和红绳手链，前臂小伤疤保留",
+  "default_view_zh": "单人照片，近距离陪伴视角，像拍摄者就在她身边，她转头看向镜头；不要出现第二个人",
+  "identity_zh": "严格保留参考图中同一个女人的真实样貌：瘦窄脸型、眼睛不大、自然双眼皮、薄嘴唇、皮肤很白、头发整洁、无眼镜，左眼角有一颗很平很浅的小痣，不要美化、不要脸变胖",
+  "name": "女主",
+  "negative_zh": "不要大眼睛、厚嘴唇、圆脸、黄暗肤色、粗短手指、眼镜、第二个人",
+  "voice": {
+    "api": "http://127.0.0.1:9880",
+    "gpt_weights": "GPT_weights_v2Pro/female-e15.ckpt",
+    "ref_audio": "E:\\SD_OpenVINO\\GPT-SoVITS\\female-voice-dataset\\wavs\\f_0004.wav",
+    "ref_text": "是吧,但是这种他们之前跟我说就随便用一个就好了",
+    "sovits_weights": "SoVITS_weights_v2Pro/female_e8_s240.pth"
+  },
+  "id": "heroine",
+  "display_name": "女主",
+  "trigger": "heroine",
+  "status": "ready",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "references": [
+    "references/face_standard.png",
+    "references/face_yoga.png",
+    "references/face_kimono.png",
+    "references/angle_bench_turn.png",
+    "references/angle_office.png",
+    "references/office_1_window.png",
+    "references/office_2_desk.png",
+    "references/office_3_corridor.png",
+    "references/office_4_meeting.png"
+  ],
+  "reference_labels": [
+    "face_standard",
+    "face_yoga",
+    "face_kimono",
+    "angle_bench_turn",
+    "angle_office",
+    "office_1_window",
+    "office_2_desk",
+    "office_3_corridor",
+    "office_4_meeting"
+  ],
+  "dataset": "dataset/10_heroine",
+  "lora_path": "",
+  "legacy_source": "assets/portrait/portrait.json"
+}

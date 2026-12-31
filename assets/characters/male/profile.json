@@ -1,0 +1,23 @@
+{
+  "id": "male",
+  "name": "男主",
+  "display_name": "男主",
+  "trigger": "male",
+  "status": "ready",
+  "gender_zh": "男性",
+  "glasses": "always",
+  "identity_zh": "严格保留参考图中同一个男人的真实样貌，不要美化、不要改变脸型",
+  "body_zh": "身材匀称，姿态自然",
+  "negative_zh": "不要改变脸型、不要美化过度",
+  "default_outfit_zh": "休闲衬衫配长裤",
+  "default_scene_zh": "自然光日常场景",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "references": [
+    "references/view_back.png",
+    "references/view_front.png",
+    "references/view_side.png"
+  ],
+  "dataset": "dataset/10_male",
+  "lora_path": "",
+  "legacy_source": "assets/portrait_male/"
+}

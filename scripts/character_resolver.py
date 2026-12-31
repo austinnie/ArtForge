@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""统一人物解析层: heroine / assets/characters/<name> / none 可切换。
+"""统一人物解析层: 一人一目录 assets/characters/<name>/。
 
-所有人物生图入口共用这里,避免每个脚本写死女主:
-    --character heroine      默认,旧 assets/portrait/portrait.json
-    --character linxiaoman   assets/characters/linxiaoman/character.json
+    --character heroine      默认女主(统一目录优先,旧 assets/portrait fallback)
+    --character linxiaoman   assets/characters/linxiaoman/profile.json
+    --character sato_misaki  数字员工模板(status=template,同样可切换)
     --character none         不锁人物,0 张参考图,文生图通用人物/场景
+
+统一目录: profile.json + references/ + input/(可选) + dataset/(可选)。
+旧 assets/character_templates、assets/portrait* 仅作 fallback 兼容。
 
 单人默认只传 1 张参考图;双人各 1 张。一次传多张同一人物参考图时,
 Agnes 容易把它们理解成多人,生成克隆人物。
@@ -73,6 +76,7 @@ class CharacterProfile:
     references: list[Path] = field(default_factory=list)
     reference_labels: dict[str, str] = field(default_factory=dict)
     source: str = ""
+    status: str = "ready"  # template / ready / none
     is_none: bool = False
     gender_zh: str = ""  # 女性 / 男性 / ""(不预设)
 
@@ -93,17 +97,46 @@ def _first(cfg: dict, *keys: str, default: str = "") -> str:
     return default
 
 
+def _config_path(pkg: Path) -> Path | None:
+    """统一目录配置: profile.json 优先,character.json 兼容。"""
+    for name in ("profile.json", "character.json"):
+        if (pkg / name).exists():
+            return pkg / name
+    return None
+
+
+def _status_of(cfg: dict, pkg: Path) -> str:
+    raw = str(cfg.get("status") or "").strip().lower()
+    if raw in ("template", "template_only"):
+        return "template"
+    if raw == "ready":
+        return "ready"
+    # 无 status: 有 dataset 视为 ready,否则 template
+    return "ready" if (pkg / "dataset").is_dir() else "template"
+
+
 def available_characters(root: Path = ROOT) -> list[str]:
-    """可用人物名: heroine + male + assets/characters 下人物包 + none。"""
-    names = ["heroine"]
-    if (root / "assets" / "portrait_male").is_dir():
-        names.append("male")
+    """可用人物: heroine + male + assets/characters 下人物 + none。
+
+    旧 assets/character_templates 未迁移时也列出(fallback)。"""
+    names: list[str] = []
     chars = root / "assets" / "characters"
+    found: list[str] = []
     if chars.is_dir():
         for child in sorted(chars.iterdir()):
-            if child.is_dir() and (child / "character.json").exists():
-                if child.name not in names:
-                    names.append(child.name)
+            if child.is_dir() and _config_path(child):
+                found.append(child.name)
+    templates = root / "assets" / "character_templates"
+    if templates.is_dir():
+        for child in sorted(templates.iterdir()):
+            if child.is_dir() and (child / "profile.json").exists() \
+                    and child.name not in found:
+                found.append(child.name)
+    for preferred in ("heroine", "male"):
+        if preferred in found or (root / "assets" /
+                ("portrait" if preferred == "heroine" else "portrait_male")).is_dir():
+            names.append(preferred)
+    names += [n for n in found if n not in names]
     names.append("none")
     return names
 
@@ -111,15 +144,17 @@ def available_characters(root: Path = ROOT) -> list[str]:
 def format_character_list(root: Path = ROOT) -> str:
     lines = ["可用人物 (--character):"]
     for name in available_characters(root):
-        if name == "heroine":
-            desc = "默认女主, assets/portrait/portrait.json"
-        elif name == "male":
-            desc = "男主, assets/portrait_male/"
-        elif name == "none":
-            desc = "不锁人物, 0 张参考图, 通用人物/场景文生图"
-        else:
-            desc = f"assets/characters/{name}/character.json"
-        lines.append(f"  {name:<16} {desc}")
+        if name == "none":
+            lines.append(f"  {name:<16} [none] 不锁人物, 0 张参考图")
+            continue
+        try:
+            profile = resolve_character(name, root=root)
+            desc = profile.label
+            if profile.status == "template":
+                desc += " (模板,参考图少,扩到15-20张后 prepare 转 ready)"
+            lines.append(f"  {name:<16} [{profile.status}] {desc}")
+        except Exception as e:
+            lines.append(f"  {name:<16} [?] {e}")
     return "\n".join(lines)
 
 
@@ -216,26 +251,38 @@ def _male_profile(root: Path) -> CharacterProfile:
     )
 
 
-def _package_profile(name: str, root: Path) -> CharacterProfile:
-    pkg = root / "assets" / "characters" / name
-    cfg_path = pkg / "character.json"
+def _package_profile(name: str, root: Path,
+                     pkg: Path | None = None) -> CharacterProfile:
+    pkg = pkg or (root / "assets" / "characters" / name)
+    cfg_path = _config_path(pkg)
+    if cfg_path is None:
+        raise _unknown(name, root)
     cfg = _read_json(cfg_path)
+    # 模板 profile 与正式 character 字段合并读取
     refs: list[Path] = []
     labels: dict[str, str] = {}
-    for rel in cfg.get("references") or []:
+    refs_cfg = cfg.get("references") or []
+    if isinstance(refs_cfg, dict):
+        items = [(str(k), str(v)) for k, v in refs_cfg.items()]
+    elif isinstance(refs_cfg, list):
+        items = [("", str(v)) for v in refs_cfg]
+    else:
+        items = []
+    if not items and cfg.get("reference"):
+        items = [("", str(cfg["reference"]))]
+    for label, rel in items:
         path = Path(rel)
         if not path.is_absolute():
-            # character.json 里通常是 references/xxx.png(相对人物包)
-            candidate = pkg / path
-            path = candidate if candidate.exists() or not (root / path).exists() \
-                else root / path
+            candidates = [pkg / path, pkg / "references" / path.name,
+                          root / path]
+            path = next((c for c in candidates if c.exists()), candidates[0])
         refs.append(path)
+        labels[str(path)] = label or path.stem
     if not refs:
         ref_dir = pkg / "references"
         if ref_dir.is_dir():
             refs = sorted(p for p in ref_dir.iterdir()
                           if p.suffix.lower() in _IMAGE_EXTS)
-    # caption 映射(quality_report.json): 选图时按 pose/scene/outfit 匹配
     report = pkg / "quality_report.json"
     if report.exists():
         try:
@@ -243,50 +290,78 @@ def _package_profile(name: str, root: Path) -> CharacterProfile:
                 stem = item.get("as") or ""
                 caption = item.get("caption") or ""
                 for path in refs:
-                    if path.stem == stem:
+                    if path.stem == stem and caption:
                         labels[str(path)] = caption
         except Exception:
             pass
+    # 模板 scenes 与 references 同序,用作选图标签
+    scenes = cfg.get("scenes") or []
+    if isinstance(scenes, list):
+        for path, scene in zip(refs, scenes):
+            if isinstance(scene, str) and scene.strip():
+                labels[str(path)] = f"{labels.get(str(path), path.stem)} {scene}"
     for path in refs:
         labels.setdefault(str(path), path.stem)
+    display = _first(cfg, "display_name", "display_name_zh")
+    if not display:
+        # 模板 profile: name 是中文名,id 是目录名
+        display = cfg.get("name") if cfg.get("id") else name
+    appearance = _first(cfg, "appearance")
+    identity = _first(cfg, "identity_zh", "identity")
+    if not identity:
+        identity = ("严格保留参考图中同一个人的真实样貌，不要美化、不要改变脸型"
+                    + (f"；{appearance}" if appearance else ""))
+    gender = _first(cfg, "gender_zh", "gender")
+    if not gender and ("女性" in appearance or name in
+                       ("heroine", "linxiaoman")):
+        gender = "女性"
+    if not gender and name == "male":
+        gender = "男性"
     return CharacterProfile(
         name=name,
-        display_name=_first(cfg, "display_name", "display_name_zh", default=name),
+        display_name=display or name,
         trigger=_first(cfg, "trigger", default=name),
-        identity=_first(cfg, "identity_zh", "identity",
-                        default="严格保留参考图中同一个人的真实样貌，不要美化、不要改变脸型"),
-        body=_first(cfg, "body_zh", "body"),
+        identity=identity,
+        body=_first(cfg, "body_zh", "body", "personality"),
         negative=_first(cfg, "negative_zh", "negative",
                         default="不要改变脸型、不要美化过度"),
         default_outfit=_first(cfg, "default_outfit_zh", "default_outfit",
-                              default="日常合体服装"),
+                              "outfit", default="日常合体服装"),
         default_scene=_first(cfg, "default_scene_zh", "default_scene",
-                             default="自然光日常场景"),
+                             "scene", default="自然光日常场景"),
         default_view=_first(cfg, "default_view_zh", "default_view",
                             default="单人照片，近距离陪伴视角，转头看向镜头"),
         glasses=_first(cfg, "glasses", default="as_reference"),
         references=refs, reference_labels=labels,
-        source=str(cfg_path),
-        gender_zh=_first(cfg, "gender_zh", "gender"),
+        source=str(cfg_path), status=_status_of(cfg, pkg),
+        gender_zh=gender,
     )
 
 
 def resolve_character(name: str | None = "heroine",
                       root: Path = ROOT) -> CharacterProfile:
-    """解析人物名。None/空 = 默认 heroine;'none' = 不锁人物。"""
+    """解析人物名。None/空 = 默认 heroine;'none' = 不锁人物。
+
+    统一目录 assets/characters/<name>/profile.json 优先;
+    heroine/male/模板旧目录作 fallback。"""
     key = (name or "heroine").strip()
     key = _ALIASES.get(key.lower(), key)
     if key.lower() == "none":
         return CharacterProfile(
             name="none", display_name="通用人物", is_none=True,
+            status="none",
             default_outfit="日常合体服装", default_scene="自然光日常场景",
             source="none")
+    pkg = root / "assets" / "characters" / key
+    if _config_path(pkg):
+        return _package_profile(key, root, pkg)
     if key == "heroine":
         return _heroine_profile(root)
     if key == "male":
         return _male_profile(root)
-    if (root / "assets" / "characters" / key / "character.json").exists():
-        return _package_profile(key, root)
+    legacy = root / "assets" / "character_templates" / key
+    if (legacy / "profile.json").exists():
+        return _package_profile(key, root, legacy)
     raise _unknown(name or "", root)
 
 
@@ -430,6 +505,6 @@ def add_character_args(parser, default: str = "heroine") -> None:
     """给入口脚本统一加 --character / --list-characters。"""
     parser.add_argument(
         "--character", default=default,
-        help="人物: heroine(默认女主) / assets/characters 下人物包名 / none(不锁人物)")
+        help="人物: heroine(默认) / assets/characters 下人物名(含模板) / none")
     parser.add_argument(
         "--list-characters", action="store_true", help="列出可用人物后退出")

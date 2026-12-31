@@ -7,9 +7,12 @@ scripts/portrait_reference.py)+ kohya 格式 LoRA 数据集
 本脚本把这套抽成通用流水线,换一个人物即可用:
 
   # 1) 准备人物包(只处理本人或书面授权人物)
+  #    照片放 assets/characters/alice/input/ 后可省略 --input
+  python scripts/character_pipeline.py prepare --name alice \
+      --trigger aliceperson --i-have-authorization
+  #    或显式指定外部目录(兼容旧用法)
   python scripts/character_pipeline.py prepare \
-      --input D:\\photos\\alice --name alice --trigger aliceperson \
-      --i-have-authorization
+      --input D:\\photos\\alice --name alice --i-have-authorization
 
   # 2) 检查人物包
   python scripts/character_pipeline.py check --name alice
@@ -21,14 +24,15 @@ scripts/portrait_reference.py)+ kohya 格式 LoRA 数据集
   # 4) 训练(本地无独显:生成 Colab notebook + kohya 配置,云端训练)
   python scripts/character_pipeline.py train-config --name alice
 
-输出结构:
+统一结构(一人一目录):
   assets/characters/<name>/
-    character.json            人物配置(trigger/特征/默认服装场景/禁止项)
-    references/               选出的锁脸参考图(原图副本)
-    dataset/<repeat>_<name>/  kohya 数据集(统一尺寸 jpg + 同名 caption .txt)
-    quality_report.json/.md   筛选/去重/质量报告
-    training/                 kohya 配置 + Colab notebook + 数据集 zip
-    lora/                     训练好的权重放这里(可选)
+    profile.json              唯一配置(模板定义+正式配置,status: template|ready)
+    references/               锁脸参考图
+    input/                    原始照片集(可选,prepare 默认读这里)
+    dataset/<repeat>_<name>/  kohya 数据集(prepare 生成,可选)
+    training/                 kohya 配置 + Colab notebook + 数据集 zip(可选)
+    lora/                     训练好的权重(可选)
+  character.json 仅为旧脚本兼容副本,与 profile.json 同步写入。
 """
 import argparse
 import hashlib
@@ -114,12 +118,25 @@ def cmd_prepare(args) -> int:
 
     name = slugify(args.name)
     trigger = slugify(args.trigger or name)
-    input_dir = Path(args.input)
+    out = CHARACTERS_DIR / name
+    # --input 省略时用统一目录 assets/characters/<name>/input
+    input_dir = Path(args.input) if args.input else out / "input"
     if not input_dir.is_dir():
         print(f"输入目录不存在: {input_dir}")
+        print(f"把照片放到 {out / 'input'} 后重试,或用 --input 指定外部目录")
         return 2
-    out = CHARACTERS_DIR / name
-    if out.exists() and not args.force:
+    existing_profile = {}
+    for cfg_name in ("profile.json", "character.json"):
+        cfg_file = out / cfg_name
+        if cfg_file.exists():
+            try:
+                existing_profile = json.loads(cfg_file.read_text(encoding="utf-8"))
+            except Exception:
+                existing_profile = {}
+            break
+    is_template = str(existing_profile.get("status") or "").lower() in (
+        "template", "template_only")
+    if existing_profile and not is_template and not args.force:
         print(f"人物包已存在: {out}(覆盖加 --force,原包不自动删除)")
         return 2
 
@@ -193,23 +210,38 @@ def cmd_prepare(args) -> int:
                                "size": [c["w"], c["h"]],
                                "sharpness": c["sharpness"], "caption": caption})
 
-    character = {
-        "name": name,
+    # 合并已有模板 profile(名字/职业/外貌等),prepare 后 status 转 ready
+    character = dict(existing_profile)
+    character.update({
+        "id": name,
+        "name": existing_profile.get("name") or name,
+        "display_name": (existing_profile.get("display_name")
+                         or existing_profile.get("name") or name),
         "trigger": trigger,
+        "status": "ready",
         "authorized": True,
-        "glasses": args.glasses,          # always / never / as_reference
-        "identity_zh": args.identity or "严格保留参考图中同一个人的真实样貌,不要美化、不要改变脸型",
-        "default_outfit_zh": args.outfit or "日常合体服装",
-        "default_scene_zh": args.scene or "自然光日常场景",
-        "default_view_zh": "单人照片,近距离陪伴视角,像拍摄者就在身边,转头看向镜头;不要出现第二个人",
-        "negative_zh": "不要第二个人、不要改变脸型、不要美化过度",
+        "glasses": args.glasses or existing_profile.get("glasses") or "as_reference",
+        "identity_zh": args.identity or existing_profile.get("identity_zh")
+            or "严格保留参考图中同一个人的真实样貌,不要美化、不要改变脸型",
+        "default_outfit_zh": args.outfit or existing_profile.get("outfit")
+            or existing_profile.get("default_outfit_zh") or "日常合体服装",
+        "default_scene_zh": args.scene or existing_profile.get("scene")
+            or existing_profile.get("default_scene_zh") or "自然光日常场景",
+        "default_view_zh": existing_profile.get("default_view_zh")
+            or "单人照片,近距离陪伴视角,像拍摄者就在身边,转头看向镜头;不要出现第二个人",
+        "negative_zh": existing_profile.get("negative_zh")
+            or existing_profile.get("negative")
+            or "不要第二个人、不要改变脸型、不要美化过度",
         "references": ref_names,
         "dataset": f"dataset/{args.repeat}_{name}",
-        "lora_path": "",
-        "lora_weight": 0.8,
-    }
-    (out / "character.json").write_text(
-        json.dumps(character, ensure_ascii=False, indent=2), encoding="utf-8")
+        "lora_path": existing_profile.get("lora_path") or "",
+        "lora_weight": existing_profile.get("lora_weight") or 0.8,
+    })
+    character.pop("reference", None)
+    payload = json.dumps(character, ensure_ascii=False, indent=2)
+    (out / "profile.json").write_text(payload, encoding="utf-8")
+    # 旧脚本兼容副本
+    (out / "character.json").write_text(payload, encoding="utf-8")
     (out / "quality_report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     md = [f"# {name} 人物包质量报告", "",
@@ -229,10 +261,44 @@ def cmd_prepare(args) -> int:
 # ---------------------------------------------------------------- check
 def load_character(name: str) -> tuple[Path, dict]:
     out = CHARACTERS_DIR / slugify(name)
-    cfg_path = out / "character.json"
-    if not cfg_path.exists():
-        raise SystemExit(f"人物包不存在: {cfg_path}(先跑 prepare)")
-    return out, json.loads(cfg_path.read_text(encoding="utf-8"))
+    cfg_path = next((out / n for n in ("profile.json", "character.json")
+                     if (out / n).exists()), None)
+    if cfg_path is None:
+        # 旧模板目录 fallback
+        legacy = ROOT / "assets" / "character_templates" / slugify(name)
+        if (legacy / "profile.json").exists():
+            out, cfg_path = legacy, legacy / "profile.json"
+        else:
+            raise SystemExit(f"人物包不存在: {out / 'profile.json'}(先跑 prepare)")
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    # 模板 profile 字段归一化,check/generate/train 共用
+    cfg.setdefault("name", slugify(name))
+    cfg.setdefault("trigger", slugify(name))
+    cfg.setdefault("glasses", "as_reference")
+    refs = cfg.get("references") or ([cfg["reference"]] if cfg.get("reference") else [])
+    if isinstance(refs, dict):
+        refs = list(refs.values())
+    # 模板 references 是裸文件名,统一补 references/ 前缀(文件已迁移时)
+    norm_refs = []
+    for rel in refs:
+        rel = str(rel)
+        if "/" not in rel and "\\" not in rel and (out / "references" / rel).exists():
+            rel = f"references/{rel}"
+        norm_refs.append(rel)
+    cfg["references"] = norm_refs
+    cfg.setdefault("dataset", f"dataset/{DEFAULT_REPEAT}_{slugify(name)}")
+    cfg.setdefault("lora_path", "")
+    cfg.setdefault("identity_zh", "严格保留参考图中同一个人的真实样貌,不要美化、不要改变脸型")
+    cfg.setdefault("default_outfit_zh", cfg.get("outfit") or "日常合体服装")
+    cfg.setdefault("default_scene_zh", cfg.get("scene") or "自然光日常场景")
+    cfg.setdefault("default_view_zh",
+                   "单人照片,近距离陪伴视角,像拍摄者就在身边,转头看向镜头;不要出现第二个人")
+    cfg.setdefault("negative_zh", cfg.get("negative")
+                   or "不要第二个人、不要改变脸型、不要美化过度")
+    raw_status = str(cfg.get("status") or "").lower()
+    cfg["status"] = "template" if raw_status in ("template", "template_only") else (
+        "ready" if raw_status == "ready" or (out / "dataset").is_dir() else "template")
+    return out, cfg
 
 
 def cmd_check(args) -> int:
@@ -246,9 +312,13 @@ def cmd_check(args) -> int:
     imgs = sorted(ds.glob("*.jpg")) if ds.exists() else []
     caps = [p for p in imgs if p.with_suffix(".txt").exists()]
     print(f"dataset: {len(imgs)} 图 / {len(caps)} caption ({cfg['dataset']})")
-    print(f"trigger={cfg['trigger']} glasses={cfg['glasses']} "
+    print(f"status={cfg['status']} trigger={cfg['trigger']} glasses={cfg['glasses']} "
           f"lora={cfg['lora_path'] or '无(参考图锁脸)'}")
-    ok = ok and len(imgs) >= 1 and len(imgs) == len(caps)
+    if cfg["status"] == "template":
+        print("模板人物: dataset 可选,扩到15-20张后 prepare 转 ready")
+        ok = ok and len(cfg["references"]) >= 1
+    else:
+        ok = ok and len(imgs) >= 1 and len(imgs) == len(caps)
     print("检查通过" if ok else "检查未通过")
     return 0 if ok else 1
 
@@ -349,7 +419,7 @@ def cmd_generate(args) -> int:
     print("strength:", args.strength,
           "| lora:", cfg["lora_path"] or "无,参考图锁脸")
     from datetime import date as _date
-    out_dir = (ROOT / "output" / "characters" / cfg["name"]
+    out_dir = (ROOT / "output" / "characters" / slugify(args.name)
                / "portrait" / f"{_date.today():%Y%m%d}")
     print("输出目录:", out_dir)
     if args.dry_run:
@@ -432,19 +502,15 @@ def cmd_train_config(args) -> int:
     print("  kohya_config.toml / train_colab.ipynb / dataset.zip")
     print("  Colab 选 T4 -> 上传 notebook 与 dataset.zip -> 逐格运行 -> "
           f"下载 {cfg['name']}_lora.safetensors 放回 {out / 'lora'}")
-    print("  再把 character.json 的 lora_path 填为 lora/"
+    print("  再把 profile.json 的 lora_path 填为 lora/"
           f"{cfg['name']}_lora.safetensors(本地 SD 推理时加载;云端 Agnes 锁脸不依赖它)")
     return 0
 
 
 def cmd_list(_args) -> int:
-    if not CHARACTERS_DIR.exists():
-        print("尚无人物包")
-        return 0
-    for d in sorted(p for p in CHARACTERS_DIR.iterdir() if p.is_dir()):
-        cfg = d / "character.json"
-        print(d.name, json.loads(cfg.read_text(encoding="utf-8"))["trigger"]
-              if cfg.exists() else "(无 character.json)")
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from character_resolver import format_character_list
+    print(format_character_list(ROOT))
     return 0
 
 
@@ -453,14 +519,14 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("prepare", help="授权照片 -> 人物包")
-    p.add_argument("--input", required=True, help="照片目录(10-30 张)")
+    p.add_argument("--input", default="", help="照片目录;省略=assets/characters/<name>/input")
     p.add_argument("--name", required=True, help="人物名(英文,作目录名)")
     p.add_argument("--trigger", default="", help="LoRA trigger word,默认同 name")
     p.add_argument("--identity", default="", help="脸部特征描述(写入 character.json)")
     p.add_argument("--outfit", default="", help="默认服装")
     p.add_argument("--scene", default="", help="默认场景")
     p.add_argument("--glasses", choices=["always", "never", "as_reference"],
-                   default="as_reference")
+                   default=None, help="省略=保留已有 profile 设置")
     p.add_argument("--references", type=int, default=4, help="锁脸参考图张数")
     p.add_argument("--repeat", type=int, default=DEFAULT_REPEAT, help="kohya 每图重复次数")
     p.add_argument("--force", action="store_true")

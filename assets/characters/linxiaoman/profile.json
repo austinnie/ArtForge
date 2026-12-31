@@ -1,0 +1,24 @@
+{
+  "name": "linxiaoman",
+  "trigger": "linxiaoman",
+  "authorized": true,
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个人的真实样貌,不要美化、不要改变脸型",
+  "default_outfit_zh": "日常合体服装",
+  "default_scene_zh": "自然光日常场景",
+  "default_view_zh": "单人照片,近距离陪伴视角,像拍摄者就在身边,转头看向镜头;不要出现第二个人",
+  "negative_zh": "不要第二个人、不要改变脸型、不要美化过度",
+  "references": [
+    "references/linxiaoman_01.png",
+    "references/linxiaoman_02.png",
+    "references/linxiaoman_03.png",
+    "references/linxiaoman_04.png"
+  ],
+  "dataset": "dataset/10_linxiaoman",
+  "lora_path": "",
+  "lora_weight": 0.8,
+  "id": "linxiaoman",
+  "display_name": "linxiaoman",
+  "status": "ready",
+  "gender_zh": "女性"
+}

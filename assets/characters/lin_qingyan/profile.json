@@ -1,0 +1,32 @@
+{
+  "id": "lin_qingyan",
+  "name": "林清妍",
+  "display_name": "林清妍",
+  "age": 29,
+  "nationality": "中国",
+  "role": "企业运营顾问",
+  "appearance": "虚构成年女性，中国职场精英气质，干练自信，知性优雅",
+  "personality": "理性果断、沟通清晰、执行力强，亲和但有边界感",
+  "outfit": "酒红西装套装",
+  "scene": "高层办公室落地窗前",
+  "scenes": [
+    "高层办公室落地窗前，酒红西装套装",
+    "会议室汇报，黑色西装"
+  ],
+  "trigger": "linqingyan",
+  "status": "template",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个人的真实样貌，不要美化、不要改变脸型；虚构成年女性，中国职场精英气质，干练自信，知性优雅",
+  "default_outfit_zh": "酒红西装套装",
+  "default_scene_zh": "高层办公室落地窗前",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/reference.webp",
+    "references/scene2.webp"
+  ],
+  "dataset": "dataset/10_lin_qingyan",
+  "lora_path": "",
+  "note": "每人2张参考图，扩到15-20张放入 input/ 后 prepare 转 ready"
+}

@@ -1,46 +1,22 @@
-# 人物专属画像流水线
+# 人物目录(统一:一人一目录)
 
-换一个人物即可用。只处理本人或书面授权人物,不做性化/人体艺术生成。
-
-现有女主是「参考图锁脸 + kohya 格式数据集」,没有已训练 LoRA 权重;
-本流水线把同一机制抽成通用人物包,LoRA 为可选增强(云端训练)。
-
-## 准备照片
-
-- 10-30 张,多角度(正/侧/转头)、多服装、多场景,脸清晰、无遮挡
-- 短边 >= 512px;重复/近重复/低清会被自动拒绝并写入质量报告
-- 可选 `captions.json` 放在照片目录:`{"文件名.jpg": "服装, 场景, 姿势"}`
-  (只写服装/场景/姿势,不写身份特征)
-
-## 命令(ArtForge 根目录)
-
-```bat
-python scripts\character_pipeline.py prepare --input D:\photos\alice --name alice --trigger aliceperson --glasses never --i-have-authorization
-python scripts\character_pipeline.py check --name alice
-python scripts\character_pipeline.py generate --name alice --scene "海边长椅,黄昏" --outfit "浅色针织衫配长裙" --pose "侧身转头看镜头" --dry-run
-python scripts\character_pipeline.py generate --name alice --scene "咖啡馆" --outfit "酒红针织连衣裙"
-python scripts\character_pipeline.py train-config --name alice
-python scripts\character_pipeline.py list
-```
-
-`--glasses`:`never` 无眼镜 / `always` 细框眼镜 / `as_reference` 与参考图一致。
-
-## 人物包结构
+所有人物只放这里,不再分 character_templates / input 两处:
 
 ```
 assets/characters/<name>/
-  character.json          trigger/特征/默认服装场景/禁止项/眼镜规则
-  references/             锁脸参考图
-  dataset/10_<name>/      kohya 数据集(jpg + caption txt)
-  quality_report.md       筛选/去重报告
-  training/               kohya 配置 + Colab notebook + dataset.zip
-  lora/                   训练好的权重(可选)
+  profile.json        唯一配置(模板定义+正式配置,status: template|ready)
+  references/         锁脸参考图
+  input/              原始照片集(可选,prepare 默认读这里)
+  dataset/10_<name>/  kohya 数据集(prepare 生成,可选)
+  training/           LoRA 配置/Colab notebook(可选)
+  lora/               训练权重(可选)
+output/characters/<name>/<mode>/<YYYYMMDD>/   生成结果(mode=daily/painting/pose/portrait/manga)
 ```
 
-## LoRA 训练(可选)
-
-本地无独显,不要本机训练。`train-config` 后把
-`training/train_colab.ipynb` 与 `training/dataset.zip` 上传 Colab(T4),
-逐格运行,下载 `<name>_lora.safetensors` 放回 `lora/`,
-再把 `character.json` 的 `lora_path` 填上。云端 Agnes 参考图锁脸不依赖 LoRA,
-不训练也能生成专属画像。
+- status=template:数字员工模板,参考图少;扩到 15-20 张放入 `input/` 后
+  `python scripts\character_pipeline.py prepare --name <name> --i-have-authorization`
+  自动转 ready(可省略 --input)。
+- status=ready:正式人物包,可在 daily/painting/pose/manga 用 `--character <name>` 切换。
+- heroine 默认女主、male 男主也在此目录;旧 `assets/portrait*` 仅 fallback。
+- character.json 仅旧脚本兼容副本,新配置只改 profile.json。
+- 只处理本人或书面授权人物/虚构人物,不做性化生成。

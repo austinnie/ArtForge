@@ -25,7 +25,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
-CONFIG_PATH = ROOT / "assets" / "portrait" / "portrait.json"
+CONFIG_PATH = ROOT / "assets" / "portrait" / "portrait.json"  # 旧 fallback
+UNIFIED_CONFIG = ROOT / "assets" / "characters" / "heroine" / "profile.json"
 
 from character_resolver import (  # noqa: E402
     SOLO_CONSTRAINT, available_characters, build_solo_prompt,
@@ -38,8 +39,9 @@ __all__ = ["load", "refs", "build_prompt", "voice_config",
 
 
 def load() -> dict:
-    """旧接口: 女主 portrait.json 原始配置(含 voice)。"""
-    return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    """女主配置: 统一目录 profile.json 优先,旧 portrait.json fallback。"""
+    path = UNIFIED_CONFIG if UNIFIED_CONFIG.exists() else CONFIG_PATH
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def refs(angle: str = "", count: int = 1,

@@ -1,0 +1,32 @@
+{
+  "id": "han_jia",
+  "name": "韩智雅",
+  "display_name": "韩智雅",
+  "age": 27,
+  "nationality": "韩国",
+  "role": "咖啡馆店主 / 客户接待",
+  "appearance": "虚构成年女性，韩国咖啡馆店主气质，清新温柔，亲和力强",
+  "personality": "温和细腻、善于倾听、服务意识强，带日常治愈感",
+  "outfit": "浅色针织长裙",
+  "scene": "温暖的咖啡馆吧台与窗边座位",
+  "scenes": [
+    "温暖的咖啡馆吧台与窗边座位，浅色针织长裙",
+    "首尔街边花店，浅粉针织白裙，手持花束"
+  ],
+  "trigger": "hanjia",
+  "status": "template",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个人的真实样貌，不要美化、不要改变脸型；虚构成年女性，韩国咖啡馆店主气质，清新温柔，亲和力强",
+  "default_outfit_zh": "浅色针织长裙",
+  "default_scene_zh": "温暖的咖啡馆吧台与窗边座位",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/reference.webp",
+    "references/scene2.webp"
+  ],
+  "dataset": "dataset/10_han_jia",
+  "lora_path": "",
+  "note": "每人2张参考图，扩到15-20张放入 input/ 后 prepare 转 ready"
+}
