@@ -215,7 +215,12 @@ class AgnesEngine:
                     cb(info)
                 except Exception:
                     pass
-            time.sleep(min(5.0, remaining))
+            # Event.wait 立即被 skip/cancel 唤醒,不等 sleep 周期
+            if cancel is not None:
+                if cancel.wait(min(5.0, remaining)):
+                    raise VideoQueueCancelled("已取消视频排队等待")
+            else:
+                time.sleep(min(5.0, remaining))
         if cancel is not None and cancel.is_set():
             raise VideoQueueCancelled("已取消视频排队等待")
 

@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit16"
+BUILD_ID = "20261231-submit17"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -3114,6 +3114,8 @@ def _install_video_queue_hooks(t, P):
     except Exception:
         return lambda: None
     def _cb(info):
+        if t.get("skip_requested") or t.get("cancel_requested"):
+            return  # 已跳过/取消,不再用旧排队文案覆盖状态
         t["queue"] = info
         t["stage"] = "video_queue"
         P(t.get("progress", 10),
@@ -3250,7 +3252,9 @@ def video_skip_provider(task_id: str):
         ev = threading.Event(); t["_skip_event"] = ev
     ev.set()
     t["skip_requested"] = True
-    t["message"] = "已请求跳过当前方案,Agent 将自动切下一可用方案…"
+    t["queue"] = None
+    t["stage"] = "skipping_provider"
+    t["message"] = "已跳过当前方案,Agent 正在切下一可用方案…"
     _task_log("video_skip_provider_requested", task_id=task_id)
     return {"ok": True, "status": t["status"], "action": "skip_provider",
             "message": t["message"], "build": BUILD_ID}
@@ -3268,6 +3272,8 @@ def video_cancel_task(task_id: str):
             ev = threading.Event(); t[key] = ev
         ev.set()
     t["cancel_requested"] = True
+    t["queue"] = None
+    t["stage"] = "cancelling"
     t["message"] = "已请求取消整个视频任务…"
     _task_log("video_cancel_task_requested", task_id=task_id)
     return {"ok": True, "status": t["status"], "action": "cancel_task",
