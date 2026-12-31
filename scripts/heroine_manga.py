@@ -401,11 +401,20 @@ def build_page_prompt(panel, theme, episode, index, build_prompt):
     prompt = build_prompt(
         f"单幅完整场景,第{episode}话第{index + 1}页,{theme},{scene},背景:{background},"
         f"动作严格按本页:{action},镜头:{camera},时间:{when},{STYLE},"
-        f"画面中只有女主和男主两个人,女主不戴眼镜,男主戴细框眼镜,不要第三人,"
+        f"exactly two people, one woman and one man, no clones, no twins, "
+        f"no duplicate person, no third person, no group photo, no collage. "
+        f"画面中恰好只有女主和男主两个人,各一人,禁止克隆和重复人物,"
+        f"女主不戴眼镜,男主戴细框眼镜,不要第三人,"
         f"不要瑜伽姿势,不要运动姿势,不要多格拼图,{NO_TEXT}",
         f"{outfit},男主休闲衬衫")
+    try:
+        from portrait_reference import SOLO_CONSTRAINT
+        prompt = prompt.replace(SOLO_CONSTRAINT, "")
+    except Exception:
+        pass
     return (prompt.replace("单人照片", "双人漫画")
                   .replace("不要出现第二个人。", "")
+                  .replace("不要出现第二个人", "")
                   .replace("、第二个人", "")
                   .replace("真实照片质感", "漫画插画质感"))
 
@@ -460,7 +469,7 @@ def main():
     page_files = []
     for i, panel in enumerate(panels, 1):
         prompt = build_page_prompt(panel, theme, episode, i - 1, pr.build_prompt)
-        refs = [str(x) for x in pr.refs()[:1]] + ([str(c2)] if c2.exists() else [])
+        refs = [str(x) for x in pr.refs(count=1)] + ([str(c2)] if c2.exists() else [])  # 女主1张+男主1张
         res = gen.generate_from_image(prompt, refs, strength=0.55)
         raw = out / f"page_{i:02d}_raw.png"
         img = res.get("image") if isinstance(res, dict) else res

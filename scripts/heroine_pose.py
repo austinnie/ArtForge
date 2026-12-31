@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """女主姿态锁定(云端版): 姿态参考图 + 脸部参考图 -> Agnes img2img。
 
-第一张参考图锁姿态,后面几张锁脸,提示词明确分工。
+第一张参考图锁姿态,第二张锁脸;默认只传1张脸部参考,避免克隆人物。
 用法:
     python scripts/heroine_pose.py --pose output\heroine\20261227\img2img_01.png --count 4
     python scripts/heroine_pose.py --pose-dir assets\poses --count 6
@@ -21,7 +21,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 POSE_INSTRUCTION = (
     "严格按照第一张参考图的人物姿态、身体朝向、手臂和腿部动作生成,"
-    "姿态不要改变;面部严格按照后面几张参考图中的同一个女人,保留她的面部特征。"
+    "姿态不要改变;面部严格按照第二张参考图中的同一个女人,保留她的面部特征。"
+    "两张参考图是同一个人,最终画面只能出现她一个人。"
 )
 
 
@@ -37,6 +38,8 @@ def main():
     ap.add_argument("--mode", default="life", choices=["life", "painting"])
     ap.add_argument("--category", default="")
     ap.add_argument("--strength", type=float, default=0.55)
+    ap.add_argument("--face-refs", type=int, choices=[1, 2], default=1,
+                    help="脸部参考图张数,默认1;2需显式指定")
     args = ap.parse_args()
 
     exts = (".png", ".jpg", ".jpeg", ".webp")
@@ -82,7 +85,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     gen = ImageGenerator({"output_dir": str(out)})
     rng = random.Random()
-    face_refs = pr.refs()
+    face_refs = pr.refs(count=args.face_refs)
 
     for i in range(args.count):
         pose_img = rng.choice(poses)
