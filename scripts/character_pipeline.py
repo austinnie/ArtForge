@@ -109,6 +109,47 @@ def load_sidecar_captions(input_dir: Path) -> dict:
     return {}
 
 
+def image_files(directory: Path) -> list:
+    """目录顶层的图片文件(不存在的目录返回空)。"""
+    if not directory.is_dir():
+        return []
+    return sorted(p for p in directory.iterdir()
+                  if p.is_file() and p.suffix.lower() in IMAGE_EXTS)
+
+
+def seed_input_from_references(out: Path) -> list:
+    """默认 input 缺失/为空时,用 references/ 播种 input/。
+
+    模板人物只有 references/reference.webp+scene2.webp、没有 input,
+    直接 prepare 会报输入目录不存在。这里自动创建 input/ 并复制
+    references 图片作为初始 input(不覆盖已有文件),之后扩图往
+    input/ 加即可。返回复制后的 input 图片列表。
+    """
+    input_dir = out / "input"
+    refs = image_files(out / "references")
+    if not refs:
+        return []
+    input_dir.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for src in refs:
+        dest = input_dir / src.name
+        if dest.exists():
+            if hashlib.md5(dest.read_bytes()).hexdigest() == \
+                    hashlib.md5(src.read_bytes()).hexdigest():
+                copied.append(dest)
+                continue
+            stem, suffix, n = src.stem, src.suffix, 2
+            while dest.exists():
+                dest = input_dir / f"{stem}_ref{n}{suffix}"
+                n += 1
+        shutil.copy2(src, dest)
+        copied.append(dest)
+    print(f"默认 input 不存在/为空,已用 references/ 的 {len(refs)} 张图"
+          f"播种初始 input: {input_dir}")
+    print("  之后扩图直接往 input/ 加照片,再重新 prepare 即可。")
+    return copied
+
+
 # ---------------------------------------------------------------- prepare
 def cmd_prepare(args) -> int:
     if not args.i_have_authorization:
@@ -119,12 +160,21 @@ def cmd_prepare(args) -> int:
     name = slugify(args.name)
     trigger = slugify(args.trigger or name)
     out = CHARACTERS_DIR / name
-    # --input 省略时用统一目录 assets/characters/<name>/input
+    # --input 省略时用统一目录 assets/characters/<name>/input;
+    # 默认 input 不存在/为空时回退 references/ 播种(模板人物常见)。
+    # 显式 --input 写错则直接报错,不静默回退。
     input_dir = Path(args.input) if args.input else out / "input"
-    if not input_dir.is_dir():
+    if args.input and not input_dir.is_dir():
         print(f"输入目录不存在: {input_dir}")
         print(f"把照片放到 {out / 'input'} 后重试,或用 --input 指定外部目录")
         return 2
+    if not args.input and not image_files(input_dir):
+        if not seed_input_from_references(out):
+            print(f"输入目录不存在/为空: {input_dir}")
+            print(f"references 也没有可用图片: {out / 'references'}")
+            print(f"把照片放到 {out / 'input'}(推荐)或 {out / 'references'} 后重试,"
+                  "或用 --input 指定外部目录")
+            return 2
     existing_profile = {}
     for cfg_name in ("profile.json", "character.json"):
         cfg_file = out / cfg_name
@@ -210,7 +260,10 @@ def cmd_prepare(args) -> int:
                                "size": [c["w"], c["h"]],
                                "sharpness": c["sharpness"], "caption": caption})
 
-    # 合并已有模板 profile(名字/职业/外貌等),prepare 后 status 转 ready
+    # 合并已有模板 profile(名字/职业/外貌等)。照片足够才转 ready;
+    # 少于 MIN_IMAGES(如模板只有 2 张)保持 template 并警告,
+    # 不误报稳定,list/check 显示与此一致。
+    new_status = "ready" if len(kept) >= MIN_IMAGES else "template"
     character = dict(existing_profile)
     character.update({
         "id": name,
@@ -218,7 +271,7 @@ def cmd_prepare(args) -> int:
         "display_name": (existing_profile.get("display_name")
                          or existing_profile.get("name") or name),
         "trigger": trigger,
-        "status": "ready",
+        "status": new_status,
         "authorized": True,
         "glasses": args.glasses or existing_profile.get("glasses") or "as_reference",
         "identity_zh": args.identity or existing_profile.get("identity_zh")
@@ -238,6 +291,9 @@ def cmd_prepare(args) -> int:
         "lora_weight": existing_profile.get("lora_weight") or 0.8,
     })
     character.pop("reference", None)
+    if new_status == "template":
+        character["note"] = (f"只有 {len(kept)} 张可用照片,status 保持 template;"
+                             f"扩到 {MIN_IMAGES}-20 张后重新 prepare 转 ready")
     payload = json.dumps(character, ensure_ascii=False, indent=2)
     (out / "profile.json").write_text(payload, encoding="utf-8")
     # 旧脚本兼容副本
@@ -252,6 +308,9 @@ def cmd_prepare(args) -> int:
 
     print(f"人物包完成: {out}")
     print(f"  保留 {len(kept)} 张,参考图 {len(ref_names)} 张,拒绝 {len(report['rejected'])} 张")
+    print(f"  status={new_status}" + (
+        f"(照片少于 {MIN_IMAGES} 张,保持 template,扩图后重新 prepare 转 ready)"
+        if new_status == "template" else ""))
     print(f"  下一步: python scripts/character_pipeline.py check --name {name}")
     print(f"  生成:   python scripts/character_pipeline.py generate --name {name} "
           f"--scene \"咖啡馆\" --dry-run")
