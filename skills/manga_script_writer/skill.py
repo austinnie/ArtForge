@@ -48,6 +48,7 @@ class MangaScriptWriter:
         previous = str(kwargs.get('previous') or kwargs.get('previous_summary') or '')
         episode = int(kwargs.get('episode', 1) or 1)
         title = kwargs.get('title') or ''
+        run_seed = int(kwargs.get('run_seed') or 0)
         use_latest_novel = bool(kwargs.get('use_latest_novel', False))
         
         # ========== ✅ 新增：直接指定小说文件 ==========
@@ -88,13 +89,13 @@ class MangaScriptWriter:
                 else:
                     story_text = self._generate_storyboard_direct(
                         genre, theme, characters, setting, plot,
-                        previous, episode, pages, title)
+                        previous, episode, pages, title, run_seed)
 
             # ========== 如果仍然失败，用本地模板分镜（快速回退） ==========
             if not story_text or len(story_text) < 50:
                 print("[manga-stage] script:fallback 本地模板分镜", flush=True)
                 logger.warning("分镜编剧无可用返回，使用本地模板分镜")
-                story_text = self._generate_with_template(genre, theme, characters, setting, pages, previous, episode)
+                story_text = self._generate_with_template(genre, theme, characters, setting, pages, previous, episode, title, run_seed)
             print("[manga-stage] script:done 分镜文本就绪", flush=True)
             
             # ========== 分镜 ==========
@@ -128,7 +129,7 @@ class MangaScriptWriter:
             logger.error(f"剧本生成失败: {e}")
             import traceback
             traceback.print_exc()
-            script = self._create_default_script(genre, theme, pages, characters, setting, previous, episode, title)
+            script = self._create_default_script(genre, theme, pages, characters, setting, previous, episode, title, run_seed)
             return {
                 "status": "success",
                 "script": script,
@@ -214,9 +215,40 @@ class MangaScriptWriter:
     # 原有方法（保留作为备选）
     # ============================================================
     
+    @staticmethod
+    def _scene_chain(title='', theme=''):
+        defs = [("骑行", ("骑行", "自行车", "单车")),
+                ("温泉", ("温泉", "足汤", "汤屋")),
+                ("酒店", ("酒店", "住宿", "入住"))]
+        found = []
+        for name, keys in defs:
+            pos = min([title.find(k) for k in keys if k in title] or [10**9])
+            if pos < 10**9:
+                found.append((pos, name))
+        chain = [n for _, n in sorted(found)]
+        for name, keys in defs:
+            if any(k in theme for k in keys) and name not in chain:
+                chain.insert(0, name)
+        if len(chain) >= 2:
+            return chain
+        if re.search(r"然后|接着|随后|最后|，|,|；|;", title or ""):
+            segs = []
+            for part in re.split(r"然后|接着|随后|最后|，|,|；|;|、", title):
+                seg = re.sub(r"^(一起|再一起|再|去|到)+", "", part.strip())
+                if re.search(r"做爱|性爱|上床|裸|内衣", seg):
+                    seg = "酒店" if ("酒店" in seg or "住" in seg) else re.sub(
+                        r"做爱|性爱|上床|裸|内衣", "", seg)
+                seg = next((n for n, keys in defs
+                            if any(k in seg for k in keys)), seg[:12])
+                if len(seg) >= 2 and seg not in segs:
+                    segs.append(seg)
+            if len(segs) >= 2:
+                return segs
+        return chain or ([theme] if theme else [])
+
     def _generate_storyboard_direct(self, genre, theme, characters, setting,
                                     plot='', previous='', episode=1, pages=4,
-                                    title=''):
+                                    title='', run_seed=0):
         """Agnes text 直接写 pages 格分镜；空/超时/失败返回 '' 触发本地回退。
 
         不调用 novel_writer、不生成整章小说。外层线程超时截断，
@@ -233,11 +265,13 @@ class MangaScriptWriter:
 【地点/设定】{setting}
 【角色】{characters}
 【上一话结尾/摘要】{previous or '这是第一话，从两人相约出发开始'}
+【场景链】{'→'.join(self._scene_chain(title, theme)) or theme}（必须按此顺序逐格推进，每格到达下一阶段，不得四格停在同一地点）
+【本次运行种子】{run_seed}（同日再次生成也要换动作、对白和镜头，不得复述最近几话）
 {f'【剧情梗概】{plot}' if plot else ''}
 要求：
 1. 承接上一话钩子，第一格回应钩子的时间、地点和约定；标题按原文理解，不扩写露骨内容，画面优雅得体、美而不色情。
 2. 正好 {pages} 段，每段严格格式：【场景】画面：一个具体地点和一个核心动作。旁白：一句完整旁白。“一句短对白”
-3. 每段一个地点、一个核心画面，60-110字；各段地点、动作、镜头不同，时间自然推进。
+3. 每段一个地点、一个核心画面，60-110字；严格按场景链顺序推进，各段地点、动作、镜头、对白不同且不与最近几话重复，时间自然推进。温泉/酒店只写得体日常画面（休息区、庭院、大堂、窗边茶叙），不扩写露骨内容。
 4. 对白用中文引号“”，角色轮流说话且与画面对应；最后一格留下一话钩子，写成完整对白。
 5. 只输出 {pages} 段分镜正文，不要标题、编号、解释。"""
         print(f"[manga-stage] script:llm Agnes分镜 timeout={timeout:.0f}s", flush=True)
@@ -286,6 +320,8 @@ class MangaScriptWriter:
     【本话主题】{theme}
     【角色】{characters}
     【上一话结尾/摘要】{previous or '这是第一话，从两人相约出发开始'}
+【场景链】{'→'.join(self._scene_chain(title, theme)) or theme}（必须按此顺序逐格推进，每格到达下一阶段，不得四格停在同一地点）
+【本次运行种子】{run_seed}（同日再次生成也要换动作、对白和镜头，不得复述最近几话）
 
     故事要求：
     1. 必须承接上一话，不要复述上一话，不要换主角。上一话结尾钩子必须原样回应：
@@ -505,44 +541,72 @@ class MangaScriptWriter:
             chosen.append(self._derive_fields(best, theme, setting, i))
         return chosen
 
-    def _episode_beats(self, theme, setting, previous='', episode=1):
-        """兜底四拍:与主题/钩子一致,不用热饮/击掌等无关通用模板。"""
-        hook = ""
-        for q in reversed(self._all_dialogues(previous)):
-            if any(w in q for w in ("明晚", "老宅", "井边", "约定")):
-                hook = q
-                break
-        opening = (f"两人按上一话钩子“{hook}”来到{setting}" if hook
-                   else f"两人相约来到{setting}")
-        return [
-            {"scene": f"{opening}入口，停下观察周围标志与去路",
-             "background": f"{setting}入口与远景",
-             "action": "女主指向前方标志，男主站在旁边确认方向",
-             "camera": "远景建立镜头", "outfit": "浅色针织衫配长裙",
-             "time": "清晨", "emotion": "curious", "pose": "standing",
-             "narration": "", "dialogue": "就是这里，先看清楚再进去。"},
-            {"scene": f"{setting}核心区域，两人查看与上一话线索有关的具体物件",
-             "background": f"{setting}核心区域与陈设",
-             "action": "女主俯身查看物件细节，男主扶着旁边记录",
-             "camera": "中景双人镜头", "outfit": "浅色针织衫配长裙",
-             "time": "上午", "emotion": "focused", "pose": "standing",
-             "narration": "", "dialogue": "你看，这个细节和上一话对上了。"},
-            {"scene": f"{setting}安静角落，两人对照刚发现的细节低声讨论",
-             "background": f"{setting}角落与柔和光线",
-             "action": "两人并排对照细节，女主指着关键处说明",
-             "camera": "近景双人互动", "outfit": "浅色针织衫配长裙",
-             "time": "下午", "emotion": "serious", "pose": "standing",
-             "narration": "", "dialogue": "原来线索一直藏在这里。"},
-            {"scene": f"{setting}出口附近，两人回望来路并约定下一步去向",
-             "background": f"{setting}出口与傍晚天空",
-             "action": "两人并肩回望，女主指向下一站方向",
-             "camera": "中近景收尾镜头", "outfit": "浅色针织衫配长裙",
-             "time": "黄昏", "emotion": "calm", "pose": "standing",
-             "narration": "", "dialogue": "下一话，我们按这个线索继续走。"},
-        ]
+    def _episode_beats(self, theme, setting, previous='', episode=1,
+                       title='', run_seed=0):
+        """回退分镜:按标题场景链推进,按话数/运行种子换变体,不按天固定。"""
+        chain = self._scene_chain(title, setting or theme)
+        # 上一话已走完链(摘要含末阶段且含多阶段) -> 次日后续
+        covered = sum(1 for stage in chain if stage in (previous or ""))
+        aftermath = len(chain) >= 2 and covered >= 2 and chain[-1] in (previous or "") \
+            and "禁止重复" in (previous or "")
+        if aftermath:
+            chain = ["酒店", "温泉", "骑行"]
+            variant = 2
+        else:
+            variant = int(run_seed or 0) % 2
+        stage_beats = {
+            "骑行": [
+                ("河边自行车道，两人并肩骑行出发", "河边自行车道与河面", "女主扶着车把回头微笑，男主骑在旁边指向前方", "沿河慢慢骑，风刚刚好。", "上午"),
+                ("河边弯道旁，两人推车停下看路牌和远山", "河边弯道与远山", "女主指着路牌确认方向，男主扶车站在旁边", "下一站不远了，我们按这个方向走。", "下午"),
+                ("清晨河堤上，两人骑车返程，车篮里放着伴手礼", "清晨河堤与薄雾", "女主骑在前面回头，男主提着伴手礼跟上", "回去的路，好像比来时更短。", "清晨"),
+            ],
+            "温泉": [
+                ("温泉小镇入口，两人停好自行车走向汤屋", "温泉小镇街道与汤屋外观", "女主抬头看汤屋招牌，男主把车停稳走来", "到了，先在外面把气息放慢。", "黄昏"),
+                ("温泉旅馆休息区，两人穿整齐浴衣坐在窗边喝茶看庭院", "温泉旅馆休息区与日式庭院", "女主双手捧茶看庭院，男主坐在对面翻旅行册", "泡完坐一会儿，整个人都松下来了。", "夜晚"),
+                ("温泉小镇清晨街道，两人在足汤边并排坐着聊天", "温泉小镇街道与足汤", "女主叠好毛巾，男主指着远处山色", "清晨的小镇，比昨晚更安静。", "清晨"),
+            ],
+            "酒店": [
+                ("酒店大堂，两人拖着小行李办理入住", "酒店大堂与前台", "女主接过房卡，男主站在旁边拿行李", "房间在楼上，先把行李放下。", "夜晚"),
+                ("酒店房间落地窗前，两人端着茶看夜景聊天", "酒店房间落地窗与夜景", "女主站在窗边指夜景，男主坐在桌边倒茶", "今天从河边骑到这里，刚刚好。", "夜晚"),
+                ("酒店餐厅清晨，两人坐在窗边吃早餐看旅行照片", "酒店餐厅与晨光窗边", "女主翻看骑行照片，男主把咖啡推到她面前", "吃完早餐，我们慢慢往回骑。", "清晨"),
+            ],
+        }
+        cameras = ["远景建立镜头", "中景双人镜头", "近景双人互动", "中近景收尾镜头"]
+        # 分配页数:每阶段至少一格,多余格给靠前阶段(出发->到达)
+        pages = 4
+        if len(chain) >= 2:
+            counts = [1] * len(chain)
+            for i in range(max(0, pages - len(chain))):
+                counts[i % len(chain)] += 1
+            stages = []
+            for stage, count in zip(chain, counts):
+                stages += [(stage, phase) for phase in range(count)]
+        else:
+            stages = [(chain[0] if chain else setting, i) for i in range(pages)]
+        beats = []
+        for i, (stage, phase) in enumerate(stages[:pages]):
+            options = stage_beats.get(stage) or [
+                (f"{stage}入口，两人停下确认去向", f"{stage}入口", "女主指向前方，男主确认方向", f"先到{stage}看看，慢慢来。", "上午"),
+                (f"{stage}里面，两人边走边看细节", f"{stage}内部", "女主指着细节说明，男主认真听着", "这里和想象中不太一样。", "下午"),
+                (f"{stage}安静角落，两人坐下休息聊天", f"{stage}角落", "两人并排坐着，女主端着茶微笑", "休息一下，再决定下一站。", "黄昏"),
+                (f"{stage}出口外，两人回望并约定下一步", f"{stage}出口", "两人并肩回望，女主指向下一站", "下一站，我们一起去。", "黄昏"),
+            ]
+            scene, background, action, dialogue, when = options[
+                2 if aftermath and stage in ("酒店", "温泉", "骑行") and phase == 0
+                else min(phase, len(options) - 1)]
+            if variant % 2 == 1 and not aftermath and phase == 0:
+                dialogue = {"骑行": "今天换一条河边路，看看新风景。",
+                            "温泉": "这次在休息区多坐一会儿，慢慢聊。",
+                            "酒店": "窗边的夜景，比照片里还安静。"}.get(stage, dialogue)
+            beats.append({"scene": scene, "background": background,
+                          "action": action, "camera": cameras[min(i, 3)],
+                          "outfit": "整齐的浅色浴衣" if stage == "温泉" and "休息区" in scene else "浅色针织衫配长裙",
+                          "time": when, "emotion": "calm", "pose": "standing",
+                          "narration": "", "dialogue": dialogue, "stage": stage})
+        return beats
 
-    def _generate_with_template(self, genre, theme, characters, setting, pages, previous='', episode=1):
-        beats = self._episode_beats(theme, setting, previous, episode)
+    def _generate_with_template(self, genre, theme, characters, setting, pages, previous='', episode=1, title='', run_seed=0):
+        beats = self._episode_beats(theme, setting, previous, episode, title, run_seed)
         return "\n\n".join(
             f"【场景】画面：{b['scene']}。旁白：{b['action']}。“{b['dialogue']}”"
             for b in beats[:pages])
@@ -555,7 +619,7 @@ class MangaScriptWriter:
         elif blocks:
             panels = [self._derive_fields(b, theme, setting, i)
                       for i, b in enumerate(blocks)]
-            for beat in self._episode_beats(theme, setting, previous, episode):
+            for beat in self._episode_beats(theme, setting, previous, episode, title):
                 if len(panels) >= pages:
                     break
                 if beat["scene"] not in {p["scene"] for p in panels}:
@@ -577,7 +641,7 @@ class MangaScriptWriter:
                          "complete": True}
                 panels.append(self._derive_fields(block, theme, setting, i)
                               if block["scene"] else
-                              dict(self._episode_beats(theme, setting, previous, episode)[i]))
+                              dict(self._episode_beats(theme, setting, previous, episode, title)[i]))
         scenes_data = []
         for i, panel in enumerate(panels[:pages]):
             scenes_data.append({
@@ -616,6 +680,13 @@ class MangaScriptWriter:
                 break
         hook = hook or last_dialogue
         parts = [f"第{episode}话《{theme}》"]
+        scene_bits = [self._cap_complete(self._strip_quotes(p["scene"]), 42).rstrip("。")
+                      for p in scenes_data if p.get("scene")]
+        if scene_bits:
+            parts.append("场景推进：" + "→".join(scene_bits))
+        dialogues = [p["dialogue"] for p in scenes_data if p.get("dialogue")]
+        if dialogues:
+            parts.append("对白：" + "／".join(dialogues))
         if findings:
             parts.append("关键发现：" + "；".join(findings[:2]))
         if last_dialogue:
@@ -624,7 +695,10 @@ class MangaScriptWriter:
             parts.append(f"结尾钩子：“{hook}”")
         summary = parts[0] + "：" + "。".join(parts[1:]) + "。"
         all_text = hook + " ".join(texts)
-        if theme == "老宅后院":
+        chain = self._scene_chain(title, theme)
+        if len(chain) >= 2:
+            episode_title = f"{chain[0]}到{chain[-1]}"
+        elif theme == "老宅后院":
             episode_title = "明晚的井边之约"
         elif "第七口井" in all_text:
             episode_title = "第七口井之约"
@@ -650,8 +724,8 @@ class MangaScriptWriter:
             "last_dialogue": last_dialogue,
         }
 
-    def _create_default_script(self, genre, theme, pages, characters, setting, previous='', episode=1, title=''):
-        story = self._generate_with_template(genre, theme, characters, setting, pages, previous, episode)
+    def _create_default_script(self, genre, theme, pages, characters, setting, previous='', episode=1, title='', run_seed=0):
+        story = self._generate_with_template(genre, theme, characters, setting, pages, previous, episode, title, run_seed)
         return self._create_script(story, pages, characters, setting, genre, theme, previous, episode, title)
 
     def _extract_dialogue(self, text: str) -> str:

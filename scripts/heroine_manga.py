@@ -5,7 +5,7 @@
 输出: output/characters/<character>/manga/<日期>/;状态/日志同目录上一级
       (story_state.json / daily.log),旧 output/manga/story_state.json 仅兼容读取。
 """
-import argparse, json, random, re, shutil, sys
+import argparse, json, random, re, shutil, sys, time
 from datetime import date
 from pathlib import Path
 
@@ -24,6 +24,182 @@ GENERIC_BAD = ("递热饮", "小挑战", "击掌大笑", "人群与摊位", "分
 THEMES = ["海边日常", "樱花之约", "雨后街道", "汉服园林", "夜市美食",
           "图书馆", "雪山滑雪", "古镇夜游", "山顶日出", "咖啡馆",
           "水族馆", "植物园", "老街市集", "河边骑行", "美术馆", "温泉小镇"]
+
+
+# --- 主题场景链 / 历史去重 -------------------------------------------------
+_STAGE_DEFS = [
+    ("骑行", ("骑行", "自行车", "单车"), [
+        ("河边自行车道，两人并肩骑行出发，河面与绿树在旁", "河边自行车道与河面", "女主扶着车把回头微笑，男主骑在旁边指向前方", "沿河慢慢骑，风刚刚好。", "上午", "浅色针织衫配长裙"),
+        ("河边弯道旁，两人推着自行车停下看路牌和远山", "河边弯道、路牌与远山", "女主指着路牌确认方向，男主扶车站在旁边", "下一站不远了，我们按这个方向走。", "下午", "浅色针织衫配长裙"),
+        ("清晨河堤上，两人骑车返程，车篮里放着伴手礼", "清晨河堤与薄雾", "女主骑在前面回头，男主提着伴手礼跟上", "回去的路，好像比来时更短。", "清晨", "浅色针织衫配长裙"),
+    ]),
+    ("温泉", ("温泉", "足汤", "汤屋"), [
+        ("温泉小镇入口，两人停好自行车走向木质汤屋招牌下", "温泉小镇街道与汤屋外观", "女主抬头看汤屋招牌，男主把车停稳走来", "到了，先在外面把气息放慢。", "黄昏", "浅色针织衫配长裙"),
+        ("温泉旅馆休息区，两人穿整齐浴衣坐在窗边喝茶看庭院", "温泉旅馆休息区与日式庭院", "女主双手捧茶看庭院，男主坐在对面翻旅行册", "泡完坐一会儿，整个人都松下来了。", "夜晚", "整齐的浅色浴衣"),
+        ("温泉小镇清晨街道，两人在足汤边并排坐着聊天", "温泉小镇街道与足汤", "女主把脚边毛巾叠好，男主指着远处山色", "清晨的小镇，比昨晚更安静。", "清晨", "整齐的浅色浴衣"),
+    ]),
+    ("酒店", ("酒店", "住宿", "旅馆入住", "入住"), [
+        ("酒店大堂，两人拖着小行李在前台办理入住", "酒店大堂与前台", "女主接过房卡，男主站在旁边拿行李", "房间在楼上，先把行李放下。", "夜晚", "浅色针织衫配长裙"),
+        ("酒店房间落地窗前，两人端着茶看夜景聊天", "酒店房间落地窗与城市夜景", "女主站在窗边指夜景，男主坐在桌边倒茶", "今天从河边骑到这里，刚刚好。", "夜晚", "整齐的家居服"),
+        ("酒店餐厅清晨，两人坐在窗边吃早餐看旅行照片", "酒店餐厅与晨光窗边", "女主翻看手机里的骑行照片，男主把咖啡推到她面前", "吃完早餐，我们慢慢往回骑。", "清晨", "浅色针织衫配长裙"),
+    ]),
+]
+_EXPLICIT_RE = re.compile(r"做爱|性爱|上床|裸|内衣|亲热")
+
+def _sanitize_stage(text):
+    text = _clean(text)
+    text = re.sub(r"^(一起|再一起|再|然后|接着|随后|最后|去|到)+", "", text)
+    if _EXPLICIT_RE.search(text):
+        if "酒店" in text or "住" in text:
+            return "酒店"
+        text = _EXPLICIT_RE.sub("", text)
+    return text.strip(" ，。；、")
+
+def _scene_chain(title="", theme=""):
+    """从标题/主题提取有序场景链；只在有顺序标记或多个已知场景时强制推进。"""
+    title = _clean(title); theme = _clean(theme)
+    found = []
+    for name, keys, _ in _STAGE_DEFS:
+        pos = min([title.find(k) for k in keys if k in title] or [10**9])
+        if pos < 10**9:
+            found.append((pos, name))
+    chain = [name for _, name in sorted(found)]
+    if theme and any(k in theme for _, keys, _ in _STAGE_DEFS for k in keys):
+        stage = next(name for name, keys, _ in _STAGE_DEFS if any(k in theme for k in keys))
+        if stage not in chain:
+            chain.insert(0, stage)
+    if len(chain) >= 2:
+        return chain
+    if re.search(r"然后|接着|随后|最后|，|,|；|;", title):
+        parts = re.split(r"然后|接着|随后|最后|，|,|；|;|、", title)
+        segs = []
+        for part in parts:
+            seg = _sanitize_stage(part)
+            if len(seg) >= 2 and seg not in segs:
+                # 已知场景归一化
+                seg = next((name for name, keys, _ in _STAGE_DEFS
+                            if any(k in seg for k in keys)), seg[:12])
+                if seg not in segs:
+                    segs.append(seg)
+        if len(segs) >= 2:
+            return segs
+    return chain or ([theme] if theme else [])
+
+def _history_entries(prev):
+    entries = []
+    if isinstance(prev, dict):
+        for item in prev.get("history") or []:
+            if isinstance(item, dict):
+                entries.append(item)
+        if prev.get("episode") and not any(
+                e.get("episode") == prev.get("episode") for e in entries):
+            entries.append({k: prev.get(k) for k in (
+                "episode", "title", "theme", "episode_title", "summary",
+                "hook", "last_dialogue", "last_scenes", "chain")})
+    return entries[-8:]
+
+def _recent_texts(prev):
+    scenes, dialogues = [], []
+    for e in _history_entries(prev):
+        scenes += list(e.get("scenes") or e.get("last_scenes") or [])
+        dialogues += list(e.get("dialogues") or [])
+        if e.get("last_dialogue"):
+            dialogues.append(e["last_dialogue"])
+        if e.get("hook"):
+            dialogues.append(e["hook"])
+    return scenes, dialogues
+
+def _similarity(a, b):
+    def grams(x):
+        x = re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]", "", str(x or ""))
+        return {x[i:i+2] for i in range(max(0, len(x)-1))} or ({x} if x else set())
+    ga, gb = grams(a), grams(b)
+    return len(ga & gb) / len(ga | gb) if ga and gb else 0.0
+
+def _stage_panel(stage, index, variant=0, solo=False, lead_name="女主", phase=0):
+    cameras = ["远景建立镜头", "中景双人镜头", "近景双人互动", "中近景收尾镜头"]
+    definition = next((d for d in _STAGE_DEFS if d[0] == stage), None)
+    if definition:
+        variants = definition[2]
+        scene, background, action, dialogue, when, outfit = variants[
+            min(phase, len(variants) - 1)]
+        if variant % 2 == 1 and phase == 0:
+            alt = {"骑行": "今天换一条河边路，看看新风景。",
+                   "温泉": "这次在休息区多坐一会儿，慢慢聊。",
+                   "酒店": "窗边的夜景，比照片里还安静。"}
+            dialogue = alt.get(stage, dialogue)
+            action = action + "，两人相视一笑"
+    else:
+        beats = [
+            (f"{stage}入口，两人停下确认去向", f"{stage}入口与远景",
+             "女主指向前方，男主站在旁边确认方向", f"先到{stage}看看，慢慢来。", "上午"),
+            (f"{stage}里面，两人边走边看周围细节", f"{stage}内部与柔和光线",
+             "女主指着眼前细节说明，男主认真听着", "这里和想象中不太一样。", "下午"),
+            (f"{stage}安静角落，两人坐下休息聊天", f"{stage}角落与窗边光线",
+             "两人并排坐着，女主端着茶微笑", "休息一下，再决定下一站。", "黄昏"),
+            (f"{stage}出口外，两人回望并约定下一步", f"{stage}出口与傍晚天空",
+             "两人并肩回望，女主指向下一站方向", "下一站，我们一起去。", "黄昏"),
+        ]
+        scene, background, action, dialogue, when = beats[min(phase, len(beats)-1)]
+        if variant % 2 == 1:
+            dialogue = f"{stage}的这一段，和上次感觉不一样。"
+        outfit = "浅色针织衫配长裙"
+    panel = {"scene": scene, "background": background, "action": action,
+             "camera": cameras[(min(index, 3) + variant) % len(cameras)],
+             "outfit": outfit, "time": when,
+             "narration": "", "dialogue": dialogue, "stage": stage}
+    if solo:
+        for key in ("scene", "action", "camera"):
+            text = re.sub(r"[，,]?男主[^，。；]*", "", panel[key])
+            panel[key] = text.replace("两人", lead_name).replace("女主", lead_name) \
+                .replace("双人镜头", "单人镜头").replace("双人互动", "单人近景")
+    elif lead_name != "女主":
+        panel["scene"] = panel["scene"].replace("女主", lead_name)
+        panel["action"] = panel["action"].replace("女主", lead_name)
+    return panel
+
+def _chain_panels(chain, pages, variant=0, solo=False, lead_name="女主"):
+    if not chain:
+        return []
+    # 每阶段至少一页；多出的页优先给靠前阶段形成出发->到达的推进，
+    # 页数少于阶段时把后段合并到最后一页的 stage 标注中。
+    if pages >= len(chain):
+        counts = [1] * len(chain)
+        for i in range(pages - len(chain)):
+            counts[i % len(chain)] += 1
+        stages = []
+        for stage, count in zip(chain, counts):
+            stages += [(stage, phase) for phase in range(count)]
+    else:
+        stages = []
+        for i in range(pages):
+            lo = i * len(chain) // pages
+            hi = max(lo + 1, (i + 1) * len(chain) // pages)
+            stages.append(("→".join(chain[lo:hi]), 0))
+    panels = []
+    for i, (stage, phase) in enumerate(stages[:pages]):
+        if "→" in stage:
+            panel = _stage_panel(stage.split("→")[-1], i, variant, solo, lead_name)
+            panel["scene"] = f"从{stage.replace('→', '一路到')}，两人完成这一段行程"
+            panel["stage"] = stage
+        else:
+            panel = _stage_panel(stage, i, variant, solo, lead_name, phase)
+        panels.append(panel)
+    return panels
+
+def _effective_chain(title, theme, prev):
+    chain = _scene_chain(title, theme)
+    if len(chain) < 2:
+        return chain, False
+    recent_scenes, _ = _recent_texts(prev)
+    prev_text = " ".join(recent_scenes[-4:])
+    covered = sum(1 for stage in chain if stage in prev_text)
+    same_story = any(e.get("title") == title or e.get("theme") == theme
+                     for e in _history_entries(prev))
+    if same_story and covered >= min(2, len(chain)) and chain[-1] in prev_text:
+        # 上一话已走完场景链：本话写次日后续，不从头重演。
+        return ["酒店", "温泉", "骑行"], True
+    return chain, False
 
 
 def _clean(value):
@@ -199,6 +375,13 @@ def _build_summary(episode, theme, panels):
     last_dialogue = panels[-1].get("dialogue", "") if panels else ""
     hook = _extract_hook(texts) or last_dialogue
     parts = [f"第{episode}话《{theme}》"]
+    scene_bits = [_cap_complete(_strip_quotes(p.get("scene", "")), 42).rstrip("。")
+                  for p in panels if p.get("scene")]
+    if scene_bits:
+        parts.append("场景推进：" + "→".join(scene_bits))
+    dialogues = [p.get("dialogue", "") for p in panels if p.get("dialogue")]
+    if dialogues:
+        parts.append("对白：" + "／".join(dialogues))
     if findings:
         parts.append("关键发现：" + "；".join(findings[:2]))
     if last_dialogue:
@@ -229,6 +412,13 @@ def _previous_brief(prev):
         parts.append(f"上一话结尾钩子：“{hook}”")
         parts.append("本话必须从回应这个钩子开始，前往钩子指明的地点/时间，"
                      "不要换个日常主题重新开始")
+    recent_scenes, recent_dialogues = _recent_texts(prev)
+    if recent_scenes:
+        parts.append("最近几话已用场景（本话禁止重复）：" +
+                     "；".join(recent_scenes[-8:]))
+    if recent_dialogues:
+        parts.append("最近几话已用对白（本话禁止重复）：" +
+                     "；".join(recent_dialogues[-8:]))
     return "。".join(parts) + ("。" if parts else "")
 
 
@@ -241,8 +431,13 @@ def _theme_from_hook(prev, requested=""):
     return choose_theme(prev)
 
 
-def _episode_title(theme, panels, hook=""):
+def _episode_title(theme, panels, hook="", title="", prev=None):
     text = hook + " ".join(p.get("scene", "") + p.get("dialogue", "") for p in panels)
+    chain, aftermath = _effective_chain(title, theme, prev or {})
+    if len(chain) >= 2:
+        if aftermath:
+            return "温泉小镇的清晨"
+        return f"{chain[0]}到{chain[-1]}"
     if theme == "老宅后院":
         return "明晚的井边之约"
     if "第七口井" in text:
@@ -277,44 +472,49 @@ def choose_theme(prev, requested="", rng=None):
     return (rng or random).choice(pool)
 
 
-def fallback_panels(theme, prev, pages, solo=False, lead_name="女主"):
-    """编剧失败时的完整一话:与主题/钩子一致的 4 个不同分镜。"""
-    hook = _extract_hook([prev.get("last_scene", ""), prev.get("summary", ""),
-                          prev.get("previous", ""), prev.get("last_dialogue", "")])
-    opening = (f"两人按上一话钩子“{hook}”来到{theme}" if hook
-               else f"两人相约来到{theme}")
-    beats = [
-        dict(scene=f"{opening}入口，停下观察周围标志与去路",
-             background=f"{theme}入口与远景", action="女主指向前方标志，男主站在旁边确认方向",
-             camera="远景建立镜头", outfit="浅色针织衫配长裙", time="清晨",
-             narration="", dialogue="就是这里，先看清楚再进去。"),
-        dict(scene=f"{theme}核心区域，两人查看与上一话线索有关的具体物件",
-             background=f"{theme}核心区域与陈设", action="女主俯身查看物件细节，男主扶着旁边记录",
-             camera="中景双人镜头", outfit="浅色针织衫配长裙", time="上午",
-             narration="", dialogue="你看，这个细节和上一话对上了。"),
-        dict(scene=f"{theme}安静角落，两人对照刚发现的细节低声讨论",
-             background=f"{theme}角落与柔和光线", action="两人并排对照细节，女主指着关键处说明",
-             camera="近景双人互动", outfit="浅色针织衫配长裙", time="下午",
-             narration="", dialogue="原来线索一直藏在这里。"),
-        dict(scene=f"{theme}出口附近，两人回望来路并约定下一步去向",
-             background=f"{theme}出口与傍晚天空", action="两人并肩回望，女主指向下一站方向",
-             camera="中近景收尾镜头", outfit="浅色针织衫配长裙", time="黄昏",
-             narration="", dialogue="下一话，我们按这个线索继续走。"),
-    ]
-    panels = [dict(beats[i % len(beats)]) for i in range(pages)]
-    if solo:
-        for panel in panels:
-            for key in ("scene", "action", "camera"):
-                text = panel.get(key, "")
-                text = re.sub(r"[，,]?男主[^，。；]*", "", text)
-                text = text.replace("两人", lead_name).replace("女主", lead_name)
-                text = text.replace("双人镜头", "单人镜头").replace("双人互动", "单人近景")
-                panel[key] = text
-    elif lead_name != "女主":
-        for panel in panels:
-            for key in ("scene", "action"):
-                panel[key] = panel.get(key, "").replace("女主", lead_name)
-    return panels
+def fallback_panels(theme, prev, pages, solo=False, lead_name="女主",
+                    title="", episode=1, run_seed=0):
+    """回退分镜:按标题场景链逐页推进,按话数/历史/运行种子换变体,不按天固定。"""
+    chain, aftermath = _effective_chain(title, theme, prev)
+    same_count = sum(1 for e in _history_entries(prev)
+                     if e.get("title") == title or e.get("theme") == theme)
+    # episode 保证同日连续生成也换变体;run_seed 保证同话重跑也不完全相同。
+    # 同一故事第几次生成决定变体;run_seed 奇偶保证同日重跑对白/镜头也变。
+    variant = same_count + (int(run_seed or 0) % 2)
+    if aftermath:
+        beats = [
+            ("酒店餐厅清晨，两人坐在窗边吃早餐看旅行照片", "酒店餐厅与晨光窗边",
+             "女主翻看骑行照片，男主把咖啡推到她面前", "吃完早餐，我们慢慢往回骑。", "清晨", "酒店"),
+            ("温泉小镇上午街道，两人买伴手礼后在足汤边休息", "温泉小镇街道与足汤",
+             "女主提着伴手礼坐下，男主指着远处山色", "带一点小镇的味道回去。", "上午", "温泉"),
+            ("河堤午后，两人骑车返程，车篮里放着伴手礼", "河堤与午后阳光",
+             "女主骑在前面回头，男主跟在旁边", "回去的路，好像比来时更短。", "下午", "骑行"),
+            ("河边夕阳下，两人停下车约定下一次旅行", "河边夕阳与自行车",
+             "两人并肩看夕阳，女主指向远方", "下一次，我们去看海边日出。", "黄昏", "骑行"),
+        ]
+        panels = []
+        for i in range(pages):
+            scene, background, action, dialogue, when, stage = beats[i % len(beats)]
+            panel = {"scene": scene, "background": background, "action": action,
+                     "camera": ["远景建立镜头", "中景双人镜头", "近景双人互动",
+                                "中近景收尾镜头"][i % 4],
+                     "outfit": "浅色针织衫配长裙", "time": when,
+                     "narration": "", "dialogue": dialogue, "stage": stage}
+            if solo:
+                for key in ("scene", "action", "camera"):
+                    text = re.sub(r"[，,]?男主[^，。；]*", "", panel[key])
+                    panel[key] = text.replace("两人", lead_name).replace(
+                        "女主", lead_name).replace("双人镜头", "单人镜头").replace(
+                        "双人互动", "单人近景")
+            panels.append(panel)
+        return panels
+    if len(chain) >= 2:
+        return _chain_panels(chain, pages, variant=variant, solo=solo,
+                             lead_name=lead_name)
+    # 单主题:仍按话数轮换动作/对白,避免固定模板
+    stage = chain[0] if chain else theme
+    return [_stage_panel(stage, i, variant=variant + i, solo=solo,
+                         lead_name=lead_name, phase=i) for i in range(pages)]
 
 def _dialogue_text(value):
     if isinstance(value, str):
@@ -326,7 +526,8 @@ def _dialogue_text(value):
     return ""
 
 
-def parse_script_result(result, theme, prev, pages, solo=False, lead_name="女主"):
+def parse_script_result(result, theme, prev, pages, solo=False, lead_name="女主",
+                        title="", episode=1, run_seed=0):
     """解析编剧返回;多【场景】长段重拆为正好 pages 个单场景分镜。"""
     script = {}
     raw_panels = []
@@ -360,6 +561,21 @@ def parse_script_result(result, theme, prev, pages, solo=False, lead_name="女�
             text = item.get("raw") or item.get("scene") or item.get("description") or ""
             blocks += _split_scene_blocks(text)
     panels = _select_blocks(blocks, pages, theme) if len(blocks) >= pages else []
+    if panels:
+        # 结构化 panel 的对白/旁白不在 scene 正文里,重拆后必须按序合并回来,
+        # 否则 dialogue 全空、summary/hook 丢失,下一话无从去重。
+        dict_items = [x for x in raw_panels if isinstance(x, dict)] \
+            if isinstance(raw_panels, list) else []
+        for panel, item in zip(panels, dict_items):
+            dialogue = _dialogue_text(item.get("dialogue") or item.get("text"))
+            if dialogue and not panel.get("dialogue"):
+                panel["dialogue"] = dialogue
+            if item.get("narration") and not panel.get("narration"):
+                panel["narration"] = str(item["narration"])
+            for field in ("background", "action", "camera", "outfit", "time"):
+                value = str(item.get(field) or "").strip()
+                if value and not any(bad in value for bad in GENERIC_BAD):
+                    panel[field] = value
 
     if len(panels) < pages:
         seen = {(p["scene"], p["dialogue"]) for p in panels}
@@ -397,7 +613,7 @@ def parse_script_result(result, theme, prev, pages, solo=False, lead_name="女�
               f"script 键: {list(script.keys()) if isinstance(script, dict) else type(script).__name__}),"
               f"用主题一致的完整兜底分镜补齐")
         seen = {(p["scene"], p["dialogue"]) for p in panels}
-        for panel in fallback_panels(theme, prev, pages, solo=solo, lead_name=lead_name):
+        for panel in fallback_panels(theme, prev, pages, solo=solo, lead_name=lead_name, title=title, episode=episode, run_seed=run_seed):
             if len(panels) >= pages:
                 break
             key = (panel["scene"], panel["dialogue"])
@@ -405,6 +621,39 @@ def parse_script_result(result, theme, prev, pages, solo=False, lead_name="女�
                 seen.add(key)
                 panels.append(panel)
     panels = panels[:pages]
+    # 主题推进 + 历史去重门:LLM/模板任一来源都必须过这一关。
+    chain, _aftermath = _effective_chain(title, theme, prev)
+    fallback = fallback_panels(theme, prev, pages, solo=solo,
+                               lead_name=lead_name, title=title,
+                               episode=episode, run_seed=run_seed)
+    recent_scenes, recent_dialogues = _recent_texts(prev)
+    used_dialogues = set()
+    for i, panel in enumerate(panels):
+        fb = fallback[i] if i < len(fallback) else {}
+        panel_text = " ".join(str(panel.get(k, "")) for k in
+                              ("scene", "background", "action"))
+        stage_ok = True
+        if len(chain) >= 2 and fb.get("stage"):
+            stage_ok = fb["stage"].split("→")[-1] in panel_text
+        scene_dup = any(_similarity(panel.get("scene", ""), old) >= 0.58
+                        for old in recent_scenes)
+        if not stage_ok or scene_dup:
+            print(f"[manga-stage] script:repair 第{i+1}页"
+                  f"{'未推进到'+str(fb.get('stage')) if not stage_ok else '与最近话场景重复'}"
+                  f",换场景链分镜", flush=True)
+            panels[i] = dict(fb)
+            panel = panels[i]
+        if fb.get("stage"):
+            panel["stage"] = fb["stage"]
+        dialogue = panel.get("dialogue", "")
+        if (not dialogue or dialogue in recent_dialogues
+                or dialogue in used_dialogues):
+            if fb.get("dialogue") and fb["dialogue"] not in recent_dialogues \
+                    and fb["dialogue"] not in used_dialogues:
+                panel["dialogue"] = fb["dialogue"]
+            else:
+                panel["dialogue"] = f"这一段路，我们慢慢走，{i+1}页也有新风景。"
+        used_dialogues.add(panel["dialogue"])
     title = script.get("title") if isinstance(script, dict) else ""
     episode_title = script.get("episode_title") if isinstance(script, dict) else ""
     return panels, title or "", episode_title or ""
@@ -497,21 +746,24 @@ def main():
     theme = _theme_from_hook(prev, args.theme)
     previous = _previous_brief(prev)
     title_hint = args.title or prev.get("title") or ""
+    # 每次生成独立种子:同日多次生成也推进,不按日期固定。
+    run_seed = (time.time_ns() // 1_000_000) + episode * 7919
     print(f"[manga-stage] script:start 续写第{episode}话,本话主题: {theme},上一话: {previous or '(无)'}", flush=True)
     try:
         result = execute_skill(
             "manga_script_writer", timeout=75, genre="日常", theme=theme, pages=args.pages,
             characters=(lead_name if solo else f"{lead_name},{character2.label}"),
             setting=theme, previous=previous,
-            episode=episode, title=title_hint)
+            episode=episode, title=title_hint, run_seed=run_seed)
     except Exception as e:
         print(f"编剧调用异常: {type(e).__name__}: {e}")
         result = {"status": "error", "error": str(e)}
     panels, script_title, script_episode_title = parse_script_result(
-        result, theme, prev, args.pages, solo=solo, lead_name=lead_name)
+        result, theme, prev, args.pages, solo=solo, lead_name=lead_name,
+        title=title_hint, episode=episode, run_seed=run_seed)
     title = title_hint or script_title or f"日常{theme}故事"
     summary, hook, last_dialogue = _build_summary(episode, theme, panels)
-    episode_title = script_episode_title or _episode_title(theme, panels, hook)
+    episode_title = _episode_title(theme, panels, hook, title_hint, prev) if len(_scene_chain(title_hint, theme)) >= 2 else (script_episode_title or _episode_title(theme, panels, hook, title_hint, prev))
     print(f"[manga-stage] script:done 故事: 《{title}》第{episode}话《{episode_title}》 / 主题={theme}", flush=True)
     print("raw 生图要求: 无字单场景;对白只由本地 bubble_adder 后期添加")
     for i, p in enumerate(panels, 1):
@@ -525,7 +777,7 @@ def main():
     print(f"输出目录: {out}")
     # 不用随机漫画模板参考图(会带入多格/气泡/乱字),不用瑜伽脸型图(会带入瑜伽姿势);
     # raw 每人只传1张参考图锁脸;character2=none 时单人,都 none 时文生图。
-    rng = random.Random(f"{date.today().isoformat()}-{episode}-{theme}")
+    rng = random.Random(run_seed)
     page_files = []
     for i, panel in enumerate(panels, 1):
         print(f"[manga-stage] page:{i}/{len(panels)} 第{i}页出图中: {panel.get('scene','')[:60]}", flush=True)
@@ -611,6 +863,16 @@ def main():
             canvas.paste(im, (10 + (idx % cols) * (w + 10), 10 + (idx // cols) * (h + 10)))
         canvas.save(sheet)
 
+    chain, _aftermath = _effective_chain(title_hint, theme, prev)
+    history = _history_entries(prev)
+    history.append({
+        "episode": episode, "title": title, "theme": theme,
+        "episode_title": episode_title, "summary": summary, "hook": hook,
+        "last_dialogue": last_dialogue, "chain": chain,
+        "scenes": [p["scene"] for p in panels],
+        "dialogues": [p.get("dialogue", "") for p in panels],
+        "run_seed": run_seed,
+    })
     state = {
         "title": title,
         "episode": episode,
@@ -622,6 +884,10 @@ def main():
         "summary": summary,
         "previous": summary,
         "last_scenes": [p["scene"] for p in panels],
+        "last_dialogues": [p.get("dialogue", "") for p in panels],
+        "chain": chain,
+        "run_seed": run_seed,
+        "history": history[-8:],
         "character": character.name,
         "character2": character2.name if character2 else "none",
         "updated": date.today().isoformat(),
@@ -633,7 +899,8 @@ def main():
          "theme": theme, "summary": summary, "hook": hook,
          "character": character.name,
          "character2": character2.name if character2 else "none",
-         "last_dialogue": last_dialogue, "scenes": panels},
+         "last_dialogue": last_dialogue, "chain": chain,
+         "run_seed": run_seed, "scenes": panels},
         ensure_ascii=False, indent=2), encoding="utf-8")
     # 运行日志新生成写新目录(计划任务 stdout 重定向不在此改,见报告)
     try:
