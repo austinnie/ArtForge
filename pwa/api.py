@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit5"
+BUILD_ID = "20261231-submit6"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -160,6 +160,7 @@ if _PWA_USER and _PWA_PASS:
                 or path.startswith("/api/gallery/download/")
                 or path.startswith("/api/skills/image/")
                 or path.startswith("/api/heroine/file/")
+                or path.startswith("/api/manga/file/")
                 or not path.startswith("/api/")):
             return await call_next(request)
 
@@ -1878,6 +1879,7 @@ def gallery_download(idx: int):
 
 HEROINE_TASKS: dict = {}
 SKILL_TASKS: dict = {}
+MANGA_TASKS: dict = {}
 class SkillRequest(BaseModel):
     skill: str
     image: Optional[str] = None        # base64 外部上传(无原目录,落 generic/characters)
@@ -2016,7 +2018,7 @@ def list_characters():
             output_dirs[mode] = str(d.relative_to(PROJECT_ROOT)).replace("\\", "/")
         items.append({"name": profile.name, "label": profile.label,
                       "status": profile.status, "output_dirs": output_dirs})
-    return {"characters": items, "modes": list(HEROINE_MODES)}
+    return {"characters": items, "modes": list(HEROINE_MODES), "manga": True}
 
 
 # 自定义场景智能规划:短词(如「室内瑜伽」)只扩写环境还不够,模型会
@@ -2760,9 +2762,7 @@ class HeroineRequest(BaseModel):
 async def heroine(req: HeroineRequest):
     cr = _resolver()
     if req.mode == "manga":
-        raise HTTPException(400, "mode=manga 不走 Web 生成,请用 "
-                            "python scripts/heroine_manga.py --character "
-                            f"{req.character or 'heroine'} --character2 male")
+        raise HTTPException(400, "mode=manga 请用漫画页 /api/manga 生成")
     if req.mode not in HEROINE_MODES:
         raise HTTPException(400, f"未知 mode: {req.mode!r},"
                             f"可用: {', '.join(HEROINE_MODES)}")
@@ -2799,6 +2799,184 @@ def heroine_file(task_id: str, idx: int):
                             f"{t['result'].get('character','heroine')}_{t['result'].get('mode','daily')}",
                             path, task_id, idx),
                         content_disposition_type="inline")
+
+# ============================================================
+# ---------- 漫画页:复用 scripts/heroine_manga.py 流水线 ----------
+# ============================================================
+
+class MangaRequest(BaseModel):
+    character: str = "heroine"
+    character2: str = "male"   # male/人物包名/none(单人)
+    pages: int = 4
+    theme: str = ""            # 空=按上一话钩子/随机续写
+    title: str = ""            # 可选系列标题
+
+@app.post("/api/manga")
+async def manga(req: MangaRequest):
+    cr = _resolver()
+    if not (2 <= int(req.pages) <= 8):
+        raise HTTPException(400, "pages 须为 2-8")
+    req.theme = str(req.theme or "").strip()[:60]
+    req.title = str(req.title or "").strip()[:60]
+    try:
+        profile = cr.resolve_character(req.character or "heroine", root=PROJECT_ROOT)
+        profile2 = cr.resolve_character2(req.character2 or "male", root=PROJECT_ROOT) \
+            if hasattr(cr, "resolve_character2") else None
+    except TypeError:
+        # 旧 resolver 签名兼容:resolve_character2(value)
+        try:
+            profile2 = cr.resolve_character2(req.character2 or "male")
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    req.character = profile.name
+    req.character2 = profile2.name if profile2 else "none"
+    tid = _new_task(MANGA_TASKS, "manga")
+    asyncio.create_task(_run_manga(tid, req))
+    out = cr.output_dir(profile, "manga", root=PROJECT_ROOT)
+    return {"task_id": tid, "build": BUILD_ID, "status": "pending",
+            "character": req.character, "character2": req.character2,
+            "pages": req.pages, "output_dir": str(out)}
+
+@app.get("/api/manga/task/{task_id}")
+def manga_status(task_id: str):
+    return _task_response(MANGA_TASKS, task_id)
+
+@app.get("/api/manga/file/{task_id}/{idx}")
+def manga_file(task_id: str, idx: int):
+    t = MANGA_TASKS.get(task_id)
+    if not t or t["status"] != "done":
+        raise HTTPException(404, "not ready")
+    imgs = (t.get("result") or {}).get("images") or []
+    if idx < 0 or idx >= len(imgs):
+        raise HTTPException(404, "index out of range")
+    path = Path(imgs[idx]["path"])
+    if not path.exists():
+        raise HTTPException(404, "file missing")
+    return FileResponse(path, media_type="image/png",
+                        filename=imgs[idx].get("download_name") or _download_name(
+                            "manga", path, task_id, idx),
+                        content_disposition_type="inline")
+
+async def _run_manga(tid: str, req: MangaRequest):
+    """子进程跑 heroine_manga.py:编剧->锁脸出图->气泡->排版,stdout 映射进度。"""
+    t = MANGA_TASKS[tid]
+    def P(p, msg=""):
+        if p > t.get("progress", 0):
+            t["progress"] = p
+        if msg:
+            t["message"] = msg
+    try:
+        t["status"] = "running"; P(3, "漫画准备中…")
+        cr = _resolver()
+        profile = cr.resolve_character(req.character, root=PROJECT_ROOT)
+        out = cr.output_dir(profile, "manga", root=PROJECT_ROOT)
+        out.mkdir(parents=True, exist_ok=True)
+        def _snap():
+            snap = {}
+            if out.is_dir():
+                for p in out.glob("*.png"):
+                    try:
+                        snap[str(p)] = p.stat().st_mtime
+                    except Exception:
+                        pass
+            return snap
+        before = _snap()
+        cmd = [sys.executable, str(PROJECT_ROOT / "scripts" / "heroine_manga.py"),
+               "--pages", str(int(req.pages)),
+               "--character", req.character,
+               "--character2", req.character2]
+        if req.theme:
+            cmd += ["--theme", req.theme]
+        if req.title:
+            cmd += ["--title", req.title]
+        logger.info("[manga] task %s cmd=%s", tid[:8], " ".join(cmd))
+        proc = await asyncio.create_subprocess_exec(
+            *cmd, cwd=str(PROJECT_ROOT),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        lines = []
+        async def _read():
+            assert proc.stdout is not None
+            async for raw in proc.stdout:
+                line = raw.decode("utf-8", "replace").rstrip()
+                if not line:
+                    continue
+                lines.append(line)
+                logger.info("[manga %s] %s", tid[:8], line)
+                if "续写第" in line:
+                    P(10, line[:80])
+                elif line.startswith("故事:"):
+                    P(20, line[:80])
+                elif "格完成" in line:
+                    m = re.search(r"第(\d+)格完成", line)
+                    n = int(m.group(1)) if m else 1
+                    P(20 + int(65 * n / max(1, int(req.pages))),
+                      f"第{n}/{req.pages}页完成")
+                elif "流水线完成" in line:
+                    P(95, "排版完成,整理结果…")
+        try:
+            await asyncio.wait_for(_read(), timeout=30 * 60)
+            rc = await asyncio.wait_for(proc.wait(), timeout=60)
+        except asyncio.TimeoutError:
+            proc.kill()
+            raise RuntimeError("漫画生成超过30分钟已终止,请查看输出目录/日志")
+        if rc != 0:
+            tail = "\n".join(lines[-12:])
+            raise RuntimeError(f"heroine_manga.py 退出码 {rc}: {tail}")
+        after = _snap()
+        changed = [Path(p) for p, mt in after.items()
+                   if before.get(p) != mt]
+        # 成品页 page_XX.png(不含 raw) + 拼图 sheet 优先,其余新图随后
+        def _rank(p: Path):
+            if re.fullmatch(r"page_\d+\.png", p.name):
+                return (0, p.name)
+            if "_raw" in p.name:
+                return (2, p.name)
+            return (1, p.name)
+        changed.sort(key=_rank)
+        pages = [p for p in changed if re.fullmatch(r"page_\d+\.png", p.name)]
+        sheets = [p for p in changed if "_raw" not in p.name and p not in pages]
+        ordered = sheets + pages
+        if not ordered:
+            # 同日重跑文件名相同且 mtime 未变等极端情况:退回目录现有成品
+            ordered = sorted(out.glob("page_*.png"))
+            ordered = [p for p in ordered if "_raw" not in p.name]
+        if not ordered:
+            raise RuntimeError("漫画流水线完成但未找到成品图: " + str(out)
+                               + "\n" + "\n".join(lines[-8:]))
+        script_info = {}
+        sj = out / "script.json"
+        if sj.exists():
+            try:
+                script_info = json.loads(sj.read_text(encoding="utf-8"))
+            except Exception:
+                script_info = {}
+        images = []
+        for i, p in enumerate(ordered):
+            base = f"manga_{req.character}_{p.stem}"
+            images.append({
+                "path": str(p), "name": p.name,
+                "kind": "sheet" if p in sheets else "page",
+                "image_url": f"/api/manga/file/{tid}/{i}",
+                "download_name": _download_name(base, p, tid, i),
+            })
+        t["result"] = {
+            "character": req.character, "character2": req.character2,
+            "pages": int(req.pages), "theme": script_info.get("theme") or req.theme,
+            "title": script_info.get("title") or req.title,
+            "episode": script_info.get("episode"),
+            "episode_title": script_info.get("episode_title"),
+            "hook": script_info.get("hook"),
+            "output_dir": str(out), "output_rel": _output_rel(out),
+            "images": images, "log_tail": lines[-20:],
+        }
+        t["status"] = "done"; t["progress"] = 100; t["message"] = "完成"
+    except Exception as e:
+        logger.error(f"manga 失败: {e}\n{traceback.format_exc()}")
+        t["status"] = "error"; t["error"] = str(e); t["message"] = "失败"
+        t["result"] = {"character": req.character, "character2": req.character2,
+                       "images": [], "error": str(e)}
 
 async def _run_heroine(tid: str, req: HeroineRequest):
     t = HEROINE_TASKS[tid]
