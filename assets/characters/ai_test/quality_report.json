@@ -1,0 +1,190 @@
+{
+  "name": "ai_test",
+  "trigger": "aitest",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\ai_test\\input",
+  "kept": [
+    {
+      "file": "14.webp",
+      "as": "ai_test_01",
+      "size": [
+        1792,
+        1344
+      ],
+      "sharpness": 2440.2,
+      "caption": "aitest, horizontal photo, person in scene, 正面，站立，健身房，白色运动内衣配紧身裤，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash"
+    },
+    {
+      "file": "11.webp",
+      "as": "ai_test_02",
+      "size": [
+        1792,
+        1344
+      ],
+      "sharpness": 1701.2,
+      "caption": "aitest, horizontal photo, person in scene, 正面，坐姿双手持花束，花店，粉色针织衫，微笑看镜头，半身",
+      "caption_source": "agnes/agnes-2.5-flash"
+    },
+    {
+      "file": "03.webp",
+      "as": "ai_test_03",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1194.6,
+      "caption": "aitest, vertical portrait photo, 正面，站立手提帆布包，咖啡馆门口，浅色连衣裙配白鞋，微笑看镜头，全身",
+      "caption_source": "existing"
+    },
+    {
+      "file": "12.webp",
+      "as": "ai_test_04",
+      "size": [
+        1792,
+        1344
+      ],
+      "sharpness": 1135.3,
+      "caption": "aitest, horizontal photo, person in scene, 背面回眸，坐姿，户外咖啡馆，浅米色风衣，微笑看镜头，半身",
+      "caption_source": "agnes/agnes-2.5-flash"
+    },
+    {
+      "file": "10.webp",
+      "as": "ai_test_05",
+      "size": [
+        1792,
+        1344
+      ],
+      "sharpness": 1054.6,
+      "caption": "aitest, horizontal photo, person in scene, 正面，站立单手插袋，室内办公大堂，黑西装配白上衣，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash"
+    },
+    {
+      "file": "02.webp",
+      "as": "ai_test_06",
+      "size": [
+        2912,
+        832
+      ],
+      "sharpness": 999.0,
+      "caption": "aitest, horizontal photo, person in scene, 正面，站立，办公室，白色衬衫，微笑看镜头，半身",
+      "caption_source": "existing"
+    },
+    {
+      "file": "13.webp",
+      "as": "ai_test_07",
+      "size": [
+        1792,
+        1344
+      ],
+      "sharpness": 959.8,
+      "caption": "aitest, horizontal photo, person in scene, 正面，坐姿，公园樱花树下，浅绿V领针织衫，微笑看镜头，半身",
+      "caption_source": "agnes/agnes-2.5-flash"
+    },
+    {
+      "file": "04.webp",
+      "as": "ai_test_08",
+      "size": [
+        2016,
+        1152
+      ],
+      "sharpness": 898.4,
+      "caption": "aitest, horizontal photo, person in scene, 45度侧脸，坐姿，公园，卡其色风衣，微笑看镜头，半身",
+      "caption_source": "existing"
+    },
+    {
+      "file": "07.webp",
+      "as": "ai_test_09",
+      "size": [
+        1792,
+        1344
+      ],
+      "sharpness": 843.7,
+      "caption": "aitest, horizontal photo, person in scene, 45度侧脸，站立，海边，浅蓝连衣裙，微笑看镜头，全身",
+      "caption_source": "agnes/agnes-2.5-flash"
+    },
+    {
+      "file": "09.webp",
+      "as": "ai_test_10",
+      "size": [
+        1792,
+        1344
+      ],
+      "sharpness": 749.9,
+      "caption": "aitest, horizontal photo, person in scene, 45度侧脸，坐姿手持茶杯，园林庭院茶室，深蓝针织衫，微笑望向侧方，半身",
+      "caption_source": "agnes/agnes-2.5-flash"
+    },
+    {
+      "file": "06.webp",
+      "as": "ai_test_11",
+      "size": [
+        1792,
+        1344
+      ],
+      "sharpness": 683.1,
+      "caption": "aitest, horizontal photo, person in scene, 正面，坐姿手持书本，书房书架旁，白色衬衫配浅色长裙，微笑看镜头，半身",
+      "caption_source": "agnes/agnes-2.5-flash"
+    },
+    {
+      "file": "05.webp",
+      "as": "ai_test_12",
+      "size": [
+        1792,
+        1344
+      ],
+      "sharpness": 654.5,
+      "caption": "aitest, horizontal photo, person in scene, 正面，坐姿手持杯子，咖啡馆室内，酒红色V领针织衫，微笑看镜头，半身",
+      "caption_source": "agnes/agnes-2.5-flash"
+    },
+    {
+      "file": "08.webp",
+      "as": "ai_test_13",
+      "size": [
+        1792,
+        1344
+      ],
+      "sharpness": 405.4,
+      "caption": "aitest, horizontal photo, person in scene, 正面，坐姿抱枕，室内客厅，浅色针织衫，微笑看镜头，半身",
+      "caption_source": "agnes/agnes-2.5-flash"
+    },
+    {
+      "file": "01.webp",
+      "as": "ai_test_14",
+      "size": [
+        1792,
+        1344
+      ],
+      "sharpness": 351.0,
+      "caption": "aitest, horizontal photo, person in scene, 正面，坐姿，室内客厅，浅色V领针织衫，微笑看镜头，半身",
+      "caption_source": "existing"
+    },
+    {
+      "file": "15.webp",
+      "as": "ai_test_15",
+      "size": [
+        1792,
+        1344
+      ],
+      "sharpness": 343.0,
+      "caption": "aitest, horizontal photo, person in scene, 45度侧脸，站立，室内画廊，深红色上衣，微笑看镜头，半身",
+      "caption_source": "agnes/agnes-2.5-flash"
+    }
+  ],
+  "rejected": [],
+  "caption_sources": {
+    "03.webp": "existing",
+    "02.webp": "existing",
+    "04.webp": "existing",
+    "01.webp": "existing",
+    "14.webp": "agnes/agnes-2.5-flash",
+    "11.webp": "agnes/agnes-2.5-flash",
+    "12.webp": "agnes/agnes-2.5-flash",
+    "10.webp": "agnes/agnes-2.5-flash",
+    "13.webp": "agnes/agnes-2.5-flash",
+    "07.webp": "agnes/agnes-2.5-flash",
+    "09.webp": "agnes/agnes-2.5-flash",
+    "06.webp": "agnes/agnes-2.5-flash",
+    "05.webp": "agnes/agnes-2.5-flash",
+    "08.webp": "agnes/agnes-2.5-flash",
+    "15.webp": "agnes/agnes-2.5-flash"
+  }
+}
