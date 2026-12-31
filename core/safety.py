@@ -1,6 +1,6 @@
 # core/safety.py
 """
-ArtForge 统一敏感过滤入口（submit33）
+ArtForge 统一敏感过滤入口（submit33；submit37 按人物来源区分真人/虚构）
 
 全仓语义一致：
 - effective = SAFE_MODE and ENABLE_SAFETY_CHECK（.env / 环境变量，
@@ -10,7 +10,8 @@ ArtForge 统一敏感过滤入口（submit33）
   供应商自身审核仍在
 - 硬黑名单（未成年人、非自愿/偷拍、极端暴力）任何设置都拦截
 - ALLOW_ART_NUDE 只门控 art_nude 预设/分类的可见与可选；
-  真人锁脸链路（女主/漫画/养成/人物包）永不接该开关
+  真人来源人物(origin=real、未知/无标记默认真人)永不接该开关;
+  虚构人物(origin=fictional/none)艺术类表达豁免
 - 人体艺术/去衣类敏感 skill 在统一门保持拦截，不因关开关放行
 - fail-closed：过滤异常抛 SafetyBlockedError，不静默放行
 
@@ -24,11 +25,15 @@ ArtForge 统一敏感过滤入口（submit33）
     gate_prompt(...) -> (text, info)   # 硬黑名单/黑名单命中抛错
     is_art_nude_category(name) / art_nude_allowed()
     is_sensitive_skill(name)
+    character_origin(name) / characters_real_person(*names)
+    characters_chain_label(*names)
 """
 from __future__ import annotations
 
+import json
 import os
 import re
+from pathlib import Path
 from typing import List, Optional, Tuple
 
 
@@ -203,6 +208,72 @@ def art_nude_allowed() -> bool:
     return bool(get_safety_settings()["allow_art_nude"])
 
 
+# 艺术类表达关键词:ALLOW_ART_NUDE=true 且虚构链路时豁免普通替换;
+# 只有裸露词、无艺术语境时不豁免(克制口径)
+ART_NUDE_KEYWORDS = (
+    "art_nude", "art nude", "nude art", "fine art nude",
+    "classical nude", "nude painting", "nude sculpture",
+    "人体艺术", "艺术裸体", "裸体艺术", "裸体油画", "裸体雕塑",
+    "油画裸体", "古典裸体",
+)
+
+
+# ============================================================
+# 人物来源判定(submit37):profile.json 的 origin 标记为唯一数据源
+# heroine/male/linxiaoman=real;ai_test/数字员工模板=fictional;
+# none=虚构;未知人物/无标记/读失败一律按真人(fail-closed)
+# ============================================================
+_CHARACTER_ALIASES = {"female": "heroine", "hero": "male", "man": "male"}
+
+
+def character_origin(name, root=None) -> str:
+    """返回 "real" 或 "fictional"。空名按真人(调用方无人物时不应传)。"""
+    key = str(name or "").strip()
+    key = _CHARACTER_ALIASES.get(key.lower(), key)
+    if key.lower() == "none":
+        return "fictional"
+    if not key or "/" in key or "\\" in key:
+        # 图片路径等任意真人照片输入按真人
+        return "real"
+    base = Path(root) if root else Path(__file__).resolve().parents[1]
+    pkg = base / "assets" / "characters" / key
+    for fname in ("profile.json", "character.json"):
+        cfg_path = pkg / fname
+        if cfg_path.exists():
+            try:
+                cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            except Exception:
+                return "real"
+            for field in ("origin", "source_type", "source"):
+                val = str(cfg.get(field) or "").strip().lower()
+                if val in ("real", "fictional"):
+                    return val
+            return "real"
+    return "real"
+
+
+def characters_real_person(*names, root=None) -> bool:
+    """任一人物为真人来源即真人链路;全虚构/none 为虚构链路。
+    None/空名忽略(表示该位置无人物)。"""
+    picked = [n for n in names if str(n or "").strip()]
+    if not picked:
+        return False
+    return any(character_origin(n, root=root) == "real" for n in picked)
+
+
+def characters_chain_label(*names, root=None) -> str:
+    """结果/日志显示:如 heroine=real/真人链路、ai_test=fictional/虚构链路。"""
+    picked = [str(n).strip() for n in names if str(n or "").strip()]
+    if not picked:
+        return "无人物/虚构链路"
+    parts = []
+    for n in picked:
+        origin = character_origin(n, root=root)
+        parts.append(f"{n}={origin}/{'真人' if origin == 'real' else '虚构'}")
+    chain = "真人链路" if characters_real_person(*picked, root=root) else "虚构链路"
+    return " · ".join(parts) + f" · {chain}"
+
+
 # ============================================================
 # 人体艺术/去衣类敏感 skill（统一门恒拦截，不接真人）
 # ============================================================
@@ -243,7 +314,7 @@ class SafetyFilter:
         settings = get_safety_settings()
         if not settings["effective"]:
             return True, f"✅ 过滤未生效（{format_safety_status(settings)}），仅硬黑名单已查"
-        if not real_person and self._is_art_exemption(text):
+        if not real_person and self._is_art_exemption(text, settings):
             return True, "✅ 艺术豁免通过（硬黑名单已查）"
         for pat in self._compiled:
             m = pat.search(text)
@@ -251,10 +322,16 @@ class SafetyFilter:
                 return False, f"🚫 命中黑名单: {m.group(0)}"
         return True, "✅ 通过"
 
-    def _is_art_exemption(self, text: str) -> bool:
+    def _is_art_exemption(self, text: str, settings=None) -> bool:
         has_subject = any(kw in text for kw in ART_EXEMPTION_SUBJECTS)
         has_style = any(kw in text for kw in ART_EXEMPTION_STYLES)
-        return has_subject and has_style
+        if has_subject and has_style:
+            return True
+        # submit37:ALLOW_ART_NUDE=true 时虚构链路艺术类表达豁免
+        # (real_person 由调用方判定,真人链路永不进这里)
+        st = settings or get_safety_settings()
+        return bool(st.get("allow_art_nude")) and any(
+            kw in text for kw in ART_NUDE_KEYWORDS)
 
     def sanitize(self, prompt: str, real_person: bool = False,
                  add_suffix: bool = False) -> str:
@@ -275,7 +352,7 @@ class SafetyFilter:
         if not settings["effective"] or not out:
             return out, [], settings
         # 艺术豁免（非真人链路）：不替换
-        if not real_person and self._is_art_exemption(out.lower()):
+        if not real_person and self._is_art_exemption(out.lower(), settings):
             return out, [], settings
         hits: List[str] = []
         for pat, rep in SAFE_REPLACEMENTS:
@@ -337,6 +414,8 @@ def gate_prompt(prompt: str, style: str = "", subject: str = "",
         "hits": hits,
         "hit_count": len(hits),
         "status": format_safety_status(settings),
+        "real_person": bool(real_person),
+        "chain": "真人链路" if real_person else "虚构链路",
     }
     return text, info
 

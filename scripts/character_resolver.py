@@ -79,6 +79,16 @@ class CharacterProfile:
     status: str = "ready"  # template / ready / none
     is_none: bool = False
     gender_zh: str = ""  # 女性 / 男性 / ""(不预设)
+    origin: str = "real"  # submit37: real=真人来源 / fictional=虚构;未知默认 real
+
+    @property
+    def real_person(self) -> bool:
+        return self.origin != "fictional"
+
+    @property
+    def chain_label(self) -> str:
+        return (f"{self.name}={self.origin}/"
+                f"{'真人链路' if self.real_person else '虚构链路'}")
 
     @property
     def label(self) -> str:
@@ -103,6 +113,15 @@ def _config_path(pkg: Path) -> Path | None:
         if (pkg / name).exists():
             return pkg / name
     return None
+
+
+def _origin_of(cfg: dict) -> str:
+    """profile.json origin 标记;无标记/非法值默认 real(fail-closed)。"""
+    for field in ("origin", "source_type", "source"):
+        val = str(cfg.get(field) or "").strip().lower()
+        if val in ("real", "fictional"):
+            return val
+    return "real"
 
 
 def _status_of(cfg: dict, pkg: Path) -> str:
@@ -152,7 +171,7 @@ def format_character_list(root: Path = ROOT) -> str:
             desc = profile.label
             if profile.status == "template":
                 desc += " (模板,参考图少,扩到15-20张后 prepare 转 ready)"
-            lines.append(f"  {name:<16} [{profile.status}] {desc}")
+            lines.append(f"  {name:<16} [{profile.status}/{profile.origin}] {desc}")
         except Exception as e:
             lines.append(f"  {name:<16} [?] {e}")
     return "\n".join(lines)
@@ -239,7 +258,7 @@ def _heroine_profile(root: Path) -> CharacterProfile:
                             default="单人照片，近距离陪伴视角，转头看向镜头"),
         glasses=_first(cfg, "glasses", default="never"),
         references=refs, reference_labels=labels,
-        source=str(cfg_path), gender_zh="女性",
+        source=str(cfg_path), gender_zh="女性", origin="real",
     )
 
 
@@ -258,7 +277,7 @@ def _male_profile(root: Path) -> CharacterProfile:
         negative="不要改变脸型、不要美化过度",
         default_outfit="休闲衬衫配长裤",
         glasses="always", references=refs, reference_labels=labels,
-        source=str(male_dir), gender_zh="男性",
+        source=str(male_dir), gender_zh="男性", origin="real",
     )
 
 
@@ -345,7 +364,7 @@ def _package_profile(name: str, root: Path,
         glasses=_first(cfg, "glasses", default="as_reference"),
         references=refs, reference_labels=labels,
         source=str(cfg_path), status=_status_of(cfg, pkg),
-        gender_zh=gender,
+        gender_zh=gender, origin=_origin_of(cfg),
     )
 
 
@@ -362,7 +381,7 @@ def resolve_character(name: str | None = "heroine",
             name="none", display_name="通用人物", is_none=True,
             status="none",
             default_outfit="日常合体服装", default_scene="自然光日常场景",
-            source="none")
+            source="none", origin="fictional")
     pkg = root / "assets" / "characters" / key
     if _config_path(pkg):
         return _package_profile(key, root, pkg)
@@ -411,7 +430,8 @@ def resolve_character2(value: str | None,
             glasses="always" if is_male else "as_reference",
             references=[candidate],
             reference_labels={str(candidate): candidate.stem},
-            source=str(candidate), gender_zh="男性" if is_male else "")
+            source=str(candidate), gender_zh="男性" if is_male else "",
+            origin="real")  # 图片路径=真人照片输入
     return resolve_character(raw, root=root)
 
 
