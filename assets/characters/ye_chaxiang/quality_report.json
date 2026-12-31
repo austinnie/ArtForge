@@ -40,20 +40,44 @@
       "reference_protected": false
     },
     {
-      "file": "01.webp",
+      "file": "14.webp",
       "as": "ye_chaxiang_04",
       "size": [
         976,
         2192
       ],
-      "sharpness": 910.3,
-      "caption": "ye_chaxiang, vertical portrait photo, 正面，单独站立，古代茶馆木桌茶壶旁，浅粉色交领古装长裙配白色内搭，全身",
+      "sharpness": 1488.4,
+      "caption": "ye_chaxiang, vertical portrait photo, 竹林茶席，单独坐在竹桌旁冲泡工夫茶，竹林溪流斑驳阳光，薄荷绿交领汉服配白色内搭，锁脸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "16.webp",
+      "as": "ye_chaxiang_05",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 2583.3,
+      "caption": "ye_chaxiang, vertical portrait photo, 雨后庭院晾茶，单独站在竹编晾茶筛旁翻动鲜茶叶，雨后庭院湿石板水光绿叶，浅粉色交领汉服配白色内搭，全身，锁脸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "11.webp",
+      "as": "ye_chaxiang_06",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 2040.4,
+      "caption": "ye_chaxiang, vertical portrait photo, 茶山采茶，单独弯腰采摘茶芽背竹篓，梯田茶园晨雾，浅粉色交领汉服配浅绿色内搭束袖，全身，锁脸",
       "caption_source": "existing",
       "reference_protected": false
     },
     {
       "file": "09.webp",
-      "as": "ye_chaxiang_05",
+      "as": "ye_chaxiang_07",
       "size": [
         976,
         2192
@@ -64,8 +88,32 @@
       "reference_protected": false
     },
     {
+      "file": "13.webp",
+      "as": "ye_chaxiang_08",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1195.3,
+      "caption": "ye_chaxiang, vertical portrait photo, 江边茶船，单独站在木船上斟茶，夕阳江面柳树石桥，浅蓝粉色交领汉服宽袖飘动，全身，锁脸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "12.webp",
+      "as": "ye_chaxiang_09",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 961.8,
+      "caption": "ye_chaxiang, vertical portrait photo, 雪夜围炉煮茶，单独跪坐炭炉旁煮茶，窗外飘雪灯笼暖光，深玫红冬装汉服配奶白色内搭毛边斗篷，锁脸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
       "file": "07.webp",
-      "as": "ye_chaxiang_06",
+      "as": "ye_chaxiang_10",
       "size": [
         976,
         2192
@@ -77,7 +125,7 @@
     },
     {
       "file": "08.webp",
-      "as": "ye_chaxiang_07",
+      "as": "ye_chaxiang_11",
       "size": [
         976,
         2192
@@ -88,8 +136,32 @@
       "reference_protected": false
     },
     {
+      "file": "15.webp",
+      "as": "ye_chaxiang_12",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 926.7,
+      "caption": "ye_chaxiang, vertical portrait photo, 夜市茶摊，单独站在木茶摊旁手捧小茶壶，暖黄灯笼夜市街景，浅粉色交领汉服配白色内搭，全身，锁脸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "ye_chaxiang_13",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 910.3,
+      "caption": "ye_chaxiang, vertical portrait photo, 正面，单独站立，古代茶馆木桌茶壶旁，浅粉色交领古装长裙配白色内搭，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
       "file": "06.webp",
-      "as": "ye_chaxiang_08",
+      "as": "ye_chaxiang_14",
       "size": [
         976,
         2192
@@ -101,7 +173,7 @@
     },
     {
       "file": "05.webp",
-      "as": "ye_chaxiang_09",
+      "as": "ye_chaxiang_15",
       "size": [
         976,
         2192
@@ -121,10 +193,16 @@
   "max_images": 30,
   "references_protected": [],
   "caption_sources": {
+    "16.webp": "existing",
+    "11.webp": "existing",
     "09.webp": "existing",
+    "14.webp": "existing",
+    "13.webp": "existing",
+    "12.webp": "existing",
     "03.webp": "existing",
     "07.webp": "existing",
     "08.webp": "existing",
+    "15.webp": "existing",
     "01.webp": "existing",
     "06.webp": "existing",
     "05.webp": "existing",
@@ -134,18 +212,18 @@
   "references_selection": [
     {
       "file": "02.webp",
-      "score": 57.5,
+      "score": 56.4,
       "reasons": [
         "脸部/半身近景(正面,半身,近景)",
-        "清晰度百分位12",
+        "清晰度百分位7",
         "补角度:正面"
       ]
     },
     {
       "file": "03.webp",
-      "score": 44.5,
+      "score": 38.4,
       "reasons": [
-        "清晰度百分位87",
+        "清晰度百分位57",
         "全身构图降权",
         "补角度:45度,侧脸"
       ]
@@ -159,18 +237,35 @@
       ]
     },
     {
-      "file": "01.webp",
-      "score": 7.0,
+      "file": "14.webp",
+      "score": 7.7,
       "reasons": [
-        "脸部/半身近景(正面)",
-        "清晰度百分位50",
-        "全身构图降权"
+        "清晰度百分位78"
       ]
     }
   ],
   "cleaned_stale": [
     "dataset/10_ye_chaxiang/ye_chaxiang_01.jpg",
     "dataset/10_ye_chaxiang/ye_chaxiang_01.txt",
-    "references/ye_chaxiang_01.png"
+    "dataset/10_ye_chaxiang/ye_chaxiang_02.jpg",
+    "dataset/10_ye_chaxiang/ye_chaxiang_02.txt",
+    "dataset/10_ye_chaxiang/ye_chaxiang_03.jpg",
+    "dataset/10_ye_chaxiang/ye_chaxiang_03.txt",
+    "dataset/10_ye_chaxiang/ye_chaxiang_04.jpg",
+    "dataset/10_ye_chaxiang/ye_chaxiang_04.txt",
+    "dataset/10_ye_chaxiang/ye_chaxiang_05.jpg",
+    "dataset/10_ye_chaxiang/ye_chaxiang_05.txt",
+    "dataset/10_ye_chaxiang/ye_chaxiang_06.jpg",
+    "dataset/10_ye_chaxiang/ye_chaxiang_06.txt",
+    "dataset/10_ye_chaxiang/ye_chaxiang_07.jpg",
+    "dataset/10_ye_chaxiang/ye_chaxiang_07.txt",
+    "dataset/10_ye_chaxiang/ye_chaxiang_08.jpg",
+    "dataset/10_ye_chaxiang/ye_chaxiang_08.txt",
+    "dataset/10_ye_chaxiang/ye_chaxiang_09.jpg",
+    "dataset/10_ye_chaxiang/ye_chaxiang_09.txt",
+    "references/ye_chaxiang_01.png",
+    "references/ye_chaxiang_02.png",
+    "references/ye_chaxiang_03.png",
+    "references/ye_chaxiang_04.png"
   ]
 }
