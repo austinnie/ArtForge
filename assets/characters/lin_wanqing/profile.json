@@ -23,10 +23,15 @@
   "default_scene_zh": "美术馆窗边 / 画廊",
   "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
   "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
-  "references": [],
+  "references": [
+    "references/lin_wanqing_01.png",
+    "references/lin_wanqing_02.png",
+    "references/lin_wanqing_03.png",
+    "references/lin_wanqing_04.png"
+  ],
   "dataset": "dataset/10_lin_wanqing",
   "lora_path": "",
-  "note": "虚构人物，2026-12-31 新建；input/01.webp 为设定图，references/ 留空待扩参考图，扩到 10-20 张后 prepare 转 ready",
+  "note": "只有 5 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
   "authorized": true,
   "lora_weight": 0.8
 }
