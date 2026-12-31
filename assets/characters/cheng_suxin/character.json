@@ -1,0 +1,43 @@
+{
+  "age": 24,
+  "appearance": "AI生成虚构成年女性，纤细鹅蛋脸，白皙皮肤，细弯眉，低眉温婉的杏眼，小巧挺直鼻梁，柔和玫瑰色薄唇，乌黑发髻簪小白花簪，身形纤细匀称，温婉沉静",
+  "authorized": true,
+  "dataset": "dataset/10_cheng_suxin",
+  "default_outfit_zh": "青灰色交领汉服长裙白内领枝叶刺绣",
+  "default_scene_zh": "古代账房 / 庭院",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "display_name": "程素心",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "id": "cheng_suxin",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；AI生成虚构成年女性，纤细鹅蛋脸，白皙皮肤，细弯眉，低眉温婉的杏眼，小巧挺直鼻梁，柔和玫瑰色薄唇，乌黑发髻簪小白花簪，身形纤细匀称，温婉沉静",
+  "lora_path": "",
+  "lora_weight": 0.8,
+  "name": "程素心",
+  "nationality": "中国",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "origin": "fictional",
+  "outfit": "青灰色交领汉服长裙白内领枝叶刺绣",
+  "personality": "温婉沉静、细致聪慧，低眉含蓄",
+  "references": [
+    "references/cheng_suxin_01.png",
+    "references/cheng_suxin_02.png",
+    "references/cheng_suxin_03.png",
+    "references/cheng_suxin_04.png",
+    "references/cheng_suxin_05.png",
+    "references/cheng_suxin_06.png",
+    "references/cheng_suxin_07.png",
+    "references/cheng_suxin_08.png",
+    "references/cheng_suxin_09.png",
+    "references/cheng_suxin_10.png"
+  ],
+  "role": "古代生成人物 / 账房女子",
+  "scene": "古代账房 / 庭院",
+  "scenes": [
+    "古代账房木桌前，青灰交领汉服低眉拨算盘，木格窗柔光",
+    "古代庭院回廊，青灰交领汉服怀抱账册缓步行走",
+    "古代市集布摊前，青灰交领汉服挑选布料，午后柔光"
+  ],
+  "status": "ready",
+  "trigger": "cheng_suxin"
+}
