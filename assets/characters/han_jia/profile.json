@@ -13,8 +13,8 @@
     "温暖的咖啡馆吧台与窗边座位，浅色针织长裙",
     "首尔街边花店，浅粉针织白裙，手持花束"
   ],
-  "trigger": "hanjia",
-  "status": "template",
+  "trigger": "han_jia",
+  "status": "ready",
   "origin": "fictional",
   "gender_zh": "女性",
   "glasses": "never",
@@ -24,10 +24,13 @@
   "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
   "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
   "references": [
-    "references/reference.webp",
-    "references/scene2.webp"
+    "references/han_jia_01.png",
+    "references/han_jia_02.png",
+    "references/han_jia_03.png",
+    "references/han_jia_04.png"
   ],
   "dataset": "dataset/10_han_jia",
   "lora_path": "",
-  "note": "每人2张参考图，扩到15-20张放入 input/ 后 prepare 转 ready"
+  "authorized": true,
+  "lora_weight": 0.8
 }
