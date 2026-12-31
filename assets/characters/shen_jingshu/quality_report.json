@@ -1,0 +1,228 @@
+{
+  "name": "shen_jingshu",
+  "trigger": "shen_jingshu",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\shen_jingshu\\input",
+  "kept": [
+    {
+      "file": "03.webp",
+      "as": "shen_jingshu_01",
+      "size": [
+        1584,
+        1328
+      ],
+      "sharpness": 553.7,
+      "caption": "shen_jingshu, portrait photo, shen_jingshu, 粉色缎面旗袍式上衣, 碎刘海挽发, 45度侧脸半身, 茶馆窗边",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "02.webp",
+      "as": "shen_jingshu_02",
+      "size": [
+        1584,
+        1328
+      ],
+      "sharpness": 598.9,
+      "caption": "shen_jingshu, portrait photo, shen_jingshu, 粉色缎面旗袍式上衣立领盘扣, 碎刘海挽发, 正面半身托腮, 老宅窗边忧郁",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "05.webp",
+      "as": "shen_jingshu_03",
+      "size": [
+        1584,
+        1328
+      ],
+      "sharpness": 645.8,
+      "caption": "shen_jingshu, portrait photo, shen_jingshu, 粉色缎面旗袍式上衣, 碎刘海挽发, 回眸半身, 老宅门前",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "shen_jingshu_04",
+      "size": [
+        1584,
+        1328
+      ],
+      "sharpness": 954.5,
+      "caption": "shen_jingshu, portrait photo, shen_jingshu, 粉色缎面旗袍式上衣, 碎刘海挽发, 民国茶馆场景半身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "shen_jingshu_05",
+      "size": [
+        1584,
+        1328
+      ],
+      "sharpness": 915.4,
+      "caption": "shen_jingshu, portrait photo, shen_jingshu, 粉色缎面旗袍式上衣配长裙, 碎刘海挽发, 坐姿托腮, 老宅室内",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "shen_jingshu_06",
+      "size": [
+        1584,
+        1328
+      ],
+      "sharpness": 377.3,
+      "caption": "shen_jingshu, portrait photo, shen_jingshu, 粉色缎面旗袍式上衣立领盘扣, 碎刘海挽发, 微笑特写, 老宅暖光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "07.webp",
+      "as": "shen_jingshu_07",
+      "size": [
+        1584,
+        1328
+      ],
+      "sharpness": 1643.7,
+      "caption": "shen_jingshu, portrait photo, shen_jingshu, 民国旗袍, 碎刘海挽发, 老街道行走全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "shen_jingshu_08",
+      "size": [
+        1584,
+        1328
+      ],
+      "sharpness": 1456.8,
+      "caption": "shen_jingshu, portrait photo, shen_jingshu, 粉色缎面倒大袖上衣配深色长裙, 碎刘海挽发, 老宅庭院全身站立, 沉静忧郁",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "04.webp",
+      "as": "shen_jingshu_09",
+      "size": [
+        1584,
+        1328
+      ],
+      "sharpness": 1324.9,
+      "caption": "shen_jingshu, portrait photo, shen_jingshu, 粉色缎面倒大袖上衣配深色长裙, 碎刘海挽发, 侧身全身, 老宅回廊",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "shen_jingshu_10",
+      "size": [
+        1584,
+        1328
+      ],
+      "sharpness": 1320.8,
+      "caption": "shen_jingshu, portrait photo, shen_jingshu, 青色民国旗袍倒大袖换装, 碎刘海挽发, 全身站立",
+      "caption_source": "existing",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "07.webp": "existing",
+    "01.webp": "existing",
+    "04.webp": "existing",
+    "08.webp": "existing",
+    "09.webp": "existing",
+    "06.webp": "existing",
+    "05.webp": "existing",
+    "02.webp": "existing",
+    "03.webp": "existing",
+    "10.webp": "existing"
+  },
+  "references_selection": [
+    {
+      "file": "03.webp",
+      "score": 64.2,
+      "reasons": [
+        "脸部/半身近景(半身)",
+        "清晰度百分位11",
+        "补角度:45度,侧脸"
+      ]
+    },
+    {
+      "file": "02.webp",
+      "score": 43.4,
+      "reasons": [
+        "脸部/半身近景(正面,半身,托腮)",
+        "清晰度百分位22",
+        "补角度:正面"
+      ]
+    },
+    {
+      "file": "05.webp",
+      "score": 35.7,
+      "reasons": [
+        "脸部/半身近景(半身)",
+        "清晰度百分位33",
+        "补角度:回眸"
+      ]
+    },
+    {
+      "file": "09.webp",
+      "score": 15.1,
+      "reasons": [
+        "脸部/半身近景(半身)",
+        "清晰度百分位55"
+      ]
+    },
+    {
+      "file": "06.webp",
+      "score": 12.9,
+      "reasons": [
+        "脸部/半身近景(托腮)",
+        "清晰度百分位44"
+      ]
+    },
+    {
+      "file": "10.webp",
+      "score": 4.0,
+      "reasons": [
+        "脸部/半身近景(特写)",
+        "清晰度百分位0"
+      ]
+    },
+    {
+      "file": "07.webp",
+      "score": -3.0,
+      "reasons": [
+        "清晰度百分位100",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "01.webp",
+      "score": -5.2,
+      "reasons": [
+        "清晰度百分位88",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "04.webp",
+      "score": -7.4,
+      "reasons": [
+        "清晰度百分位77",
+        "全身构图降权"
+      ]
+    },
+    {
+      "file": "08.webp",
+      "score": -9.7,
+      "reasons": [
+        "清晰度百分位66",
+        "全身构图降权"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}

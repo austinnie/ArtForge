@@ -1,0 +1,43 @@
+{
+  "age": 27,
+  "appearance": "AI生成虚构成年女性，鹅蛋脸略带圆润下颌，细碎刘海贴额，深色头发向后挽起，细长眉，深色杏眼眼尾微垂带忧郁感，鼻梁挺直，唇形饱满唇色玫红，肤色白皙，身材匀称",
+  "authorized": true,
+  "dataset": "dataset/10_shen_jingshu",
+  "default_outfit_zh": "粉色缎面旗袍式上衣立领盘扣配深色长裙，民国倒大袖",
+  "default_scene_zh": "民国老宅庭院 / 茶馆 / 老街道",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "display_name": "沈静姝",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "id": "shen_jingshu",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；AI生成虚构成年女性，鹅蛋脸略带圆润下颌，细碎刘海贴额，深色头发向后挽起，细长眉，深色杏眼眼尾微垂带忧郁感，鼻梁挺直，唇形饱满唇色玫红，肤色白皙，身材匀称",
+  "lora_path": "",
+  "lora_weight": 0.8,
+  "name": "沈静姝",
+  "nationality": "中国",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化、不要手机UI、不要字幕文字、不要头像图标",
+  "origin": "fictional",
+  "outfit": "粉色缎面旗袍式上衣立领盘扣配深色长裙，民国倒大袖",
+  "personality": "沉静温婉、略带忧郁，民国少奶奶气质",
+  "references": [
+    "references/shen_jingshu_01.png",
+    "references/shen_jingshu_02.png",
+    "references/shen_jingshu_03.png",
+    "references/shen_jingshu_04.png",
+    "references/shen_jingshu_05.png",
+    "references/shen_jingshu_06.png",
+    "references/shen_jingshu_07.png",
+    "references/shen_jingshu_08.png",
+    "references/shen_jingshu_09.png",
+    "references/shen_jingshu_10.png"
+  ],
+  "role": "民国生成人物 / 民国少奶奶",
+  "scene": "民国老宅庭院 / 茶馆 / 老街道",
+  "scenes": [
+    "老宅庭院，粉色缎面倒大袖上衣配深色长裙，柔和自然光",
+    "茶馆窗边，粉色缎面旗袍式上衣，托腮沉思",
+    "民国老街道，旗袍行走，午后暖光"
+  ],
+  "status": "ready",
+  "trigger": "shen_jingshu"
+}
