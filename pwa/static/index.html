@@ -738,7 +738,15 @@ async function authFetch(url, opts = {}) {
   opts.headers = opts.headers || {};
   const auth = getAuth();
   if (auth) opts.headers['Authorization'] = auth;
-  const r = await fetch(url, opts);
+  const timeoutMs = opts.timeoutMs || 30000; delete opts.timeoutMs;
+  const ctrl = new AbortController(); opts.signal = ctrl.signal;
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let r;
+  try { r = await fetch(url, opts); }
+  catch (e) {
+    if (e.name === 'AbortError') throw new Error('请求超时(' + Math.round(timeoutMs/1000) + '秒)，请检查隧道/网络后重试');
+    throw new Error('网络请求失败: ' + e.message);
+  } finally { clearTimeout(timer); }
   if (r.status === 401) {
     clearAuth();
     showLogin();
@@ -831,31 +839,49 @@ function escapeHtml(s) {
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// 手机参考图提交前压缩:长边<=1280,JPEG,避免大图 base64 经隧道超时
+async function compressImageFile(file, maxSide=1280, quality=0.82) {
+  if (!file || !file.type.startsWith('image/')) throw new Error('请选择图片文件');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i=new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error('图片读取失败')); i.src=url; });
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    if (scale >= 1 && file.size <= 1500000) {
+      return await new Promise((res, rej) => { const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=()=>rej(new Error('图片读取失败')); fr.readAsDataURL(file); });
+    }
+    const c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(img.naturalWidth*scale)); c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    return c.toDataURL('image/jpeg', quality);
+  } finally { URL.revokeObjectURL(url); }
+}
+async function readJsonOrThrow(r, what) {
+  let d=null; try { d=await r.json(); } catch(e) {}
+  if (!r.ok) throw new Error((what||'请求')+'失败 HTTP '+r.status+((d&&(d.detail||d.error))?': '+(d.detail||d.error):''));
+  return d;
+}
 // 轮询任务
 async function pollTask(urlBase, taskId, barId, msgId, onDone, onError) {
-  let lastP = 0;
-  const timer = setInterval(async () => {
+  if (!taskId) { onError('服务器未返回 task_id，任务未创建'); return; }
+  try { localStorage.setItem('artforge_task', JSON.stringify({urlBase,taskId,barId,msgId,ts:Date.now()})); } catch(e) {}
+  let lastP=0, fails=0; const started=Date.now();
+  const timer=setInterval(async()=>{
+    if (Date.now()-started > 15*60*1000) { clearInterval(timer); onError('任务轮询超过15分钟仍未完成，请到作品库查看或重新提交'); return; }
     try {
-      const r = await authFetch(`${urlBase}/task/${taskId}`);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const s = await r.json();
-      if (s.progress > lastP) {
-        lastP = s.progress;
-        setProgress(barId, msgId, s.progress, s.message);
-      } else if (s.message) {
-        $('#' + msgId).textContent = s.message;
-      }
-      if (s.status === 'done') {
-        clearInterval(timer);
-        onDone(taskId, s.result);
-      } else if (s.status === 'error') {
-        clearInterval(timer);
-        onError(s.error || '未知错误');
-      }
-    } catch (e) {
-      if (e.__auth_failed) { clearInterval(timer); return; }
+      const r=await authFetch(`${urlBase}/task/${taskId}`,{timeoutMs:15000});
+      const s=await readJsonOrThrow(r,'任务状态查询');
+      fails=0;
+      if (s.progress>lastP){lastP=s.progress;setProgress(barId,msgId,s.progress,s.message);}
+      else if(s.message){$('#'+msgId).textContent=s.message;}
+      if(s.status==='done'){clearInterval(timer);try{localStorage.removeItem('artforge_task')}catch(e){} onDone(taskId,s.result);}
+      else if(s.status==='error'){clearInterval(timer);try{localStorage.removeItem('artforge_task')}catch(e){} onError(s.error||'未知错误');}
+    } catch(e) {
+      if(e.__auth_failed){clearInterval(timer);return;}
+      fails++;
+      $('#'+msgId).textContent='状态查询失败，正在重试('+fails+'/10): '+e.message;
+      if(fails>=10){clearInterval(timer);onError('连续10次查询任务失败: '+e.message+'。任务可能仍在服务器运行，请刷新后到作品库查看');}
     }
-  }, 1000);
+  },1000);
 }
 
 // ============================================================
@@ -982,6 +1008,7 @@ $('#genBtn').onclick = async () => {
 
   // 以下为原来的单张逻辑
   hideError('genError');
+  $('#genBtn').disabled=true; $('#genBtn').textContent='提交中…';
   $('#genPreview').innerHTML = '';
   setProgress('genBar', 'genMsg', 0, '提交…');
 
@@ -1024,21 +1051,21 @@ $('#genBtn').onclick = async () => {
     resetGenBtn(); return;
   }
   if (refFile) { body.source_filename = refFile.name; body.source_size = refFile.size; }
-  if (refFile && !refSourceRel && !refSourcePath) {
-    body.reference_image = await new Promise(res => {
-      const fr = new FileReader();
-      fr.onload = () => res(fr.result);
-      fr.readAsDataURL(refFile);
-    });
-    body.ref_strength = parseFloat(document.getElementById('refStrength').value);
-  }
   try {
+    if (refFile && !refSourceRel && !refSourcePath) {
+      setProgress('genBar','genMsg',1,'正在压缩参考图…');
+      body.reference_image = await compressImageFile(refFile);
+      body.ref_strength = parseFloat(document.getElementById('refStrength').value);
+    }
+    setProgress('genBar','genMsg',2,'正在提交到服务器…');
     const r = await authFetch('/api/generate', {
-      method: 'POST',
+      method: 'POST', timeoutMs: 60000,
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body),
     });
-    const {task_id} = await r.json();
+    const {task_id} = await readJsonOrThrow(r,'提交生图任务');
+    if (!task_id) throw new Error('服务器未返回 task_id，任务未创建');
+    setProgress('genBar','genMsg',3,'任务已创建，生成中…');
     pollTask('/api', task_id, 'genBar', 'genMsg',
       (tid, meta) => showGenResult(tid, meta),
       (err) => { showError('genError', err); resetGenBtn(); });
@@ -1443,6 +1470,7 @@ async function submitBatch() {
   $('#genBtn').textContent = '批量生成中…';
   $('#status').textContent = '批量生成中…';
   hideError('genError');
+  $('#genBtn').disabled=true; $('#genBtn').textContent='提交中…';
   $('#genPreview').innerHTML = '';
   setProgress('genBar', 'genMsg', 0, `提交 ${selected.length * count} 张…`);
 
@@ -1946,7 +1974,7 @@ const sourceRel=skillSourceRel.value.trim(),sourcePath=skillSourcePath.value.tri
 const character=skillCharacter.value.trim(),mode=skillMode.value.trim();
 let img=null;const f=skillImage.files[0];
 if(f&&skillImage.dataset.matchStatus==='multiple'&&!sourceRel&&!sourcePath){alert('该文件名有多个候选原图,请先在提示中点选原图,或填 source_rel/source_path');return;}
-if(f&&!sourceRel&&!sourcePath){img=await new Promise(res=>{const rd=new FileReader();rd.onload=()=>res(rd.result);rd.readAsDataURL(f);});}
+try{if(f&&!sourceRel&&!sourcePath){skillStatus.textContent='正在压缩参考图…';img=await compressImageFile(f);}}catch(e){skillStatus.textContent='❌ '+e.message;return;}
 let params=null;const ptxt=skillParams.value.trim();
 if(ptxt){try{params=JSON.parse(ptxt);}catch(e){alert('参数 JSON 无效: '+e.message);return;}}
 skillStatus.textContent='运行中…';skillResultImg.style.display='none';
@@ -1956,8 +1984,7 @@ if(sourceRel)body.source_rel=sourceRel;
 if(sourcePath)body.source_path=sourcePath;
 if(character)body.character=character;
 if(mode)body.mode=mode;
-const r=await authFetch('/api/skills/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-const d=await r.json();
+let d;try{const r=await authFetch('/api/skills/run',{method:'POST',timeoutMs:60000,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});d=await readJsonOrThrow(r,'提交技能任务');if(!d.task_id)throw new Error('服务器未返回 task_id');}catch(e){if(!e.__auth_failed)skillStatus.textContent='❌ '+e.message;return;}
 const iv=setInterval(async()=>{const rr=await authFetch('/api/skills/task/'+d.task_id);const dd=await rr.json();skillStatus.textContent=dd.status+' '+(dd.message||'');
 if(dd.status==='done'||dd.status==='error'){clearInterval(iv);skillResult.textContent=JSON.stringify(dd,null,2);
 const res=(dd.result&&typeof dd.result==='object')?dd.result:{};

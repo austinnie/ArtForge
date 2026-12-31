@@ -469,7 +469,10 @@ class GenerateRequest(BaseModel):
 
 @app.post("/api/generate")
 async def generate(req: GenerateRequest):
+    if req.reference_image and len(req.reference_image) > 12_000_000:
+        raise HTTPException(413, "参考图过大，请压缩后重试（前端应自动压缩到长边1280）")
     tid = _new_task(TASKS, "generate")
+    print(f"[generate] task created {tid} preset={req.preset} category={req.category} ref={bool(req.reference_image)} ref_len={len(req.reference_image or '')}", flush=True)
     asyncio.create_task(_run_generate(tid, req))
     return {"task_id": tid}
 
