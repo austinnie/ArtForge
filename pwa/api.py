@@ -16,6 +16,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import io
+import json
+import re
 import os
 import secrets
 import sys
@@ -1782,6 +1784,356 @@ def _plan_custom_picks(scene_text, outfit_text, count, rng, history):
     return picks, keys, expanded
 
 
+# ============================================================
+# 自定义场景:大模型实时生成组合(失败回退预设姿态池)
+# ------------------------------------------------------------
+# 人物不变原则:LLM 只生成场景/姿态/环境/光线/机位/表情文字,
+# 不描述人物本身;prompt 明令禁止改年龄/脸型/五官/发型基本特征/
+# 眼镜/身份,代码再用禁词过滤兜底。生图侧不变:1 张脸部裁剪
+# 参考图锁脸 + strength 上限 0.45 + profile identity/body/
+# negative(build_solo_prompt)+ 单人约束 + 指定服装最高优先级。
+# LLM 失败/超时/解析失败/全被去重过滤时明确打日志并回退
+# _plan_custom_picks 预设姿态池,不静默。
+# 环境变量:CUSTOM_LLM_SCENE=0 关闭;CUSTOM_LLM_SCENE_MODEL
+# (默认 agnes-2.5-flash);CUSTOM_LLM_SCENE_TIMEOUT 秒(默认 45);
+# CUSTOM_LLM_SCENE_ATTEMPTS 尝试次数(默认 2,上限 3)。
+# ============================================================
+
+_LLM_IDENTITY_LOCK = ("人物不变:保持参考图同一人的年龄、脸型、五官、"
+                      "发型基本特征、眼镜与身份不变,只换场景、姿态、"
+                      "环境、光线、机位与表情;画面中只能有她一个人,"
+                      "优雅得体、美而不色情")
+
+# LLM 输出里出现这些词说明它在改人物/加人/性化,直接丢弃该组
+# (用户自己在场景/服装里写了的词除外,用户指定优先)。
+_LLM_FORBIDDEN_TERMS = (
+    "第二个人", "另一个人", "路人", "人群", "男人", "男孩", "男朋友",
+    "情侣", "双人", "合影", "性感", "暴露", "内衣", "透视", "低胸",
+    "比基尼", "裸露", "少女", "萝莉", "御姐", "年龄", "脸型", "五官",
+    "大眼睛", "小脸", "瓜子脸", "眼镜", "墨镜", "太阳镜", "发色",
+    "染发", "短发", "身材火辣", "丰满", "性感身材",
+)
+
+
+def _llm_scene_model() -> str:
+    return (os.getenv("CUSTOM_LLM_SCENE_MODEL", "").strip()
+            or "agnes-2.5-flash")
+
+
+def _llm_scene_client():
+    """经 api_engines/agnes.py 现有接口建文本客户端(只用 chat)。"""
+    api_key = os.getenv("AGNES_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("未设置 AGNES_API_KEY,无法调用大模型生成场景")
+    from api_engines.agnes import AgnesEngine
+    return AgnesEngine(api_key=api_key, text_model=_llm_scene_model())
+
+
+def _call_llm_scene(client, messages, timeout=None) -> str:
+    """带超时的 LLM 文本调用。
+
+    AgnesEngine.chat 内部超时 120 秒且多路由重试,可能拖很久;
+    这里用守护线程 + 队列在外层截断,超时即抛 TimeoutError
+    走回退,迟到的结果直接丢弃。
+    """
+    import queue
+    import threading
+    if timeout is None:
+        try:
+            timeout = float(os.getenv("CUSTOM_LLM_SCENE_TIMEOUT", "45"))
+        except ValueError:
+            timeout = 45.0
+    timeout = max(1.0, timeout)
+    q: "queue.Queue" = queue.Queue(maxsize=1)
+
+    def _work():
+        try:
+            q.put(("ok", client.chat(messages, model=_llm_scene_model(),
+                                     temperature=0.9, max_tokens=2048)))
+        except Exception as e:  # noqa: BLE001 - 原样抛回主线程记录
+            q.put(("err", e))
+
+    threading.Thread(target=_work, daemon=True,
+                     name="llm-scene").start()
+    try:
+        kind, value = q.get(timeout=timeout)
+    except queue.Empty:
+        raise TimeoutError(f"大模型场景生成超时({timeout:.0f}秒)")
+    if kind == "err":
+        raise value
+    return value if isinstance(value, str) else str(value or "")
+
+
+def _history_llm_texts(history):
+    """从 .scene_history.json 的 key 里还原近期 LLM 组合文本。"""
+    texts, pose_names, envs = [], set(), []
+    for key in list(history)[-80:]:
+        parts = str(key).split("|")
+        if parts[0] == "customllm" and len(parts) >= 3:
+            texts.append(" ".join(parts[1:]))
+            if len(parts) >= 4:
+                pose_names.add(parts[2])
+                envs.append(parts[3])
+        elif parts[0] == "custompose" and len(parts) >= 3:
+            pose_names.add(parts[2])
+        elif parts[0] == "customenv" and len(parts) >= 3:
+            envs.append(parts[2])
+    return texts, pose_names, envs
+
+
+def _scene_bigrams(text: str) -> set:
+    norm = re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", (text or "").lower())
+    return {norm[i:i + 2] for i in range(len(norm) - 1)} or (
+        {norm} if norm else set())
+
+
+def _scene_similarity(a: str, b: str) -> float:
+    """字符二元组 Jaccard,做语义近似去重(同主题不同姿态/环境
+    相似度低,换汤不换药的组合相似度高)。"""
+    sa, sb = _scene_bigrams(a), _scene_bigrams(b)
+    if not sa or not sb:
+        return 0.0
+    return len(sa & sb) / len(sa | sb)
+
+
+def _combo_text(item: dict) -> str:
+    return " ".join(str(item.get(k, "")) for k in
+                    ("pose_name", "pose", "environment",
+                     "lighting", "camera", "expression"))
+
+
+def _duplicate_reason(item, history_texts, history_poses,
+                      history_envs, batch_texts):
+    """与历史/同批组合语义重复时返回原因,否则 None。"""
+    text = _combo_text(item)
+    for old in history_texts:
+        if _scene_similarity(text, old) >= 0.55:
+            return f"与近期历史组合语义重复:{old[:40]}"
+    for old in batch_texts:
+        if _scene_similarity(text, old) >= 0.65:
+            return "与同批已选组合语义重复"
+    if item.get("pose_name") in history_poses:
+        for env in history_envs:
+            if _scene_similarity(item.get("environment", ""), env) >= 0.5:
+                return (f"姿态「{item['pose_name']}」与近期环境"
+                        f"组合重复")
+    return None
+
+
+def _forbidden_reason(item, user_text: str):
+    text = _combo_text(item) + " " + str(item.get("outfit", ""))
+    if re.search(r"\d+\s*岁", text):
+        return "描述了年龄"
+    for term in _LLM_FORBIDDEN_TERMS:
+        if term in text and term not in user_text:
+            return f"含改人物/加人/性化词「{term}」"
+    return None
+
+
+def _build_llm_scene_messages(scene_text, outfit_text, want,
+                              history, avoid_notes=None):
+    history_texts, history_poses, _ = _history_llm_texts(history)
+    recent = history_texts[-12:]
+    outfit_rule = (
+        f"指定服装最高优先级:服装必须是「{outfit_text}」原样,"
+        f"不得改服装、不得另加服装描述,outfit 字段原样回填该服装。"
+        if outfit_text else
+        "用户未指定服装:outfit 字段给与场景搭配、优雅得体、"
+        "美而不色情的服装建议。")
+    system = (
+        "你是摄影场景组合设计器,只生成场景文字,不生成人物。"
+        "人物不变硬约束:禁止改变年龄、脸型、五官、发型基本特征、"
+        "眼镜和身份;不得描述年龄、脸型、五官、肤色、身材、发色、"
+        "发长;不得描述新人物,不得出现第二个人、路人或人群,"
+        "画面中只能有她一个人。只允许变化:场景环境、姿态动作、"
+        "光线、机位、表情。姿态必须清晰可辨、与场景一致,"
+        "不要退化成普通站立摆拍;优雅得体、美而不色情,"
+        "不要性感暴露描写。" + outfit_rule +
+        "只输出 JSON 数组,不要解释、不要 markdown 代码块。")
+    avoid = ""
+    if recent or history_poses:
+        avoid = ("\n近期已用组合(语义上必须避开,姿态/环境/机位"
+                 "至少换两项):" + "；".join(recent))
+        if history_poses:
+            avoid += "\n近期已用姿态名:" + "、".join(
+                sorted(history_poses)[-20:])
+    if avoid_notes:
+        avoid += ("\n上一轮被判定重复、必须避开:" +
+                  "；".join(avoid_notes))
+    user = (
+        f"用户指定场景:「{scene_text}」(必须紧扣该场景,不得换主题;"
+        f"用户写了室内/户外就严格按其来)\n"
+        f"请实时生成 {want} 组互不重复的组合,同批姿态、环境、"
+        f"机位、表情均不重复。{avoid}\n"
+        "每组字段:pose_name(姿态短名,2-8字)、pose(姿态动作描述)、"
+        "environment(环境细节)、lighting(光线)、camera(机位)、"
+        "expression(表情)、outfit(服装)。\n"
+        '输出格式:[{"pose_name":"...","pose":"...",'
+        '"environment":"...","lighting":"...","camera":"...",'
+        '"expression":"...","outfit":"..."}]')
+    return [{"role": "system", "content": system},
+            {"role": "user", "content": user}]
+
+
+def _parse_llm_scene_json(raw: str):
+    """解析 LLM 返回的 JSON 数组;容忍代码块/前后杂文,失败抛错。"""
+    text = (raw or "").strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text,
+                  flags=re.IGNORECASE)
+    start, end = text.find("["), text.rfind("]")
+    if start < 0 or end <= start:
+        # 也接受 {"scenes": [...]} 之类对象包装
+        obj_start, obj_end = text.find("{"), text.rfind("}")
+        if obj_start < 0 or obj_end <= obj_start:
+            raise ValueError(f"大模型返回无 JSON 数组:{text[:120]!r}")
+        data = json.loads(text[obj_start:obj_end + 1])
+        if isinstance(data, dict):
+            for key in ("scenes", "items", "combinations", "list"):
+                if isinstance(data.get(key), list):
+                    data = data[key]
+                    break
+        if not isinstance(data, list):
+            raise ValueError("大模型返回 JSON 不是数组")
+    else:
+        data = json.loads(text[start:end + 1])
+    if not isinstance(data, list) or not data:
+        raise ValueError("大模型返回空组合数组")
+    items = []
+    limits = {"pose_name": 16, "pose": 140, "environment": 180,
+              "lighting": 60, "camera": 60, "expression": 40,
+              "outfit": 80}
+    for entry in data:
+        if not isinstance(entry, dict):
+            continue
+        item = {k: str(entry.get(k, "") or "").strip()[:n]
+                for k, n in limits.items()}
+        if not item["pose"] or not item["environment"]:
+            continue
+        item["pose_name"] = item["pose_name"] or item["pose"][:8]
+        item["lighting"] = item["lighting"] or "自然光线"
+        item["camera"] = item["camera"] or "侧前方全身机位,环境完整入镜"
+        item["expression"] = item["expression"] or "自然微笑看向镜头"
+        items.append(item)
+    if not items:
+        raise ValueError("大模型组合缺少 pose/environment 字段")
+    return items
+
+
+def _plan_custom_picks_smart(scene_text, outfit_text, count, rng,
+                             history, client_factory=None,
+                             timeout=None):
+    """自定义生成规划:先大模型实时生成,失败/不足回退预设姿态池。
+
+    返回与 _plan_custom_picks 相同的 (picks, new_keys, expanded)。
+    """
+    text = (scene_text or "").strip()
+    if os.getenv("CUSTOM_LLM_SCENE", "1").strip().lower() in (
+            "0", "false", "no", "off"):
+        logger.warning("CUSTOM_LLM_SCENE 已关闭,回退预设姿态池规划")
+        return _plan_custom_picks(scene_text, outfit_text, count,
+                                  rng, history)
+    history_texts, history_poses, history_envs = \
+        _history_llm_texts(history)
+    user_text = f"{text} {outfit_text or ''}"
+    try:
+        attempts = int(os.getenv("CUSTOM_LLM_SCENE_ATTEMPTS", "2"))
+    except ValueError:
+        attempts = 2
+    attempts = max(1, min(attempts, 3))
+    collected, batch_texts, avoid_notes = [], [], []
+    last_reason = "大模型未返回可用组合"
+    for attempt in range(attempts):
+        if len(collected) >= count:
+            break
+        want = (count - len(collected)) + (2 if attempt == 0
+                                           and count > 1 else 0)
+        messages = _build_llm_scene_messages(
+            text, outfit_text, want, history, avoid_notes)
+        try:
+            client = (client_factory or _llm_scene_client)()
+            raw = _call_llm_scene(client, messages, timeout=timeout)
+        except Exception as e:  # noqa: BLE001 - 记录原因后回退
+            last_reason = f"{type(e).__name__}: {e}"
+            logger.warning(
+                f"大模型场景生成失败(第{attempt + 1}次,"
+                f"model={_llm_scene_model()}):{last_reason}")
+            break
+        try:
+            candidates = _parse_llm_scene_json(raw)
+        except Exception as e:  # noqa: BLE001 - 解析失败可重试一轮
+            last_reason = f"JSON 解析失败:{e}"
+            logger.warning(
+                f"大模型场景{last_reason}(第{attempt + 1}次),"
+                f"原始返回前200字:{str(raw)[:200]!r}")
+            avoid_notes.append("上一轮输出不是合法 JSON 数组")
+            continue
+        dropped = 0
+        for item in candidates:
+            if len(collected) >= count:
+                break
+            reason = (_forbidden_reason(item, user_text)
+                      or _duplicate_reason(item, history_texts,
+                                           history_poses,
+                                           history_envs, batch_texts))
+            if reason:
+                dropped += 1
+                last_reason = reason
+                avoid_notes.append(
+                    f"{item['pose_name']}/{item['environment'][:24]}")
+                logger.info(f"大模型组合被过滤({reason}):"
+                            f"{item['pose_name']}")
+                continue
+            collected.append(item)
+            batch_texts.append(_combo_text(item))
+        logger.info(
+            f"大模型场景生成第{attempt + 1}轮:model="
+            f"{_llm_scene_model()} 候选{len(candidates)}组,"
+            f"过滤{dropped}组,已选{len(collected)}/{count}组")
+        if len(collected) < count and attempt + 1 < attempts:
+            logger.info("组合不足/有重复,要求大模型避开已用组合"
+                        f"重生成剩余{count - len(collected)}组")
+    profile = _custom_profile(text)
+    avoid_text = profile["avoid"] if profile else (
+        "明确不要影棚、不要纯灰色背景、不要无关的椅子坐姿摆拍")
+    picks, keys = [], []
+    for item in collected:
+        # 指定服装最高优先级:代码层覆盖,不信任 LLM 回填
+        outfit = outfit_text or item["outfit"] or (
+            profile["outfit"] if profile else "日常修身服装")
+        scene = (f"{text}:{item['environment']}。她正在做"
+                 f"「{item['pose_name']}」:{item['pose']},"
+                 f"姿态必须清晰可辨,不要退化成普通站立摆拍。"
+                 f"光线:{item['lighting']}。{item['camera']},"
+                 f"{item['expression']}。{_LLM_IDENTITY_LOCK}。"
+                 f"{avoid_text}")
+        picks.append((f"自定义·LLM·{item['pose_name']}",
+                      scene, outfit))
+        keys.append(
+            f"customllm|{text}|{item['pose_name']}|"
+            f"{item['environment'][:40]}|{item['camera'][:24]}|"
+            f"{item['expression'][:16]}")
+    if len(picks) >= count:
+        expanded = (f"{text}:大模型({_llm_scene_model()})实时生成"
+                    f"{len(picks)}组:"
+                    + "、".join(i["pose_name"] for i in collected))
+        logger.info(f"自定义场景采用大模型组合:{expanded}")
+        return picks, keys, expanded
+    remaining = count - len(picks)
+    if picks:
+        logger.warning(
+            f"大模型组合不足({len(picks)}/{count},原因:{last_reason}),"
+            f"剩余{remaining}组回退预设姿态池补齐")
+    else:
+        logger.warning(
+            f"大模型场景生成不可用(原因:{last_reason}),"
+            f"全部{count}组回退预设姿态池")
+    preset_picks, preset_keys, preset_expanded = _plan_custom_picks(
+        scene_text, outfit_text, remaining, rng, list(history) + keys)
+    expanded = (f"{text}:大模型{len(picks)}组+预设池补{remaining}组"
+                f"(回退原因:{last_reason});{preset_expanded}")
+    return picks + preset_picks, keys + preset_keys, expanded
+
+
 def _expand_custom_scene(scene: str) -> str:
     """短场景词扩写为详细描述;长描述保留原文并补构图与排除项。
 
@@ -1934,10 +2286,16 @@ async def _run_heroine(tid: str, req: HeroineRequest):
             is_custom = bool(custom_scene or custom_outfit)
             expanded_scene = _expand_custom_scene(custom_scene)
             if custom_scene:
-                # 自定义智能规划:类别姿态池同批不重复、跨批次历史去重,
-                # 环境/机位/表情/发型同步微变化(见 _plan_custom_picks)
-                picks, custom_keys, expanded_scene = _plan_custom_picks(
-                    custom_scene, custom_outfit, count, rng, history)
+                # 自定义智能规划:先大模型实时生成场景/姿态/环境/
+                # 光线/机位/表情组合(人物不变,见 _LLM_IDENTITY_LOCK),
+                # 与 .scene_history.json 近期组合语义去重;失败/超时/
+                # 解析失败明确打日志并回退预设姿态池
+                # (见 _plan_custom_picks_smart)
+                P(4, "大模型实时生成场景组合…")
+                picks, custom_keys, expanded_scene = \
+                    _plan_custom_picks_smart(
+                        custom_scene, custom_outfit, count, rng, history)
+                logger.info(f"自定义场景规划来源:{expanded_scene}")
                 new_keys += custom_keys
             elif mode == "painting":
                 import heroine_painting as hp
@@ -2094,7 +2452,8 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                     images.append({"path": path, "category": cat,
                                    "scene": scene, "outfit": outfit})
             return {"images": images, "output_dir": str(out),
-                    "character": profile.name, "mode": mode, "seed": seed}
+                    "character": profile.name, "mode": mode, "seed": seed,
+                    "scene_source": expanded_scene}
         t["result"] = await asyncio.to_thread(_do)
         t["status"] = "done"
         P(100, f"完成 {len(t['result']['images'])} 张")
