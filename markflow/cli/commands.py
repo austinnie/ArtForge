@@ -4,7 +4,9 @@ import inspect
 from typing import Dict, Any
 
 
-#CLOUD_SKILLS = {"add_animal_ears":"加上猫耳朵","change_clothes":"换一套服装","change_background":"换背景","change_hair":"换发型","change_expression":"换表情","change_pose":"换姿态","style_transfer":"风格转换","real_to_anime":"转日系动漫风","anime_to_real":"转写实照片","add_glasses":"加上眼镜","change_makeup":"化精致妆容","change_lighting":"换光影氛围","day_night_transfer":"昼夜转换","season_transfer":"季节转换","weather_transfer":"天气转换","old_photo_restore":"老照片修复上色","photo_restorer":"照片修复","colorize_sketch":"素描上色","sketch_to_real":"素描转写实","expand_to_full_body":"扩展为全身","change_age":"年龄变化","change_furniture":"换家具布置","fantasy_character":"奇幻角色装扮","human_to_robot":"仿生机器人风","mecha_generator":"机甲风","add_tattoo":"加纹身图案","change_eye_color":"换瞳色","change_clothing_style":"换服装风格"}
+# 只放图像编辑类 skill。文本/本地处理类（novel_writer、manga_script_writer、
+# manga_bubble_adder、manga_layout_editor）必须走本地 execute，不能被云端生图截走。
+CLOUD_SKILLS = {"add_animal_ears":"加上猫耳朵","change_clothes":"换一套服装","change_background":"换背景","change_hair":"换发型","change_expression":"换表情","change_pose":"换姿态","style_transfer":"风格转换","real_to_anime":"转日系动漫风","anime_to_real":"转写实照片","add_glasses":"加上眼镜","change_makeup":"化精致妆容","change_lighting":"换光影氛围","day_night_transfer":"昼夜转换","season_transfer":"季节转换","weather_transfer":"天气转换","old_photo_restore":"老照片修复上色","photo_restorer":"照片修复","colorize_sketch":"素描上色","sketch_to_real":"素描转写实","expand_to_full_body":"扩展为全身","change_age":"年龄变化","change_furniture":"换家具布置","fantasy_character":"奇幻角色装扮","human_to_robot":"仿生机器人风","mecha_generator":"机甲风","add_tattoo":"加纹身图案","change_eye_color":"换瞳色","change_clothing_style":"换服装风格"}
 
 CLOUD_SKILLS = {
     "add_animal_ears": "加上猫耳朵",
@@ -59,10 +61,7 @@ CLOUD_SKILLS = {
     "intimate_closeup": "亲密特写（敏感）",
     "language_learner": "语言学习",
     "manga_audio_book": "漫画有声书",
-    "manga_bubble_adder": "漫画气泡添加",
     "manga_generator": "漫画生成",
-    "manga_layout_editor": "漫画布局编辑",
-    "manga_script_writer": "漫画脚本写作",
     "manga_style_unifier": "漫画风格统一",
     "manga_to_epub": "漫画转 EPUB",
     "manga_to_pdf": "漫画转 PDF",
@@ -73,7 +72,6 @@ CLOUD_SKILLS = {
     "music_generator": "音乐生成",
     "music_player": "音乐播放器",
     "news_aggregator": "新闻聚合",
-    "novel_writer": "小说写作",
     "nude_oil_painting": "裸体油画风格（敏感）",
     "nude_sculpture": "裸体雕塑风格（敏感）",
     "old_photo_restore": "老照片修复上色",

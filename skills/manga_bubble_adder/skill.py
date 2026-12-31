@@ -34,6 +34,10 @@ class MangaBubbleAdder:
         """添加对话气泡"""
         image_path = kwargs.get('image_path')
         dialogues = kwargs.get('dialogues', [])
+        if not dialogues and kwargs.get('text'):
+            dialogues = [kwargs['text']]
+        if not dialogues and kwargs.get('dialogue'):
+            dialogues = [kwargs['dialogue']]
         positions = kwargs.get('positions', [])
         bubble_style = kwargs.get('bubble_style', 'rounded')
         
@@ -49,7 +53,7 @@ class MangaBubbleAdder:
             
             # 加载字体
             try:
-                font = ImageFont.truetype("simhei.ttf", 24)
+                font = ImageFont.truetype("C:/Windows/Fonts/msyh.ttc", 24)
             except:
                 font = ImageFont.load_default()
             
@@ -63,7 +67,8 @@ class MangaBubbleAdder:
                 self._add_bubble(draw, dialogue, pos, font, bubble_style)
             
             # 保存
-            output_path = self.output_dir / f"bubbled_{Path(image_path).name}"
+            output_path = Path(kwargs.get('output_path') or (self.output_dir / f"bubbled_{Path(image_path).name}"))
+            output_path.parent.mkdir(parents=True, exist_ok=True)
             img.save(output_path)
             
             return {

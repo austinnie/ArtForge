@@ -45,6 +45,10 @@ class MangaScriptWriter:
         setting = kwargs.get('setting', '奇幻世界')
         plot = kwargs.get('plot', '')
         chapter_count = int(kwargs.get('chapter_count', 1))
+        previous = str(kwargs.get('previous') or kwargs.get('previous_summary') or '')
+        episode = int(kwargs.get('episode', 1) or 1)
+        title = kwargs.get('title') or ''
+        use_latest_novel = bool(kwargs.get('use_latest_novel', False))
         
         # ========== ✅ 新增：直接指定小说文件 ==========
         novel_file = kwargs.get('novel_file')
@@ -64,22 +68,24 @@ class MangaScriptWriter:
                 logger.info(f"📖 直接读取小说文件: {novel_path}")
                 story_text = self._read_novel_file(novel_path)
             
-            # ========== 方法2: 自动查找最新小说 ==========
-            if not story_text:
+            # ========== 方法2: 自动查找最新小说（仅显式要求时） ==========
+            # 每日漫画传了 theme/previous/episode 时不能每天重读同一本最新小说，
+            # 否则分镜永远停在同一段故事上。
+            if not story_text and use_latest_novel:
                 story_text = self._find_latest_novel()
             
             # ========== 方法3: 调用 novel_writer 生成（仅当没有现有小说时） ==========
             if not story_text:
                 logger.info("未找到现有小说，调用 novel_writer 生成...")
-                story_text = self._generate_with_novel_writer(genre, theme, characters, setting, plot, chapter_count)
+                story_text = self._generate_with_novel_writer(genre, theme, characters, setting, plot, chapter_count, previous, episode, pages, title)
             
             # ========== 如果仍然失败，用模板生成 ==========
             if not story_text or len(story_text) < 50:
                 logger.warning("无法获取小说内容，使用模板生成")
-                story_text = self._generate_with_template(genre, theme, characters, setting, pages)
+                story_text = self._generate_with_template(genre, theme, characters, setting, pages, previous, episode)
             
             # ========== 分镜 ==========
-            script = self._create_script(story_text, pages, characters, setting, genre, theme)
+            script = self._create_script(story_text, pages, characters, setting, genre, theme, previous, episode, title)
             
             # ========== 保存 ==========
             from datetime import datetime
@@ -99,7 +105,9 @@ class MangaScriptWriter:
                     "pages": pages,
                     "characters": characters,
                     "setting": setting,
-                    "chapter_count": chapter_count
+                    "chapter_count": chapter_count,
+                    "previous": previous,
+                    "episode": episode
                 }
             }
             
@@ -107,7 +115,7 @@ class MangaScriptWriter:
             logger.error(f"剧本生成失败: {e}")
             import traceback
             traceback.print_exc()
-            script = self._create_default_script(genre, theme, pages, characters, setting)
+            script = self._create_default_script(genre, theme, pages, characters, setting, previous, episode, title)
             return {
                 "status": "success",
                 "script": script,
@@ -193,18 +201,21 @@ class MangaScriptWriter:
     # 原有方法（保留作为备选）
     # ============================================================
     
-    def _generate_with_novel_writer(self, genre, theme, characters, setting, plot, chapter_count):
+    def _generate_with_novel_writer(self, genre, theme, characters, setting, plot, chapter_count, previous='', episode=1, pages=4, title=''):
         """使用 novel_writer 生成故事"""
-        outline = f"""请生成一个{genre}题材的短篇漫画故事。
+        outline = f"""请生成连载漫画《{title or genre + theme + '故事'}》第{episode}话的短篇故事。
 
-    【世界观】{setting}
-    【主题】{theme}
+    【世界观/地点】{setting}
+    【本话主题】{theme}
     【角色】{characters}
+    【上一话结尾/摘要】{previous or '这是第一话，从两人相约出发开始'}
 
     故事要求：
-    1. 有完整的起承转合
-    2. 角色之间有互动和对话
-    3. 场景描述生动
+    1. 必须承接上一话，不要复述上一话，不要换主角。
+    2. 正好写 {pages} 个连续分镜段落，每段换一个具体地点、动作和镜头感，时间从清晨推进到傍晚或夜晚。
+    3. 每段都要有一句用中文引号“”包住的短对白，女主和男主轮流说话。
+    4. 有起承转合，最后一格留一个下一话钩子。
+    5. 只写故事正文，不要标题、不要分镜编号、不要解释。
 
     请用小说叙述方式写这个故事。"""
         
@@ -217,10 +228,11 @@ class MangaScriptWriter:
             result = execute_skill(
                 "novel_writer",
                 genre=genre,
-                title=f"{genre}{theme}故事",
+                title=title or f"{genre}{theme}故事",
                 outline=outline,
                 characters=characters,
                 chapter_count=chapter_count,
+                words_per_chapter=max(400, pages * 140),
                 model="qwen2.5:7b"
             )
             
@@ -278,121 +290,85 @@ class MangaScriptWriter:
             return ""
         
         
-    def _generate_with_template(self, genre, theme, characters, setting, pages):
-        """使用模板生成故事"""
-        char_list = [c.strip() for c in characters.split(',') if c.strip()]
-        protagonist = char_list[0] if char_list else "主角"
-        
-        story = f"在{setting}，{protagonist}踏上了一段{genre}冒险。\n\n"
-        story += f"这次冒险的主题是{theme}。\n\n"
-        
-        scene_templates = [
-            f"{protagonist}在{setting}的森林中遇到了{char_list[1] if len(char_list) > 1 else '伙伴'}。",
-            f"他们一起面对了第一个挑战，展现了{theme}的力量。",
-            f"在旅途中，他们遇到了神秘的{setting}遗迹。",
-            f"一场激烈的{genre}战斗爆发了。",
-            f"通过智慧和勇气，他们找到了解决之道。",
-            f"最终，{protagonist}和伙伴们达成了目标，{theme}得到了升华。"
+    def _episode_beats(self, theme, setting, previous='', episode=1):
+        """本话四拍：地点/动作/镜头/服装/时间/对白都不同，并承接上一话。"""
+        opening = f"承接上一话的{previous}，两人来到{setting}" if previous else f"两人相约来到{setting}"
+        return [
+            {"scene": f"{opening}入口，女主指着远处的标志回头招呼男主",
+             "background": f"{setting}入口与远景", "action": "女主回头招手，男主快步跟上",
+             "camera": "远景建立镜头", "outfit": "浅色针织衫配长裙", "time": "清晨金光",
+             "emotion": "excited", "pose": "walking", "dialogue": "快看，今天从这里开始！"},
+            {"scene": f"{setting}深处的小路，男主递给女主一杯热饮，两人边走边聊",
+             "background": f"{setting}小路与树影", "action": "男主递热饮，女主双手接过",
+             "camera": "中景侧面跟拍", "outfit": "风衣配围巾", "time": "上午柔光",
+             "emotion": "happy", "pose": "walking", "dialogue": "你居然还记得我喜欢这个。"},
+            {"scene": f"{setting}最热闹的角落，两人一起完成一个小挑战后相视大笑",
+             "background": f"{setting}人群与摊位/展品", "action": "两人合力完成小挑战，击掌大笑",
+             "camera": "近景双人互动", "outfit": "衬衫裙配薄外套", "time": "午后明亮阳光",
+             "emotion": "happy", "pose": "jumping", "dialogue": "成功了！我就说我们能行。"},
+            {"scene": f"{setting}出口外的观景处，两人并肩看夕阳，约定下一站",
+             "background": f"{setting}出口与夕阳天空", "action": "并肩看远方，女主指向下一站方向",
+             "camera": "背影远景收尾", "outfit": "针织裙配披肩", "time": "黄昏逆光",
+             "emotion": "calm", "pose": "standing", "dialogue": "下一话，我们去更远的地方。"},
         ]
-        
-        for i in range(min(pages, len(scene_templates))):
-            story += f"{i+1}. {scene_templates[i]}\n"
-        
-        while len(story.split('\n')) < pages + 1:
-            story += f"{len(story.split('\n'))}. {protagonist}继续前行...\n"
-        
-        return story
-    
-    def _create_script(self, story: str, pages: int, characters: str, setting: str, genre: str, theme: str) -> Dict:
-        """创建分镜剧本"""
+
+    def _generate_with_template(self, genre, theme, characters, setting, pages, previous='', episode=1):
+        beats = self._episode_beats(theme, setting, previous, episode)
+        return "\n\n".join(
+            f"{b['scene']}。{b['action']}。“{b['dialogue']}”" for b in beats[:pages])
+
+    def _create_script(self, story, pages, characters, setting, genre, theme, previous='', episode=1, title=''):
         char_list = [c.strip() for c in characters.split(',') if c.strip()]
-        protagonist = char_list[0] if char_list else "主角"
-        
-        # 按段落分割
-        paragraphs = [p.strip() for p in story.split('\n') if p.strip()]
-        
-        # 如果段落不够，按句号分割
-        if len(paragraphs) < pages:
-            sentences = re.split(r'[。！？.!?]', story)
-            sentences = [s.strip() for s in sentences if len(s.strip()) > 5]
-            if len(sentences) >= pages:
-                paragraphs = sentences[:pages]
-        
-        # 如果还不够，生成场景
-        while len(paragraphs) < pages:
-            paragraphs.append(f"第{len(paragraphs)+1}幕：{protagonist}继续冒险")
-        
-        # 取前 pages 个
-        scenes = paragraphs[:pages]
-        
-        # 情绪和姿态循环
-        emotions = ["happy", "focused", "calm", "excited", "thinking", "surprised"]
-        poses = ["standing", "walking", "sitting", "jumping", "kneeling", "running"]
-        backgrounds = [setting, f"{setting}的森林", f"{setting}的城堡", f"{setting}的山脉", f"{setting}的村庄", f"{setting}的河流"]
-        
+        beats = self._episode_beats(theme, setting, previous, episode)
+        # 把正文句子均匀分到各页，而不是只取开头几段
+        sentences = [x.strip() for x in re.split(r'(?<=[。！？!?])\s*', story.replace('\n', ' ')) if len(x.strip()) > 4]
+        chunks = []
+        if sentences:
+            for i in range(pages):
+                lo = i * len(sentences) // pages
+                hi = max(lo + 1, (i + 1) * len(sentences) // pages)
+                chunks.append(''.join(sentences[lo:hi])[:220])
         scenes_data = []
-        for i, desc in enumerate(scenes):
-            # 提取对话
-            dialogue = self._extract_dialogue(desc)
-            
+        for i in range(pages):
+            beat = beats[i % len(beats)]
+            desc = chunks[i] if i < len(chunks) and chunks[i] else beat["scene"]
+            dialogue = self._extract_dialogue(desc) or beat["dialogue"]
             scenes_data.append({
                 "page": i + 1,
-                "description": desc[:200],
+                "scene": desc,
+                "description": desc,
                 "characters_in_scene": char_list,
-                "emotion": emotions[i % len(emotions)],
-                "pose": poses[i % len(poses)],
+                "emotion": beat["emotion"],
+                "pose": beat["pose"],
+                "action": beat["action"],
+                "camera": beat["camera"],
+                "outfit": beat["outfit"],
+                "time": beat["time"],
                 "dialogue": dialogue,
-                "background": backgrounds[i % len(backgrounds)]
+                "background": beat["background"],
             })
-        
         return {
-            "title": f"{genre}{theme}故事",
+            "title": title or f"{genre}{theme}故事",
+            "episode": episode,
+            "previous": previous,
             "total_pages": pages,
             "characters": char_list,
             "setting": setting,
             "genre": genre,
             "theme": theme,
-            "scenes": scenes_data
+            "scenes": scenes_data,
+            "summary": f"第{episode}话《{theme}》：" + "；".join(x["scene"][:40] for x in scenes_data),
         }
-    
-    def _create_default_script(self, genre: str, theme: str, pages: int, characters: str, setting: str) -> Dict:
-        """创建默认剧本"""
-        char_list = [c.strip() for c in characters.split(',') if c.strip()]
-        protagonist = char_list[0] if char_list else "主角"
-        
-        emotions = ["happy", "focused", "calm", "excited", "thinking", "surprised"]
-        poses = ["standing", "walking", "sitting", "jumping", "kneeling", "running"]
-        backgrounds = [setting, f"{setting}的森林", f"{setting}的城堡", f"{setting}的山脉", f"{setting}的村庄", f"{setting}的河流"]
-        
-        scenes = []
-        for i in range(pages):
-            scenes.append({
-                "page": i + 1,
-                "description": f"{protagonist}在{backgrounds[i % len(backgrounds)]}中继续{genre}冒险，{theme}的主题贯穿始终",
-                "characters_in_scene": char_list,
-                "emotion": emotions[i % len(emotions)],
-                "pose": poses[i % len(poses)],
-                "dialogue": "",
-                "background": backgrounds[i % len(backgrounds)]
-            })
-        
-        return {
-            "title": f"{genre}{theme}故事",
-            "total_pages": pages,
-            "characters": char_list,
-            "setting": setting,
-            "genre": genre,
-            "theme": theme,
-            "scenes": scenes
-        }
-    
+
+    def _create_default_script(self, genre, theme, pages, characters, setting, previous='', episode=1, title=''):
+        story = self._generate_with_template(genre, theme, characters, setting, pages, previous, episode)
+        return self._create_script(story, pages, characters, setting, genre, theme, previous, episode, title)
+
     def _extract_dialogue(self, text: str) -> str:
-        """提取对话"""
-        dialogues = re.findall(r'[""](.*?)[""]', text)
-        dialogues.extend(re.findall(r'“(.*?)”', text))
-        dialogues.extend(re.findall(r"'(.*?)'", text))
-        dialogues.extend(re.findall(r'《(.*?)》', text))
-        return ' '.join(dialogues) if dialogues else ''
-    
+        found = re.findall(r'“([^”]{1,60})”', text)
+        found += re.findall(r'"([^"\n]{1,60})"', text)
+        found += re.findall(r'「([^」]{1,60})」', text)
+        return found[0].strip() if found else ''
+
     def __repr__(self):
         return f"<MangaScriptWriter(name={self.name})>"

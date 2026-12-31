@@ -31,7 +31,7 @@ class MangaLayoutEditor:
     
     def execute(self, **kwargs) -> Dict[str, Any]:
         """排版漫画"""
-        image_paths = kwargs.get('image_paths', [])
+        image_paths = kwargs.get('image_paths') or kwargs.get('images') or []
         layout_type = kwargs.get('layout_type', 'grid')
         title = kwargs.get('title', '漫画')
         
@@ -70,7 +70,8 @@ class MangaLayoutEditor:
             
             # 保存
             from datetime import datetime
-            output_path = self.output_dir / f"layout_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+            output_path = Path(kwargs.get('output_path') or (self.output_dir / f"layout_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"))
+            output_path.parent.mkdir(parents=True, exist_ok=True)
             result.save(output_path)
             
             return {
