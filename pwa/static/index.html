@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
+<meta name="artforge-build" content="20261231-submit2">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -256,6 +257,8 @@
   .ref-info{margin:4px 0}
   .ref-hint button{max-width:100%;overflow-wrap:anywhere;word-break:break-all;white-space:normal}
   input[type="file"]{max-width:100%;overflow-wrap:anywhere}
+  .build-badge{font-size:11px;color:#fff;background:#2e7d32;border-radius:10px;padding:2px 7px;white-space:nowrap}
+  #buildBanner{display:none;background:#b71c1c;color:#fff;padding:10px 14px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -279,12 +282,13 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit2</span>
     </p>
   </div>
 </div>
 
 <!-- ============ 主界面 ============ -->
+<div id="buildBanner"></div>
 <div id="mainScreen">
 
 <div class="topbar">
@@ -292,6 +296,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit2</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -726,6 +731,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
+const BUILD_ID = '20261231-submit2';
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
 
@@ -741,6 +747,7 @@ async function authFetch(url, opts = {}) {
   opts.headers = opts.headers || {};
   const auth = getAuth();
   if (auth) opts.headers['Authorization'] = auth;
+  opts.headers['X-ArtForge-Build'] = BUILD_ID;
   const timeoutMs = opts.timeoutMs || 30000; delete opts.timeoutMs;
   const ctrl = new AbortController(); opts.signal = ctrl.signal;
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -759,6 +766,31 @@ async function authFetch(url, opts = {}) {
   }
   return r;
 }
+
+async function checkServerBuild() {
+  const badge = document.getElementById('buildBadge');
+  const banner = document.getElementById('buildBanner');
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    const r = await fetch('/api/health?t=' + Date.now(), {cache:'no-store', signal:ctrl.signal,
+      headers:{'X-ArtForge-Build':BUILD_ID}});
+    clearTimeout(timer);
+    const d = await r.json();
+    const serverBuild = d.build || '旧版(无build)';
+    if (badge) badge.textContent = BUILD_ID + ' / 服务端 ' + serverBuild;
+    if (serverBuild !== BUILD_ID) {
+      if (banner) { banner.style.display='block';
+        banner.textContent='⚠️ 版本不一致:手机前端 '+BUILD_ID+'，服务端 '+serverBuild+'。请重启 PC 的 PWA 后刷新手机页面；若仍不一致，清除本站缓存。'; }
+      if (badge) badge.style.background='#b71c1c';
+    } else if (banner) banner.style.display='none';
+  } catch(e) {
+    if (badge) { badge.textContent=BUILD_ID+' / 服务端未连通'; badge.style.background='#b71c1c'; }
+    if (banner) { banner.style.display='block';
+      banner.textContent='⚠️ 无法连接服务端版本接口: '+e.message+'。请确认 PC 的 PWA 与隧道正在运行。'; }
+  }
+}
+document.addEventListener('DOMContentLoaded', checkServerBuild);
 
 function showLogin() {
   $('#loginScreen').style.display = 'block';
@@ -847,7 +879,7 @@ async function compressImageFile(file, maxSide=1280, quality=0.82) {
   if (!file || !file.type.startsWith('image/')) throw new Error('请选择图片文件');
   const url = URL.createObjectURL(file);
   try {
-    const img = await new Promise((res, rej) => { const i=new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error('图片读取失败')); i.src=url; });
+    const img = await Promise.race([new Promise((res, rej) => { const i=new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error('图片读取失败')); i.src=url; }), new Promise((_,rej)=>setTimeout(()=>rej(new Error('参考图读取超时(20秒)，请换一张图重试')),20000))]);
     const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
     if (scale >= 1 && file.size <= 1500000) {
       return await new Promise((res, rej) => { const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=()=>rej(new Error('图片读取失败')); fr.readAsDataURL(file); });
@@ -867,8 +899,8 @@ async function readJsonOrThrow(r, what) {
 async function pollTask(urlBase, taskId, barId, msgId, onDone, onError) {
   if (!taskId) { onError('服务器未返回 task_id，任务未创建'); return; }
   try { localStorage.setItem('artforge_task', JSON.stringify({urlBase,taskId,barId,msgId,ts:Date.now()})); } catch(e) {}
-  let lastP=0, fails=0; const started=Date.now();
-  const timer=setInterval(async()=>{
+  let lastP=0, fails=0; const started=Date.now(); let timer=null;
+  const tick=async()=>{
     if (Date.now()-started > 15*60*1000) { clearInterval(timer); onError('任务轮询超过15分钟仍未完成，请到作品库查看或重新提交'); return; }
     try {
       const r=await authFetch(`${urlBase}/task/${taskId}`,{timeoutMs:15000});
@@ -884,7 +916,8 @@ async function pollTask(urlBase, taskId, barId, msgId, onDone, onError) {
       $('#'+msgId).textContent='状态查询失败，正在重试('+fails+'/10): '+e.message;
       if(fails>=10){clearInterval(timer);onError('连续10次查询任务失败: '+e.message+'。任务可能仍在服务器运行，请刷新后到作品库查看');}
     }
-  },1000);
+  };
+  timer=setInterval(tick,1000); tick();
 }
 
 // ============================================================
@@ -1013,7 +1046,8 @@ $('#genBtn').onclick = async () => {
   hideError('genError');
   $('#genBtn').disabled=true; $('#genBtn').textContent='提交中…';
   $('#genPreview').innerHTML = '';
-  setProgress('genBar', 'genMsg', 0, '提交…');
+  const clientRequestId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8);
+  setProgress('genBar', 'genMsg', 0, '已点击，准备提交… 请求 '+clientRequestId);
 
   const useCustom = $('#useCustom').checked;
   const body = {
@@ -1027,6 +1061,7 @@ $('#genBtn').onclick = async () => {
     use_seal: $('#use_seal').checked,
     use_watermark: $('#use_watermark').checked,
     ref_strength: parseFloat(document.getElementById('refStrength').value),
+    client_request_id: clientRequestId,
   };
   if (useCustom) {
     body.custom_prompt = $('#customPrompt').value.trim();
@@ -1060,15 +1095,18 @@ $('#genBtn').onclick = async () => {
       body.reference_image = await compressImageFile(refFile);
       body.ref_strength = parseFloat(document.getElementById('refStrength').value);
     }
-    setProgress('genBar','genMsg',2,'正在提交到服务器…');
+    const payloadKb = Math.round(JSON.stringify(body).length/1024);
+    setProgress('genBar','genMsg',2,'正在提交到服务器… 请求 '+clientRequestId+'，数据 '+payloadKb+'KB');
     const r = await authFetch('/api/generate', {
       method: 'POST', timeoutMs: 60000,
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body),
     });
-    const {task_id} = await readJsonOrThrow(r,'提交生图任务');
+    const submitResult = await readJsonOrThrow(r,'提交生图任务');
+    const task_id = submitResult.task_id;
     if (!task_id) throw new Error('服务器未返回 task_id，任务未创建');
-    setProgress('genBar','genMsg',3,'任务已创建，生成中…');
+    if (submitResult.build && submitResult.build !== BUILD_ID) throw new Error('服务端版本不一致: '+submitResult.build+'，请重启 PC 的 PWA');
+    setProgress('genBar','genMsg',3,'✅ 服务端已收到，任务 '+task_id.slice(0,8)+' 生成中…');
     pollTask('/api', task_id, 'genBar', 'genMsg',
       (tid, meta) => showGenResult(tid, meta),
       (err) => { showError('genError', err); resetGenBtn(); });
@@ -1928,8 +1966,19 @@ gRender();
 if(G.pic)gShowPic(G.pic);
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  let swReloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!swReloaded && !sessionStorage.getItem('artforge_sw_reloaded_'+BUILD_ID)) {
+      swReloaded = true;
+      sessionStorage.setItem('artforge_sw_reloaded_'+BUILD_ID, '1');
+      location.reload();
+    }
+  });
+  window.addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('/sw.js?v='+BUILD_ID, {updateViaCache:'none'});
+      await reg.update();
+    } catch(e) { console.warn('SW注册失败', e); }
   });
 }
 

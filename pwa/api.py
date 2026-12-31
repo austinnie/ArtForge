@@ -25,6 +25,8 @@ import tempfile
 import uuid
 import logging
 import traceback
+import threading
+import time
 from pathlib import Path
 from datetime import datetime
 from typing import Optional, List
@@ -61,6 +63,48 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s",
 )
 logger = logging.getLogger("artforge.api")
+
+BUILD_ID = "20261231-submit2"
+SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
+TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
+_TASK_LOG_LOCK = threading.Lock()
+
+
+def _file_stamp(path: Path) -> dict:
+    try:
+        st = path.stat()
+        return {"mtime": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
+                "size": st.st_size}
+    except Exception:
+        return {"mtime": None, "size": None}
+
+
+def _build_info() -> dict:
+    return {
+        "ok": True, "service": "ArtForge", "version": "2.0.0",
+        "build": BUILD_ID, "server_started_at": SERVER_STARTED_AT,
+        "pid": os.getpid(),
+        "api_py": _file_stamp(Path(__file__)),
+        "index_html": _file_stamp(Path(__file__).parent / "static" / "index.html"),
+        "task_log": str(TASK_LOG_PATH),
+    }
+
+
+def _task_log(event: str, **fields) -> None:
+    """持久任务日志(JSONL):手机提交是否到达服务端,以此为准,不含图片/密码。"""
+    rec = {"ts": datetime.now().isoformat(timespec="seconds"),
+           "build": BUILD_ID, "event": event}
+    for k, v in fields.items():
+        if v is not None:
+            rec[k] = v
+    try:
+        TASK_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with _TASK_LOG_LOCK:
+            with TASK_LOG_PATH.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception as e:
+        logger.warning(f"任务日志写入失败: {e}")
+    logger.info("[task-log] %s", json.dumps(rec, ensure_ascii=False))
 
 
 # ============================================================
@@ -122,6 +166,47 @@ else:
     logger.warning("未设置 PWA_USERNAME/PWA_PASSWORD，公网暴露时无鉴权！")
 
 
+@app.middleware("http")
+async def _request_task_log(request: Request, call_next):
+    started = time.time()
+    is_task_post = request.method == "POST" and request.url.path.startswith("/api/")
+    if is_task_post:
+        _task_log("request_received", method=request.method, path=request.url.path,
+                  content_length=request.headers.get("content-length"),
+                  client_build=request.headers.get("x-artforge-build"))
+    try:
+        response = await call_next(request)
+    except Exception as e:
+        if is_task_post:
+            _task_log("request_error", method=request.method, path=request.url.path,
+                      error=repr(e), duration_ms=int((time.time()-started)*1000))
+        raise
+    response.headers["X-ArtForge-Build"] = BUILD_ID
+    if request.url.path in ("/", "/index.html", "/sw.js", "/manifest.json"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    if is_task_post:
+        task_id = None
+        # 任务创建响应是小 JSON,读出 task_id 后原样重建响应
+        if "application/json" in response.headers.get("content-type", ""):
+            body = b"".join([chunk async for chunk in response.body_iterator])
+            try:
+                task_id = json.loads(body or b"{}").get("task_id")
+            except Exception:
+                pass
+            headers = dict(response.headers)
+            headers.pop("content-length", None)
+            response = Response(content=body, status_code=response.status_code,
+                                headers=headers,
+                                media_type=response.headers.get("content-type"))
+            response.headers["X-ArtForge-Build"] = BUILD_ID
+        _task_log("request_completed", method=request.method, path=request.url.path,
+                  status_code=response.status_code, task_id=task_id,
+                  duration_ms=int((time.time()-started)*1000))
+    return response
+
+
 class LoginRequest(BaseModel):
     username: str
     password: str
@@ -157,6 +242,7 @@ def _new_task(store: dict, kind: str = "") -> str:
         "result": None, "error": None, "kind": kind,
         "created_at": datetime.now().isoformat(),
     }
+    _task_log("task_created", task_id=tid, kind=kind)
     return tid
 
 
@@ -164,9 +250,14 @@ def _task_response(store: dict, tid: str):
     t = store.get(tid)
     if not t:
         raise HTTPException(404, "task not found")
+    if t["status"] in ("done", "error") and not t.get("_terminal_logged"):
+        t["_terminal_logged"] = True
+        _task_log("task_terminal", task_id=tid, kind=t.get("kind"),
+                  status=t["status"], error=t.get("error"))
     return {"status": t["status"], "progress": t["progress"],
             "message": t["message"], "error": t.get("error"),
-            "result": t["result"]}
+            "result": t["result"], "task_id": tid, "build": BUILD_ID,
+            "created_at": t.get("created_at")}
 
 
 # ============================================================
@@ -416,7 +507,64 @@ def _snapshot_images(directory: Path) -> set:
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "service": "ArtForge", "version": "2.0.0"}
+    return _build_info()
+
+
+@app.get("/api/version")
+def version():
+    return _build_info()
+
+
+@app.get("/api/task-log")
+def task_log(limit: int = 100):
+    rows = []
+    try:
+        lines = TASK_LOG_PATH.read_text(encoding="utf-8").splitlines()
+        for line in lines[-max(1, min(limit, 500)):]:
+            try:
+                rows.append(json.loads(line))
+            except Exception:
+                pass
+    except FileNotFoundError:
+        pass
+    return {"build": BUILD_ID, "path": str(TASK_LOG_PATH), "rows": rows}
+
+
+@app.get("/sw.js")
+def service_worker():
+    # 动态下发新版 SW:旧 v12 缓存优先会让手机长期拿旧 index.html。
+    # SW 更新检查直连网络取本文件,字节变化即安装新版;导航/index 改网络优先。
+    js = f"""
+const CACHE_NAME = 'artforge-{BUILD_ID}';
+self.addEventListener('install', (event) => {{ self.skipWaiting(); }});
+self.addEventListener('activate', (event) => {{
+  event.waitUntil((async () => {{
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)));
+    await self.clients.claim();
+  }})());
+}});
+self.addEventListener('fetch', (event) => {{
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.pathname.startsWith('/api/')) return;
+  if (event.request.mode === 'navigate' || url.pathname === '/' ||
+      url.pathname === '/index.html' || url.pathname === '/sw.js' ||
+      url.pathname === '/manifest.json') {{
+    event.respondWith(fetch(event.request, {{cache: 'no-store'}}).catch(() => caches.match('/index.html')));
+    return;
+  }}
+  event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(resp => {{
+    if (resp.status === 200) {{
+      const clone = resp.clone();
+      caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+    }}
+    return resp;
+  }})));
+}});
+"""
+    return Response(js, media_type="application/javascript",
+                    headers={"Cache-Control": "no-store, no-cache, must-revalidate",
+                             "Service-Worker-Allowed": "/"})
 
 
 @app.get("/api/presets")
@@ -465,6 +613,7 @@ class GenerateRequest(BaseModel):
     source_size: Optional[int] = None      # 选文件大小,同名消歧
     character: Optional[str] = None     # 无原图时 output/characters/<character>/<mode>/<date>
     mode: Optional[str] = None
+    client_request_id: Optional[str] = None
 
 
 @app.post("/api/generate")
@@ -472,9 +621,15 @@ async def generate(req: GenerateRequest):
     if req.reference_image and len(req.reference_image) > 12_000_000:
         raise HTTPException(413, "参考图过大，请压缩后重试（前端应自动压缩到长边1280）")
     tid = _new_task(TASKS, "generate")
-    print(f"[generate] task created {tid} preset={req.preset} category={req.category} ref={bool(req.reference_image)} ref_len={len(req.reference_image or '')}", flush=True)
+    _task_log("generate_accepted", task_id=tid,
+              client_request_id=req.client_request_id,
+              preset=req.preset, category=req.category,
+              has_reference=bool(req.reference_image),
+              reference_chars=len(req.reference_image or ""),
+              source_filename=req.source_filename)
     asyncio.create_task(_run_generate(tid, req))
-    return {"task_id": tid}
+    return {"task_id": tid, "build": BUILD_ID, "status": "pending",
+            "client_request_id": req.client_request_id}
 
 
 @app.get("/api/task/{task_id}")
