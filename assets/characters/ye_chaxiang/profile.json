@@ -1,0 +1,35 @@
+{
+  "id": "ye_chaxiang",
+  "name": "叶茶香",
+  "display_name": "叶茶香",
+  "age": 23,
+  "nationality": "中国",
+  "role": "古风生成人物 / 日常生成人物",
+  "appearance": "AI生成虚构成年女性，清秀鹅蛋脸，自然古妆，黑发盘髻配小白花发饰与丝带，身材匀称，气质温婉",
+  "personality": "温婉清秀、勤快细心，带茶香烟火气",
+  "outfit": "浅粉色交领古装长裙配白色内搭与腰封",
+  "scene": "古代茶馆木桌茶壶旁",
+  "scenes": [
+    "古代茶馆木桌茶壶旁，浅粉色交领古装长裙，暖光",
+    "江南茶园，浅粉襦裙提竹篮，清晨薄雾",
+    "古镇街巷，粉色长裙撑油纸伞，柔和日光"
+  ],
+  "trigger": "ye_chaxiang",
+  "status": "template",
+  "origin": "fictional",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；AI生成虚构成年女性，清秀鹅蛋脸，自然古妆，黑发盘髻配小白花发饰与丝带，身材匀称，气质温婉",
+  "default_outfit_zh": "浅粉色交领古装长裙配白色内搭与腰封",
+  "default_scene_zh": "古代茶馆木桌茶壶旁",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/ye_chaxiang_01.png"
+  ],
+  "dataset": "dataset/10_ye_chaxiang",
+  "lora_path": "",
+  "note": "只有 1 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
+  "authorized": true,
+  "lora_weight": 0.8
+}
