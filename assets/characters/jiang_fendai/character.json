@@ -15,7 +15,7 @@
     "古镇河桥，藕粉马面裙提灯笼"
   ],
   "trigger": "jiang_fendai",
-  "status": "template",
+  "status": "ready",
   "origin": "fictional",
   "gender_zh": "女性",
   "glasses": "never",
@@ -32,7 +32,6 @@
   ],
   "dataset": "dataset/10_jiang_fendai",
   "lora_path": "",
-  "note": "只有 8 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
   "authorized": true,
   "lora_weight": 0.8
 }

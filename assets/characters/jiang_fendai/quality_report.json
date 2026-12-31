@@ -28,8 +28,20 @@
       "reference_protected": false
     },
     {
-      "file": "10.webp",
+      "file": "14.webp",
       "as": "jiang_fendai_03",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1658.5,
+      "caption": "jiang_fendai, vertical portrait photo, jiang_fendai, 抚琴竹林, 浅粉米白层叠汉服花卉刺绣, 竹林溪边坐姿抚古琴",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "jiang_fendai_04",
       "size": [
         976,
         2192
@@ -41,7 +53,7 @@
     },
     {
       "file": "06.webp",
-      "as": "jiang_fendai_04",
+      "as": "jiang_fendai_05",
       "size": [
         976,
         2192
@@ -53,7 +65,7 @@
     },
     {
       "file": "08.webp",
-      "as": "jiang_fendai_05",
+      "as": "jiang_fendai_06",
       "size": [
         976,
         2192
@@ -65,7 +77,7 @@
     },
     {
       "file": "09.webp",
-      "as": "jiang_fendai_06",
+      "as": "jiang_fendai_07",
       "size": [
         976,
         2192
@@ -76,8 +88,56 @@
       "reference_protected": false
     },
     {
+      "file": "16.webp",
+      "as": "jiang_fendai_08",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1202.6,
+      "caption": "jiang_fendai, vertical portrait photo, jiang_fendai, 雨巷油纸伞, 浅粉米白层叠汉服花卉刺绣持油纸伞, 江南雨巷湿石板路全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "12.webp",
+      "as": "jiang_fendai_09",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 934.5,
+      "caption": "jiang_fendai, vertical portrait photo, jiang_fendai, 乘船江南, 浅粉米白层叠汉服花卉刺绣持团扇, 晨雾运河木船石拱桥垂柳",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "15.webp",
+      "as": "jiang_fendai_10",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 863.8,
+      "caption": "jiang_fendai, vertical portrait photo, jiang_fendai, 骑马草原, 浅粉米白层叠汉服花卉刺绣, 白马辽阔草原远山全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "13.webp",
+      "as": "jiang_fendai_11",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 629.7,
+      "caption": "jiang_fendai, vertical portrait photo, jiang_fendai, 宫灯夜市, 浅粉米白层叠汉服花卉刺绣提宫灯, 古代夜市长街暖光灯笼全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
       "file": "04.webp",
-      "as": "jiang_fendai_07",
+      "as": "jiang_fendai_12",
       "size": [
         976,
         2192
@@ -89,7 +149,7 @@
     },
     {
       "file": "01.webp",
-      "as": "jiang_fendai_08",
+      "as": "jiang_fendai_13",
       "size": [
         1008,
         2240
@@ -108,14 +168,23 @@
     {
       "file": "07.webp",
       "reason": "近重复(同一画面)"
+    },
+    {
+      "file": "11.webp",
+      "reason": "近重复(同一画面)"
     }
   ],
   "max_images": 30,
   "references_protected": [],
   "caption_sources": {
+    "14.webp": "existing",
     "06.webp": "existing",
     "08.webp": "existing",
     "09.webp": "existing",
+    "16.webp": "existing",
+    "12.webp": "existing",
+    "15.webp": "existing",
+    "13.webp": "existing",
     "10.webp": "existing",
     "04.webp": "existing",
     "01.webp": "existing",
@@ -134,32 +203,49 @@
     },
     {
       "file": "02.webp",
-      "score": 49.9,
+      "score": 48.7,
       "reasons": [
         "脸部/半身近景(正面,半身,近景)",
-        "清晰度百分位14",
+        "清晰度百分位8",
         "补角度:正面"
       ]
     },
     {
-      "file": "10.webp",
-      "score": 15.4,
-      "reasons": [
-        "脸部/半身近景(特写)",
-        "清晰度百分位57"
-      ]
-    },
-    {
-      "file": "06.webp",
+      "file": "14.webp",
       "score": 12.0,
       "reasons": [
         "清晰度百分位100"
+      ]
+    },
+    {
+      "file": "10.webp",
+      "score": 10.7,
+      "reasons": [
+        "脸部/半身近景(特写)",
+        "清晰度百分位33"
       ]
     }
   ],
   "cleaned_stale": [
     "dataset/10_jiang_fendai/jiang_fendai_01.jpg",
     "dataset/10_jiang_fendai/jiang_fendai_01.txt",
-    "references/jiang_fendai_01.png"
+    "dataset/10_jiang_fendai/jiang_fendai_02.jpg",
+    "dataset/10_jiang_fendai/jiang_fendai_02.txt",
+    "dataset/10_jiang_fendai/jiang_fendai_03.jpg",
+    "dataset/10_jiang_fendai/jiang_fendai_03.txt",
+    "dataset/10_jiang_fendai/jiang_fendai_04.jpg",
+    "dataset/10_jiang_fendai/jiang_fendai_04.txt",
+    "dataset/10_jiang_fendai/jiang_fendai_05.jpg",
+    "dataset/10_jiang_fendai/jiang_fendai_05.txt",
+    "dataset/10_jiang_fendai/jiang_fendai_06.jpg",
+    "dataset/10_jiang_fendai/jiang_fendai_06.txt",
+    "dataset/10_jiang_fendai/jiang_fendai_07.jpg",
+    "dataset/10_jiang_fendai/jiang_fendai_07.txt",
+    "dataset/10_jiang_fendai/jiang_fendai_08.jpg",
+    "dataset/10_jiang_fendai/jiang_fendai_08.txt",
+    "references/jiang_fendai_01.png",
+    "references/jiang_fendai_02.png",
+    "references/jiang_fendai_03.png",
+    "references/jiang_fendai_04.png"
   ]
 }
