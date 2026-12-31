@@ -75,3 +75,6 @@ skills/novel_writer/output/
 # 备份文件
 *.bak*
 
+# 漫画编剧生成剧本（运行产物，续写状态在 story_state.json）
+skills/manga_script_writer/output/
+
