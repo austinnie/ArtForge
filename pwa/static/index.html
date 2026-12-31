@@ -318,7 +318,7 @@
   <div id="presetMode">
     <div class="field"><label>参考图片(可选,指定则图生图)</label>
     <input type="file" id="refImage" accept="image/*">
-    <div style="color:#888;font-size:12px">外部上传无原目录,生成图落 output/generic(填 character 则落 output/characters);从作品库选图或填本地路径则原图就地引用、生成图回原目录,不进 input/images。</div>
+    <div style="color:#888;font-size:12px">选 PC 文件后按文件名在 output/assets 自动匹配原图:唯一匹配则原地引用、生成图回原目录,不进 input/images;多匹配请点选;无匹配才按外部上传落 output/generic(填 character 则落 output/characters)。</div>
     <label>作品库相对路径 source_rel(可选)</label>
     <input type="text" id="refSourceRel" placeholder="如 characters/heroine/daily/20261231/xxx.png" style="width:100%">
     <label>PC 本地绝对路径 source_path(可选)</label>
@@ -555,7 +555,7 @@
   <select id="skillSelect" size="8" style="width:100%"></select>
   <div id="skillInfo" style="color:#888;font-size:13px"></div>
   <label>输入图片</label><input type="file" id="skillImage" accept="image/*">
-  <div style="color:#888;font-size:12px">外部上传无原目录,生成图落 output/generic(填 character 则落 output/characters);从作品库选图或填本地路径则原图就地引用、生成图回原目录,不进 input/images。</div>
+  <div style="color:#888;font-size:12px">选 PC 文件后按文件名在 output/assets 自动匹配原图:唯一匹配则原地引用、生成图回原目录,不进 input/images;多匹配请点选;无匹配才按外部上传落 output/generic(填 character 则落 output/characters)。</div>
   <label>作品库相对路径 source_rel(可选)</label>
   <input type="text" id="skillSourceRel" placeholder="如 characters/heroine/daily/20261231/xxx.png" style="width:100%">
   <label>PC 本地绝对路径 source_path(可选)</label>
@@ -999,6 +999,12 @@ $('#genBtn').onclick = async () => {
     body.ref_strength = parseFloat(document.getElementById('refStrength').value);
   }
   const refFile = document.getElementById('refImage').files[0];
+  if (refFile && document.getElementById('refImage').dataset.matchStatus === 'multiple'
+      && !refSourceRel && !refSourcePath) {
+    alert('该文件名有多个候选原图,请先在提示中点选原图,或填 source_rel/source_path');
+    resetGenBtn(); return;
+  }
+  if (refFile) { body.source_filename = refFile.name; body.source_size = refFile.size; }
   if (refFile && !refSourceRel && !refSourcePath) {
     body.reference_image = await new Promise(res => {
       const fr = new FileReader();
@@ -1870,17 +1876,58 @@ if ('serviceWorker' in navigator) {
 let ALL_SKILLS=[];
 async function loadSkills(){const r=await authFetch('/api/skills');const d=await r.json();ALL_SKILLS=d.skills;filterSkills();}
 function filterSkills(){const q=(skillSearch.value||'').toLowerCase();const list=ALL_SKILLS.filter(s=>s.includes(q));skillSelect.innerHTML=list.map(s=>`<option>${s}</option>`).join('');skillInfo.textContent='共 '+list.length+' 个技能,云端默认';}
-skillImage.onchange=()=>{const f=skillImage.files[0];if(f){skillPreview.src=URL.createObjectURL(f);skillPreview.style.display='block';skillSourceRel.value='';skillSourcePath.value='';skillSourceHint.textContent='外部上传无原目录,生成图落 output/generic(填 character 则落 output/characters)。';}};
-document.getElementById('refImage').onchange=()=>{const f=document.getElementById('refImage').files[0];if(f){document.getElementById('refSourceRel').value='';document.getElementById('refSourcePath').value='';document.getElementById('refSourceHint').textContent='外部上传无原目录,生成图落 output/generic(填 character 则落 output/characters)。';}};
+
+// 选 PC 文件:浏览器只给文件名,按文件名+大小在 output/assets 自动匹配原图
+async function matchSelectedFile(file, relEl, pathEl, hintEl, fileEl){
+  relEl.value=''; pathEl.value='';
+  fileEl.dataset.matchStatus='matching';
+  hintEl.textContent='正在按文件名匹配原图: '+file.name+' …';
+  try{
+    const r=await authFetch('/api/source/match',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({filename:file.name,size:file.size})});
+    const d=await r.json();
+    fileEl.dataset.matchStatus=d.status;
+    if(d.status==='unique'&&d.match){
+      pathEl.value=d.match.source_path;
+      if(d.match.source_rel) relEl.value=d.match.source_rel;
+      hintEl.textContent='已匹配原图(就地引用,不复制;生成图回原目录): '
+        +d.match.source_path+' → 输出目录 '+d.match.output_dir;
+    }else if(d.status==='multiple'){
+      hintEl.innerHTML='文件名有 '+d.count+' 个候选原图,请点选(生成图回所选原目录):<br>'
+        +d.candidates.map((c,i)=>'<button type="button" data-cand="'+i+'" '
+          +'style="display:block;margin:4px 0;text-align:left;word-break:break-all">'
+          +escapeHtml(c.source_path)+(c.modified?' · '+escapeHtml(c.modified):'')
+          +'</button>').join('');
+      hintEl.querySelectorAll('button[data-cand]').forEach(btn=>{
+        btn.onclick=()=>{const c=d.candidates[Number(btn.dataset.cand)];
+          pathEl.value=c.source_path; relEl.value=c.source_rel||'';
+          fileEl.dataset.matchStatus='unique';
+          hintEl.textContent='已选原图(就地引用,不复制;生成图回原目录): '
+            +c.source_path+' → 输出目录 '+c.output_dir;};
+      });
+    }else{
+      hintEl.textContent='output/assets 中无同名原图,按外部上传处理:生成图落 output/generic(填 character 则落 output/characters)。';
+    }
+  }catch(e){
+    if(e.__auth_failed) return;
+    fileEl.dataset.matchStatus='none';
+    hintEl.textContent='原图匹配失败('+e.message+'),按外部上传处理;也可手填 source_rel/source_path。';
+  }
+}
+skillImage.onchange=()=>{const f=skillImage.files[0];if(f){skillPreview.src=URL.createObjectURL(f);skillPreview.style.display='block';matchSelectedFile(f,skillSourceRel,skillSourcePath,skillSourceHint,skillImage);}};
+document.getElementById('refImage').onchange=()=>{const f=document.getElementById('refImage').files[0];if(f){matchSelectedFile(f,document.getElementById('refSourceRel'),document.getElementById('refSourcePath'),document.getElementById('refSourceHint'),document.getElementById('refImage'));}};
 async function runSkill(){
 const sourceRel=skillSourceRel.value.trim(),sourcePath=skillSourcePath.value.trim();
 const character=skillCharacter.value.trim(),mode=skillMode.value.trim();
 let img=null;const f=skillImage.files[0];
+if(f&&skillImage.dataset.matchStatus==='multiple'&&!sourceRel&&!sourcePath){alert('该文件名有多个候选原图,请先在提示中点选原图,或填 source_rel/source_path');return;}
 if(f&&!sourceRel&&!sourcePath){img=await new Promise(res=>{const rd=new FileReader();rd.onload=()=>res(rd.result);rd.readAsDataURL(f);});}
 let params=null;const ptxt=skillParams.value.trim();
 if(ptxt){try{params=JSON.parse(ptxt);}catch(e){alert('参数 JSON 无效: '+e.message);return;}}
 skillStatus.textContent='运行中…';skillResultImg.style.display='none';
 const body={skill:skillSelect.value,image:img,prompt:skillPrompt.value,params:params};
+if(f){body.source_filename=f.name;body.source_size=f.size;}
 if(sourceRel)body.source_rel=sourceRel;
 if(sourcePath)body.source_path=sourcePath;
 if(character)body.character=character;

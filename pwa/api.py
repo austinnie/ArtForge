@@ -221,7 +221,8 @@ def _character_output_dir(character: str, mode: Optional[str]) -> Path:
 
 
 def _resolve_source_output(source_rel=None, source_path=None,
-                           character=None, mode=None, flow="generate"):
+                           character=None, mode=None, flow="generate",
+                           source_filename=None, source_size=None):
     """统一解析原图与输出目录，返回 (source: Path|None, out_dir: Path, origin: str)。
 
     - source_path（PC 本地绝对路径）优先，其次 source_rel（gallery 相对 output 的路径）；
@@ -252,6 +253,18 @@ def _resolve_source_output(source_rel=None, source_path=None,
         if not p.is_file():
             raise ValueError(f"source_rel 不存在或不是文件: {source_rel}")
         source, origin = p, "source_rel"
+    elif source_filename and str(source_filename).strip():
+        # 浏览器选 PC 文件只给文件名:在 output/assets 自动匹配唯一原图
+        m = _match_source_by_filename(source_filename, source_size)
+        if m["status"] == "unique":
+            source = Path(m["match"]["source_path"])
+            origin = "filename_match"
+        elif m["status"] == "multiple":
+            paths = "; ".join(c["source_path"] for c in m["candidates"])
+            raise ValueError(
+                f"文件名 {m['filename']} 在 output/assets 有 {m['count']} 个候选,"
+                f"请填 source_rel/source_path 指定原图: {paths}")
+        # none:无匹配,按外部上传走 characters/generic
 
     if source is not None:
         if _is_polluted_output_dir(source.parent):
@@ -260,6 +273,88 @@ def _resolve_source_output(source_rel=None, source_path=None,
     if character and str(character).strip().lower() not in ("none", "generic"):
         return None, _character_output_dir(str(character).strip(), mode), "character"
     return None, _generic_output_dir(flow), "generic"
+
+
+
+def _find_source_candidates(filename, size=None):
+    """按浏览器给出的文件名在 output/assets 中找原图（浏览器不给原路径）。
+
+    精确文件名（不分大小写）匹配；给了 size 且有同大小候选时只留同大小，
+    用于同名文件消歧。历史污染目录 input/images 的候选排最后，
+    .face_refs 等中间目录跳过。返回按修改时间倒序的 Path 列表。
+    """
+    name = Path(str(filename or "")).name.strip()
+    if not name or Path(name).suffix.lower() not in _IMAGE_EXTS:
+        return []
+    found = []
+    for root_name in ("output", "assets"):
+        root = PROJECT_ROOT / root_name
+        if not root.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames
+                           if d not in (".face_refs", "__pycache__")]
+            for fn in filenames:
+                if fn.lower() == name.lower():
+                    found.append(Path(dirpath) / fn)
+    if size:
+        try:
+            want = int(size)
+            same = [p for p in found if p.stat().st_size == want]
+            if same:
+                found = same
+        except Exception:
+            pass
+    def _key(p):
+        try:
+            mt = p.stat().st_mtime
+        except Exception:
+            mt = 0
+        return (_is_polluted_output_dir(p.parent), -mt)
+    return sorted(found, key=_key)
+
+
+def _source_candidate_info(p: Path) -> dict:
+    try:
+        st = p.stat()
+        size, mt = st.st_size, st.st_mtime
+    except Exception:
+        size, mt = None, None
+    out_dir = (_generic_output_dir("generate")
+               if _is_polluted_output_dir(p.parent) else p.parent)
+    return {
+        "source_path": str(p),
+        "source_rel": _output_rel(p),
+        "output_dir": str(out_dir),
+        "size": size,
+        "modified": (datetime.fromtimestamp(mt).strftime("%Y-%m-%d %H:%M:%S")
+                     if mt else None),
+    }
+
+
+def _match_source_by_filename(filename, size=None) -> dict:
+    cands = _find_source_candidates(filename, size)
+    infos = [_source_candidate_info(p) for p in cands[:20]]
+    status = ("unique" if len(cands) == 1
+              else "multiple" if len(cands) > 1 else "none")
+    return {"status": status, "filename": Path(str(filename or "")).name,
+            "count": len(cands), "candidates": infos,
+            "match": infos[0] if status == "unique" else None}
+
+
+class SourceMatchRequest(BaseModel):
+    filename: str
+    size: Optional[int] = None
+
+
+@app.post("/api/source/match")
+def source_match(req: SourceMatchRequest):
+    """Web 选 PC 文件时浏览器只给文件名：按文件名在 output/assets 匹配原图。
+
+    unique=唯一原图（前端自动填 source_path，原地引用、生成回原目录）；
+    multiple=多候选（前端提示点选）；none=无匹配（按外部上传落 generic/characters）。
+    """
+    return _match_source_by_filename(req.filename, req.size)
 
 
 def _jsonable(obj, _depth: int = 0):
@@ -366,6 +461,8 @@ class GenerateRequest(BaseModel):
     ref_strength: float = 0.6
     source_rel: Optional[str] = None    # gallery 相对路径(相对 output/),原图就地引用
     source_path: Optional[str] = None   # PC 本地绝对路径,原图就地引用
+    source_filename: Optional[str] = None  # 浏览器选文件的文件名,服务端自动匹配原图
+    source_size: Optional[int] = None      # 选文件大小,同名消歧
     character: Optional[str] = None     # 无原图时 output/characters/<character>/<mode>/<date>
     mode: Optional[str] = None
 
@@ -459,7 +556,8 @@ async def _run_generate(tid: str, req: GenerateRequest):
         source, out_dir, origin = _resolve_source_output(
             source_rel=req.source_rel, source_path=req.source_path,
             character=req.character, mode=req.mode,
-            flow=req.category or "generate")
+            flow=req.category or "generate",
+            source_filename=req.source_filename, source_size=req.source_size)
         if req.reference_image and source is None:
             origin = "external_upload_" + origin
         print("参考图:", bool(source or req.reference_image),
@@ -1587,6 +1685,8 @@ class SkillRequest(BaseModel):
     prompt: str = ""
     source_rel: Optional[str] = None   # gallery 相对路径(相对 output/),原图就地引用
     source_path: Optional[str] = None  # PC 本地绝对路径,原图就地引用
+    source_filename: Optional[str] = None  # 浏览器选文件的文件名,服务端自动匹配原图
+    source_size: Optional[int] = None      # 选文件大小,同名消歧
     character: Optional[str] = None    # 无原图时 output/characters/<character>/<mode>/<date>
     mode: Optional[str] = None
     params: Optional[dict] = None      # 额外技能参数(不覆盖 output_dir/原图路径)
@@ -1622,7 +1722,8 @@ async def _run_skill(tid, req):
         # 原图就地 / 输出目录统一解析(同 _run_generate)
         source, out_dir, origin = _resolve_source_output(
             source_rel=req.source_rel, source_path=req.source_path,
-            character=req.character, mode=req.mode, flow=req.skill)
+            character=req.character, mode=req.mode, flow=req.skill,
+            source_filename=req.source_filename, source_size=req.source_size)
         out_dir.mkdir(parents=True, exist_ok=True)
         kwargs = {"prompt": req.prompt, "output_dir": str(out_dir)}
         if req.params:
