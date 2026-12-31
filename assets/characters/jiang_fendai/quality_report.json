@@ -4,8 +4,92 @@
   "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\jiang_fendai\\input",
   "kept": [
     {
-      "file": "01.webp",
+      "file": "03.webp",
       "as": "jiang_fendai_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 428.9,
+      "caption": "jiang_fendai, vertical portrait photo, jiang_fendai, 45度侧脸半身, 浅粉米白层叠汉服花卉刺绣, 江南古镇长街",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "02.webp",
+      "as": "jiang_fendai_02",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 533.3,
+      "caption": "jiang_fendai, vertical portrait photo, jiang_fendai, 正面半身近景, 浅粉米白层叠汉服花卉刺绣, 江南古镇长街",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "jiang_fendai_03",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 596.4,
+      "caption": "jiang_fendai, vertical portrait photo, jiang_fendai, 微笑特写, 浅粉米白层叠汉服花卉刺绣粉花发饰, 古代庭院花影",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "jiang_fendai_04",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1455.7,
+      "caption": "jiang_fendai, vertical portrait photo, jiang_fendai, 坐姿, 浅粉米白层叠汉服花卉刺绣, 古代庭院",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "jiang_fendai_05",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1438.8,
+      "caption": "jiang_fendai, vertical portrait photo, jiang_fendai, 换汉服颜色款式全身, 青瓷绿米白层叠汉服竹叶刺绣, 古代庭院竹影",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "jiang_fendai_06",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1328.3,
+      "caption": "jiang_fendai, vertical portrait photo, jiang_fendai, 不同场景全身, 浅粉米白层叠汉服花卉刺绣, 荷塘石桥凉亭垂柳",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "04.webp",
+      "as": "jiang_fendai_07",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 552.0,
+      "caption": "jiang_fendai, vertical portrait photo, jiang_fendai, 侧身全身, 浅粉米白层叠汉服花卉刺绣, 江南古镇长街",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "jiang_fendai_08",
       "size": [
         1008,
         2240
@@ -16,21 +100,66 @@
       "reference_protected": false
     }
   ],
-  "rejected": [],
+  "rejected": [
+    {
+      "file": "05.webp",
+      "reason": "近重复(同一画面)"
+    },
+    {
+      "file": "07.webp",
+      "reason": "近重复(同一画面)"
+    }
+  ],
   "max_images": 30,
   "references_protected": [],
   "caption_sources": {
-    "01.webp": "existing"
+    "06.webp": "existing",
+    "08.webp": "existing",
+    "09.webp": "existing",
+    "10.webp": "existing",
+    "04.webp": "existing",
+    "01.webp": "existing",
+    "02.webp": "existing",
+    "03.webp": "existing"
   },
   "references_selection": [
     {
-      "file": "01.webp",
-      "score": -15.0,
+      "file": "03.webp",
+      "score": 62.0,
       "reasons": [
+        "脸部/半身近景(半身)",
         "清晰度百分位0",
-        "全身构图降权"
+        "补角度:45度,侧脸"
+      ]
+    },
+    {
+      "file": "02.webp",
+      "score": 49.9,
+      "reasons": [
+        "脸部/半身近景(正面,半身,近景)",
+        "清晰度百分位14",
+        "补角度:正面"
+      ]
+    },
+    {
+      "file": "10.webp",
+      "score": 15.4,
+      "reasons": [
+        "脸部/半身近景(特写)",
+        "清晰度百分位57"
+      ]
+    },
+    {
+      "file": "06.webp",
+      "score": 12.0,
+      "reasons": [
+        "清晰度百分位100"
       ]
     }
   ],
-  "cleaned_stale": []
+  "cleaned_stale": [
+    "dataset/10_jiang_fendai/jiang_fendai_01.jpg",
+    "dataset/10_jiang_fendai/jiang_fendai_01.txt",
+    "references/jiang_fendai_01.png"
+  ]
 }
