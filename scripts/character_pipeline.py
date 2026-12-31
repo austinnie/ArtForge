@@ -348,12 +348,17 @@ def cmd_generate(args) -> int:
     print("references:", [str(p) for p in refs])
     print("strength:", args.strength,
           "| lora:", cfg["lora_path"] or "无,参考图锁脸")
+    from datetime import date as _date
+    out_dir = (ROOT / "output" / "characters" / cfg["name"]
+               / "portrait" / f"{_date.today():%Y%m%d}")
+    print("输出目录:", out_dir)
     if args.dry_run:
         print("[dry-run] 未生图")
         return 0
     sys.path.insert(0, str(ROOT))
     from skills.image_generator.skill import ImageGenerator
-    gen = ImageGenerator({"output_dir": str(ROOT / "output" / "characters" / cfg["name"])})
+    out_dir.mkdir(parents=True, exist_ok=True)
+    gen = ImageGenerator({"output_dir": str(out_dir)})
     result = gen.generate_from_image(prompt, refs, strength=args.strength)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if result.get("status") == "success" else 1

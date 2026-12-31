@@ -8,7 +8,7 @@
     python scripts/heroine_painting.py --count 6
     python scripts/heroine_painting.py --school 印象派 --count 4
     python scripts/heroine_painting.py --era 唐代
-输出: output/heroine_painting/<日期>/
+输出: heroine=output/heroine_painting/<日期>/; 人物包=output/characters/<name>/painting/<日期>/; none=output/generic/painting/<日期>/
 """
 import argparse
 import random
@@ -96,8 +96,9 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="只打印 prompt/参考图,不生图")
     args = ap.parse_args()
 
-    from character_resolver import (format_character_list, resolve_character,
-                                    select_refs, build_solo_prompt)
+    from character_resolver import (format_character_list, output_dir,
+                                    resolve_character, select_refs,
+                                    build_solo_prompt)
     if args.list_characters:
         print(format_character_list()); return
     try:
@@ -106,13 +107,9 @@ def main():
         ap.error(str(e))
 
     from skills.image_generator.skill import ImageGenerator
-    if profile.name == "heroine":
-        out = ROOT / "output" / "heroine_painting" / f"{date.today():%Y%m%d}"
-    elif profile.is_none:
-        out = ROOT / "output" / "generic_painting" / f"{date.today():%Y%m%d}"
-    else:
-        out = ROOT / "output" / "characters" / profile.name / "painting" / f"{date.today():%Y%m%d}"
+    out = output_dir(profile, "painting", root=ROOT)
     out.mkdir(parents=True, exist_ok=True)
+    print(f"输出目录: {out}")
     gen = None if args.dry_run else ImageGenerator({"output_dir": str(out)})
     rng = random.Random()
 

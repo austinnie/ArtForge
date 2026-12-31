@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from datetime import date as _date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,6 +121,45 @@ def format_character_list(root: Path = ROOT) -> str:
             desc = f"assets/characters/{name}/character.json"
         lines.append(f"  {name:<16} {desc}")
     return "\n".join(lines)
+
+
+# 输出目录统一规则:
+#   人物包: output/characters/<name>/<mode>/<YYYYMMDD>/
+#   none:   output/generic/<mode>/<YYYYMMDD>/
+#   heroine 默认保持历史目录(计划任务/查找习惯不变):
+#     daily -> output/heroine/<date>, painting -> output/heroine_painting/<date>,
+#     pose -> output/heroine_pose/<date>, manga -> output/manga/<date>
+#   mode: daily / painting / pose / portrait / manga
+_HEROINE_LEGACY_DIRS = {
+    "daily": ("heroine",), "portrait": ("heroine",),
+    "painting": ("heroine_painting",), "pose": ("heroine_pose",),
+    "manga": ("manga",),
+}
+OUTPUT_MODES = ("daily", "painting", "pose", "portrait", "manga")
+
+
+def output_dir(profile: "CharacterProfile", mode: str,
+               day: str | None = None, root: Path = ROOT) -> Path:
+    """按统一规则返回某人物某 mode 的输出目录(不创建)。"""
+    if mode not in OUTPUT_MODES:
+        raise ValueError(f"未知输出 mode: {mode!r},可用: {', '.join(OUTPUT_MODES)}")
+    day = day or f"{_date.today():%Y%m%d}"
+    if profile.name == "heroine":
+        return root.joinpath("output", *_HEROINE_LEGACY_DIRS[mode], day)
+    if profile.is_none:
+        return root / "output" / "generic" / mode / day
+    return root / "output" / "characters" / profile.name / mode / day
+
+
+def manga_state_file(profile: "CharacterProfile", root: Path = ROOT) -> Path:
+    """漫画续写状态: heroine 用历史 output/manga/story_state.json,
+    其他人物各自独立,避免换人物时话数/故事串话。"""
+    if profile.name == "heroine":
+        return root / "output" / "manga" / "story_state.json"
+    if profile.is_none:
+        return root / "output" / "generic" / "manga" / "story_state.json"
+    return (root / "output" / "characters" / profile.name
+            / "manga" / "story_state.json")
 
 
 def _unknown(name: str, root: Path) -> ValueError:

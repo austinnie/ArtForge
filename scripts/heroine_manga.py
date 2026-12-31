@@ -452,6 +452,7 @@ def main():
     args = ap.parse_args()
 
     from character_resolver import (build_duo_prompt, format_character_list,
+                                    manga_state_file, output_dir,
                                     resolve_character, resolve_character2,
                                     select_refs)
     if args.list_characters:
@@ -474,11 +475,13 @@ def main():
         print("references:", [str(x) for x in refs])
         print("prompt:", build_page_prompt(sample, "咖啡馆", 1, 0,
                                            character, character2))
+        print("输出目录:", output_dir(character, "manga", root=ROOT))
+        print("状态文件:", manga_state_file(character, root=ROOT))
         print("[dry-run] 未写故事、未生图、未推进话数")
         return
 
     from markflow.cli.commands import execute_skill
-    state_f = ROOT / "output" / "manga" / "story_state.json"
+    state_f = manga_state_file(character, root=ROOT)
     prev = load_state(state_f)
     episode = int(prev.get("episode", 0) or 0) + 1
     theme = _theme_from_hook(prev, args.theme)
@@ -507,8 +510,9 @@ def main():
     # 出图: 云端参考图锁脸
     from skills.image_generator.skill import ImageGenerator
     gen = ImageGenerator()
-    out = ROOT / "output" / "manga" / date.today().strftime("%Y%m%d")
+    out = output_dir(character, "manga", root=ROOT)
     out.mkdir(parents=True, exist_ok=True)
+    print(f"输出目录: {out}")
     # 不用随机漫画模板参考图(会带入多格/气泡/乱字),不用瑜伽脸型图(会带入瑜伽姿势);
     # raw 每人只传1张参考图锁脸;character2=none 时单人,都 none 时文生图。
     rng = random.Random(f"{date.today().isoformat()}-{episode}-{theme}")

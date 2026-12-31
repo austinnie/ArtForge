@@ -7,7 +7,7 @@
     python scripts/heroine_pose.py --pose output\heroine\20261227\img2img_01.png --count 4
     python scripts/heroine_pose.py --pose-dir assets\poses --count 6
     python scripts/heroine_pose.py --pose xxx.png --mode painting --count 4
-输出: output/heroine_pose/<日期>/
+输出: heroine=output/heroine_pose/<日期>/; 人物包=output/characters/<name>/pose/<日期>/; none=output/generic/pose/<日期>/
 """
 import argparse
 import random
@@ -98,13 +98,10 @@ def main():
     import portrait_reference as pr
     from skills.image_generator.skill import ImageGenerator
 
-    if profile.name == "heroine":
-        out = ROOT / "output" / "heroine_pose" / f"{date.today():%Y%m%d}"
-    elif profile.is_none:
-        out = ROOT / "output" / "generic_pose" / f"{date.today():%Y%m%d}"
-    else:
-        out = ROOT / "output" / "characters" / profile.name / "pose" / f"{date.today():%Y%m%d}"
+    from character_resolver import output_dir
+    out = output_dir(profile, "pose", root=ROOT)
     out.mkdir(parents=True, exist_ok=True)
+    print(f"输出目录: {out}")
     gen = None if args.dry_run else ImageGenerator({"output_dir": str(out)})
     rng = random.Random()
     face_refs = select_refs(profile, count=args.face_refs)
