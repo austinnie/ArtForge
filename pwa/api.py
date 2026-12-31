@@ -458,7 +458,7 @@ class GenerateRequest(BaseModel):
     custom_prompt: Optional[str] = None
     custom_negative: Optional[str] = None
     reference_image: Optional[str] = None  # base64 外部上传(无原目录,落 generic/characters)
-    ref_strength: float = 0.6
+    ref_strength: float = 0.45  # 0.1-0.9,越低越像原图
     source_rel: Optional[str] = None    # gallery 相对路径(相对 output/),原图就地引用
     source_path: Optional[str] = None   # PC 本地绝对路径,原图就地引用
     source_filename: Optional[str] = None  # 浏览器选文件的文件名,服务端自动匹配原图
@@ -582,7 +582,7 @@ async def _run_generate(tid: str, req: GenerateRequest):
                     ref_prompt = ("严格保留参考图的人物、脸、姿态、服装和场景构图,"
                                   "只按以下风格重新渲染,不要改变场景不要添加无关物体: " + prompt)
                     r = gen.generate_from_image(ref_prompt, [ref_path],
-                                                strength=req.ref_strength)
+                                                strength=max(0.1, min(0.9, req.ref_strength)))
                     path = r.get("result", {}).get("image_path")
                     if not path:
                         raise RuntimeError(r.get("error", "参考图生成失败"))

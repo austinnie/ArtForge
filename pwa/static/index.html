@@ -315,7 +315,7 @@
     <span>使用自定义 Prompt</span>
     <div class="switch"><input type="checkbox" id="useCustom"><label for="useCustom"></label></div>
   </div>
-  <div id="presetMode">
+  <div id="refImageBlock">
     <div class="field"><label>参考图片(可选,指定则图生图)</label>
     <input type="file" id="refImage" accept="image/*">
     <div style="color:#888;font-size:12px">选 PC 文件后按文件名在 output/assets 自动匹配原图:唯一匹配则原地引用、生成图回原目录,不进 input/images;多匹配请点选;无匹配才按外部上传落 output/generic(填 character 则落 output/characters)。</div>
@@ -326,9 +326,9 @@
     <label>character / mode(无原图时可选)</label>
     <div style="display:flex;gap:6px"><input type="text" id="refCharacter" placeholder="character 如 heroine" style="flex:1"><input type="text" id="refMode" placeholder="mode 如 daily" style="flex:1"></div>
     <div id="refSourceHint" style="color:#888;font-size:12px"></div>
-    <label>参考强度 <span id="refStrengthVal">0.45</span></label>
-    <input type="range" id="refStrength" min="0.3" max="0.9" step="0.05" value="0.45"
-      oninput="document.getElementById('refStrengthVal').textContent=this.value"></div>
+</div>
+  </div>
+  <div id="presetMode">
   <div class="field"><label>主题分类</label><select id="category"></select></div>
     <div class="field"><label>预设</label><select id="preset"></select></div>
   </div>
@@ -337,6 +337,14 @@
       <label>自定义 Prompt</label>
       <textarea id="customPrompt" placeholder="a young tengu warrior..."></textarea>
     </div>
+  </div>
+
+  <div class="field" id="refStrengthField">
+    <label>参考强度 <b id="refStrengthVal">0.45</b>（越低越像原图，越高越按主题/预设改）</label>
+    <input type="range" id="refStrength" min="0.1" max="0.9" step="0.05" value="0.45" style="width:100%"
+      oninput="document.getElementById('refStrengthVal').textContent=Number(this.value).toFixed(2)">
+    <div style="display:flex;justify-content:space-between;color:#888;font-size:12px"><span>0.10 更像原图</span><span>0.45 默认</span><span>0.90 改得更多</span></div>
+    <div style="color:#888;font-size:12px">选了参考图片时生效；没选参考图时不影响文生图。</div>
   </div>
 
   <!-- 批量模式专属 -->
@@ -937,6 +945,8 @@ $('#batchMode').onchange = (e) => {
   $('#customMode').style.display = 'none';
 
   $('#presetMode').style.display = on ? 'none' : '';
+  $('#refImageBlock').style.display = on ? 'none' : '';
+  $('#refStrengthField').style.display = on ? 'none' : '';
   $('#batchPresetMode').style.display = on ? '' : 'none';
 
   // 更新按钮文案
@@ -978,6 +988,7 @@ $('#genBtn').onclick = async () => {
     use_inscription: $('#use_inscription').checked,
     use_seal: $('#use_seal').checked,
     use_watermark: $('#use_watermark').checked,
+    ref_strength: parseFloat(document.getElementById('refStrength').value),
   };
   if (useCustom) {
     body.custom_prompt = $('#customPrompt').value.trim();
