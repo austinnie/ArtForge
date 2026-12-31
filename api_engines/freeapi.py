@@ -15,7 +15,7 @@ class FreeAPIEngine:
     """Free API 图像生成引擎 (社区免费代理)"""
     
     def __init__(self, model: str = "qwen3.7-plus", base_url: str = None):
-        self.base_url = base_url or "https://openai.good.hidns.vip/v1"
+        self.base_url = (base_url or os.environ.get("FREEAPI_BASE_URL") or "https://openai.good.hidns.vip/v1").rstrip("/")
         self.api_key = "https://github.com/smanx/free-api"
         
         # ✅ 使用传入的 model（命令行或 config 指定的）
@@ -35,8 +35,8 @@ class FreeAPIEngine:
         if self.model not in self.available_models:
             self.available_models.insert(0, self.model)
         
-        # 尝试获取更多可用模型
-        self._fetch_models()
+        # 模型列表懒加载:初始化不发网络请求(健康检查/生成时再拉)
+        self._models_fetched = False
         
         # ⭐ 关键修复：不再覆盖 self.model，保留用户传入的模型
         
@@ -64,6 +64,7 @@ class FreeAPIEngine:
     
     def _fetch_models(self):
         """获取可用模型列表，保留传入的模型"""
+        self._models_fetched = True
         try:
             url = f"{self.base_url}/models"
             headers = {"Authorization": f"Bearer {self.api_key}"}
@@ -123,7 +124,8 @@ class FreeAPIEngine:
         seed: int = None,
     ) -> Image.Image:
         """生成单张图片"""
-
+        if not getattr(self, "_models_fetched", False):
+            self._fetch_models()
         if seed is None:
             seed = random.randint(1, 2**32 - 1)
 
@@ -266,3 +268,23 @@ class FreeAPIEngine:
     
     def get_name(self) -> str:
         return f"Free API ({self.model})"
+    def health_check(self, probe: bool = False):
+        """健康检查:probe=False 只报配置;probe=True 发轻量请求(不生成)。"""
+        st = {"ready": True, "configured": True,
+              "message": "已配置", "model": getattr(self, "model", None),
+              "base_url": getattr(self, "base_url", None)}
+        if not probe:
+            return st
+        try:
+            resp = requests.get(f"{self.base_url}/models", headers={"Authorization": f"Bearer {self.api_key}"}, timeout=8)
+            st["probe_status"] = resp.status_code
+            st["ready"] = resp.status_code < 500
+            st["message"] = (f"探活 HTTP {resp.status_code}" if st["ready"]
+                             else f"探活失败 HTTP {resp.status_code}: {resp.text[:160]}")
+        except Exception as e:
+            st["ready"] = False
+            st["message"] = "FreeAPI 社区代理探活失败(可能限流/失效)" + f": {e}"
+        return st
+
+    def get_name(self) -> str:
+        return f"FreeAPI ({self.model})"

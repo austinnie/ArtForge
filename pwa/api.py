@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit14"
+BUILD_ID = "20261231-submit15"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -3090,7 +3090,7 @@ class VideoRequest(BaseModel):
     segments: int = 1                # 段数 1-6,多段自动合并
     aspect: str = "9:16"
     mode: str = "manual"             # manual 手动 / story 故事自动分镜
-    engine: str = "auto"             # auto/agent 多方案路由 / agnes/magichour/fal/replicate/ffmpeg
+    engine: str = "auto"             # auto/agent 多方案路由 / bigmodel/agnes/magichour/fal/replicate/ffmpeg
     strategy: str = "free_first"     # free_first 免费优先 / balanced / quality 质量优先
     allow_paid: bool = False         # fal/Replicate 付费方案须勾选才启用
     bgm: bool = True                 # ffmpeg 兜底时加 BGM(assets/music 随机)
@@ -3142,9 +3142,9 @@ async def video(req: VideoRequest):
     if req.mode not in ("manual", "story"):
         raise HTTPException(400, "mode 须为 manual/story")
     req.engine = str(req.engine or "auto").strip().lower()
-    if req.engine not in ("auto", "agent", "agnes", "magichour", "fal",
-                          "replicate", "ffmpeg"):
-        raise HTTPException(400, "engine 须为 auto/agent/agnes/magichour/fal/replicate/ffmpeg")
+    if req.engine not in ("auto", "agent", "bigmodel", "agnes", "magichour",
+                          "fal", "replicate", "ffmpeg"):
+        raise HTTPException(400, "engine 须为 auto/agent/bigmodel/agnes/magichour/fal/replicate/ffmpeg")
     req.strategy = str(req.strategy or "free_first").strip().lower()
     if req.strategy not in ("free_first", "balanced", "quality"):
         raise HTTPException(400, "strategy 须为 free_first/balanced/quality")
@@ -3717,7 +3717,8 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                     provider, prompt, shot["duration"],
                     shot["start_keyframe_path"] or None,
                     shot["end_keyframe_path"] or None, dst,
-                    progress=lambda m: P(t.get("progress", 30), m)))
+                    progress=lambda m: P(t.get("progress", 30), m),
+                    width=width, height=height))
 
             def _ffmpeg_shot(shot=shot, dst=dst, pair=pair):
                 if not pair:
@@ -3728,7 +3729,7 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                 return str(dst)
 
             callbacks = {"agnes": _agnes_shot, "ffmpeg": _ffmpeg_shot}
-            for _pid in ("magichour", "fal", "replicate"):
+            for _pid in ("bigmodel", "magichour", "fal", "replicate"):
                 callbacks[_pid] = (lambda p=_pid: _cloud_shot(p))
             try:
                 pid, seg_path = agent.attempt(
@@ -4075,21 +4076,24 @@ async def _run_video(tid: str, req: VideoRequest):
 
             def _cloud_job(provider):
                 import tempfile
-                if ref_img is None:
+                if ref_img is None and provider != "bigmodel":
                     raise RuntimeError(
                         f"{provider} 图生视频需要参考图或人物")
                 td = Path(tempfile.mkdtemp(prefix="af_vcloud_"))
                 ref_path = td / "ref.jpg"
-                ref_img.save(ref_path, quality=92)
+                if ref_img is not None:
+                    ref_img.save(ref_path, quality=92)
                 seg_files = []
                 for i in range(segments):
                     P(10 + int(75 * i / segments),
                       f"{provider} 生成第{i+1}/{segments}段…")
                     dst = td / f"segment_{i+1:02d}.mp4"
                     cloud_segment(
-                        provider, prompt, segment_duration, str(ref_path),
+                        provider, prompt, segment_duration,
+                        str(ref_path) if ref_img is not None else None,
                         None, dst,
-                        progress=lambda m: P(t.get("progress", 10), m))
+                        progress=lambda m: P(t.get("progress", 10), m),
+                        width=width, height=height)
                     seg_files.append(str(dst))
                 stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                 final = out / f"video_{provider}_{stamp}_{tid[:6]}.mp4"
@@ -4104,7 +4108,7 @@ async def _run_video(tid: str, req: VideoRequest):
             callbacks = {"agnes": _agnes_job,
                          "ffmpeg": lambda: _ffmpeg_manual(
                              "Agent 路由切 ffmpeg 兜底")}
-            for _pid in ("magichour", "fal", "replicate"):
+            for _pid in ("bigmodel", "magichour", "fal", "replicate"):
                 callbacks[_pid] = (lambda p=_pid: _cloud_job(p))
             pid, result = agent.attempt(callbacks, label="手动视频")
             t["engine"] = pid

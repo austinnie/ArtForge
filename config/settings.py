@@ -238,6 +238,62 @@ class Settings:
     def stability_api_key(self) -> Optional[str]:
         return os.environ.get("STABILITY_API_KEY")
 
+    @property
+    def pollinations_video_model(self) -> str:
+        return self._env_str("POLLINATIONS_VIDEO_MODEL", "")
+
+    @property
+    def pollinations_audio_model(self) -> str:
+        return self._env_str("POLLINATIONS_AUDIO_MODEL", "")
+
+    @property
+    def freeapi_model(self) -> str:
+        return self._env_str("FREEAPI_MODEL", "qwen3.7-plus")
+
+    @property
+    def freeapi_base_url(self) -> str:
+        return self._env_str("FREEAPI_BASE_URL", "https://openai.good.hidns.vip/v1").rstrip("/")
+
+    @property
+    def openrouter_api_key(self) -> Optional[str]:
+        return os.environ.get("OPENROUTER_API_KEY")
+
+    @property
+    def openrouter_model(self) -> str:
+        return self._env_str("OPENROUTER_MODEL", "bytedance-seed/seedream-4.5")
+
+    @property
+    def replicate_model(self) -> str:
+        return self._env_str("REPLICATE_MODEL", "stability-ai/stable-diffusion")
+
+    @property
+    def stability_model(self) -> str:
+        return self._env_str("STABILITY_MODEL", "stable-diffusion-xl-1024-v1-0")
+
+    @property
+    def free_multimodal_proxy_url(self) -> str:
+        return self._env_str("FREE_MULTIMODAL_PROXY_URL", "http://localhost:8080/v1").rstrip("/")
+
+    @property
+    def free_multimodal_proxy_model(self) -> str:
+        return self._env_str("FREE_MULTIMODAL_PROXY_MODEL", "zimage")
+
+    @property
+    def free_multimodal_proxy_token(self) -> Optional[str]:
+        return os.environ.get("FREE_MULTIMODAL_PROXY_TOKEN")
+
+    @property
+    def freellmapi_url(self) -> str:
+        return self._env_str("FREELLMAPI_URL", "http://localhost:3000/v1").rstrip("/")
+
+    @property
+    def freellmapi_model(self) -> str:
+        return self._env_str("FREELLMAPI_MODEL", "auto")
+
+    @property
+    def freellmapi_api_key(self) -> Optional[str]:
+        return os.environ.get("FREELLMAPI_API_KEY")
+
     # ---------- 后处理 ----------
     @property
     def default_font(self) -> str:
@@ -313,6 +369,7 @@ class Settings:
 
         用于传给 api_engines.create_engine(provider, config)。
         """
+        # 中国路由(siliconflow/tongyi/yige/hunyuan)按用户要求不启用,不在此返回。
         return {
             "agnes": {
                 "AGNES_API_KEY": self.agnes_api_key,
@@ -325,22 +382,47 @@ class Settings:
             "pollinations": {
                 "POLLINATIONS_API_KEY": self.pollinations_api_key,
                 "POLLINATIONS_MODEL": self.pollinations_model,
-            },
-            "siliconflow": {
-                "SILICONFLOW_API_KEY": self.siliconflow_api_key,
-                "SILICONFLOW_MODEL": self.siliconflow_model,
+                "POLLINATIONS_VIDEO_MODEL": self.pollinations_video_model or None,
+                "POLLINATIONS_AUDIO_MODEL": self.pollinations_audio_model or None,
             },
             "huggingface": {
                 "HF_API_TOKEN": self.hf_api_token,
                 "HF_MODEL": self.hf_model,
             },
+            "freeapi": {
+                "FREEAPI_MODEL": self.freeapi_model,
+                "FREEAPI_BASE_URL": self.freeapi_base_url,
+            },
+            "openrouter": {
+                "OPENROUTER_API_KEY": self.openrouter_api_key,
+                "OPENROUTER_MODEL": self.openrouter_model,
+            },
             "replicate": {
                 "REPLICATE_API_TOKEN": self.replicate_api_token,
+                "REPLICATE_MODEL": self.replicate_model,
             },
             "stability": {
                 "STABILITY_API_KEY": self.stability_api_key,
+                "STABILITY_MODEL": self.stability_model,
+            },
+            "free_multimodal_proxy": {
+                "FREE_MULTIMODAL_PROXY_URL": self.free_multimodal_proxy_url,
+                "FREE_MULTIMODAL_PROXY_MODEL": self.free_multimodal_proxy_model,
+                "FREE_MULTIMODAL_PROXY_TOKEN": self.free_multimodal_proxy_token,
+            },
+            "freellmapi": {
+                "FREELLMAPI_URL": self.freellmapi_url,
+                "FREELLMAPI_MODEL": self.freellmapi_model,
+                "FREELLMAPI_API_KEY": self.freellmapi_api_key,
             },
         }
+
+    def get_flat_api_config(self) -> Dict[str, Any]:
+        """扁平配置字典,供 api_engines.create_engine(provider, config) 使用。"""
+        flat: Dict[str, Any] = {}
+        for cfg in self.get_api_config().values():
+            flat.update(cfg)
+        return flat
 
     def get_engine_config(self, provider: str) -> Dict[str, Any]:
         """获取单个引擎的配置。"""
@@ -383,14 +465,17 @@ class Settings:
         return "\n".join(lines)
 
     def check_api_keys(self) -> Dict[str, bool]:
-        """检查各 API Key 是否已配置。"""
+        """检查各 API Key 是否已配置(只报布尔,不回显 Key)。"""
         return {
             "agnes": bool(self.agnes_api_key),
-            "pollinations": True,  # 无需 Key
-            "siliconflow": bool(self.siliconflow_api_key),
+            "pollinations": bool(self.pollinations_api_key),
             "huggingface": bool(self.hf_api_token),
+            "freeapi": True,  # 社区免费代理,无需 Key
+            "openrouter": bool(self.openrouter_api_key),
             "replicate": bool(self.replicate_api_token),
             "stability": bool(self.stability_api_key),
+            "free_multimodal_proxy": True,  # 本地代理,Token 可选
+            "freellmapi": True,  # 本地部署,Key 可选
         }
 
 

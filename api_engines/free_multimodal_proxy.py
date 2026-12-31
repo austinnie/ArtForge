@@ -22,9 +22,9 @@ class FreeMultimodalProxyEngine:
     ]
 
     def __init__(self, base_url: str = None, model: str = None, proxy_token: str = None):
-        self.base_url = (base_url or "http://localhost:8080/v1").rstrip("/")
-        self.model = model or self.DEFAULT_MODEL
-        self.proxy_token = proxy_token  # 可选，公开部署时的 Bearer Token
+        self.base_url = (base_url or os.environ.get("FREE_MULTIMODAL_PROXY_URL") or "http://localhost:8080/v1").rstrip("/")
+        self.model = model or os.environ.get("FREE_MULTIMODAL_PROXY_MODEL") or self.DEFAULT_MODEL
+        self.proxy_token = proxy_token or os.environ.get("FREE_MULTIMODAL_PROXY_TOKEN")
         self.last_request_time = 0
         self.min_interval = 1.0
 
@@ -111,7 +111,7 @@ class FreeMultimodalProxyEngine:
 
             except requests.exceptions.RequestException as e:
                 if attempt == max_retries:
-                    raise Exception(f"Free Multimodal Proxy 请求失败: {e}")
+                    raise Exception(f"Free Multimodal Proxy 请求失败(本地代理是否已启动? {self.base_url}): {e}")
                 print(f"⚠️ 请求异常 ({attempt}/{max_retries}): {e}")
                 time.sleep(2)
 
@@ -129,3 +129,20 @@ class FreeMultimodalProxyEngine:
 
     def get_name(self) -> str:
         return f"Free Multimodal Proxy ({self.model})"
+    def health_check(self, probe: bool = False):
+        """健康检查:probe=False 只报配置;probe=True 发轻量请求(不生成)。"""
+        st = {"ready": True, "configured": True,
+              "message": "已配置", "model": getattr(self, "model", None),
+              "base_url": getattr(self, "base_url", None)}
+        if not probe:
+            return st
+        try:
+            resp = requests.get(f"{self.base_url}/models", headers=self._headers(), timeout=8)
+            st["probe_status"] = resp.status_code
+            st["ready"] = resp.status_code < 500
+            st["message"] = (f"探活 HTTP {resp.status_code}" if st["ready"]
+                             else f"探活失败 HTTP {resp.status_code}: {resp.text[:160]}")
+        except Exception as e:
+            st["ready"] = False
+            st["message"] = f"本地代理未响应({self.base_url}),请先启动 Free Multimodal Proxy 或改 FREE_MULTIMODAL_PROXY_URL" + f": {e}"
+        return st

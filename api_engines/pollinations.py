@@ -1182,3 +1182,24 @@ class PollinationsEngine:
             return resp.json()
         except Exception as e:
             return {"error": str(e)}
+    def health_check(self, probe: bool = False):
+        """健康检查:probe=False 只报配置;probe=True 查模型列表(不生成)。"""
+        st = {"ready": bool(self.api_key), "configured": bool(self.api_key),
+              "message": "已配置" if self.api_key else
+              "未配置 POLLINATIONS_API_KEY:在 .env 设置(https://enter.pollinations.ai/keys)",
+              "model": self.image_model, "base_url": self.base_url}
+        if not probe or not self.api_key:
+            return st
+        try:
+            resp = requests.get(f"{self.base_url}/image/models",
+                                headers=self._get_headers(), timeout=8)
+            st["probe_status"] = resp.status_code
+            st["ready"] = resp.status_code < 500
+            st["message"] = f"探活 HTTP {resp.status_code}"
+        except Exception as e:
+            st["ready"] = False
+            st["message"] = f"Pollinations 探活失败: {e}"
+        return st
+
+    def get_name(self) -> str:
+        return f"Pollinations ({self.image_model})"

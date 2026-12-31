@@ -213,16 +213,26 @@ class InscriptionRenderer:
 # ============================================================
 
 def load_config() -> Dict[str, str]:
-    """读 .env → config dict（传给 create_engine）"""
-    return {
-        "POLLINATIONS_API_KEY": os.getenv("POLLINATIONS_API_KEY"),
-        "POLLINATIONS_MODEL": os.getenv("POLLINATIONS_MODEL"),
-        "AGNES_API_KEY": os.getenv("AGNES_API_KEY"),
-        "AGNES_BASE_URL": os.getenv("AGNES_BASE_URL"),
-        "AGNES_IMAGE_MODEL": os.getenv("AGNES_IMAGE_MODEL"),
-        "SILICONFLOW_API_KEY": os.getenv("SILICONFLOW_API_KEY"),
-        "SILICONFLOW_MODEL": os.getenv("SILICONFLOW_MODEL"),
-    }
+    """读 .env → 扁平 config dict（传给 create_engine,非中国路由全接线）"""
+    try:
+        from config.settings import settings
+        return settings.get_flat_api_config()
+    except Exception:
+        keys = [
+            "POLLINATIONS_API_KEY", "POLLINATIONS_MODEL",
+            "POLLINATIONS_VIDEO_MODEL", "POLLINATIONS_AUDIO_MODEL",
+            "AGNES_API_KEY", "AGNES_BASE_URL", "AGNES_IMAGE_MODEL",
+            "AGNES_TEXT_MODEL", "AGNES_VISION_MODEL", "AGNES_VIDEO_MODEL",
+            "HF_API_TOKEN", "HF_MODEL",
+            "FREEAPI_MODEL", "FREEAPI_BASE_URL",
+            "OPENROUTER_API_KEY", "OPENROUTER_MODEL",
+            "REPLICATE_API_TOKEN", "REPLICATE_MODEL",
+            "STABILITY_API_KEY", "STABILITY_MODEL",
+            "FREE_MULTIMODAL_PROXY_URL", "FREE_MULTIMODAL_PROXY_MODEL",
+            "FREE_MULTIMODAL_PROXY_TOKEN",
+            "FREELLMAPI_URL", "FREELLMAPI_MODEL", "FREELLMAPI_API_KEY",
+        ]
+        return {k: os.getenv(k) for k in keys}
 
 
 def pick_size(detail: Dict[str, str]) -> Tuple[int, int]:

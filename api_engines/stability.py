@@ -15,7 +15,7 @@ class StabilityEngine:
     """Stability AI API 引擎（支持图生图）"""
     
     def __init__(self, api_key: str, model: str = "stable-diffusion-xl-1024-v1-0"):
-        self.api_key = api_key
+        self.api_key = api_key or os.environ.get("STABILITY_API_KEY")
         self.model = model
         self.base_url = "https://api.stability.ai/v1"
         
@@ -36,6 +36,8 @@ class StabilityEngine:
         seed: int = None,
     ) -> Image.Image:
         """文生图"""
+        if not self.api_key:
+            raise ValueError("未配置 STABILITY_API_KEY:在 .env 设置 STABILITY_API_KEY(https://platform.stability.ai/account/keys)")
         response = requests.post(
             f"{self.base_url}/generation/{self.model}/text-to-image",
             headers={
@@ -49,7 +51,7 @@ class StabilityEngine:
                 "width": width,
                 "height": height,
                 "seed": seed,
-            }
+            }, timeout=120
         )
         
         if response.status_code != 200:
@@ -72,6 +74,8 @@ class StabilityEngine:
         seed: int = None,
     ) -> Image.Image:
         """图生图 - 真正的 img2img"""
+        if not self.api_key:
+            raise ValueError("未配置 STABILITY_API_KEY:在 .env 设置 STABILITY_API_KEY(https://platform.stability.ai/account/keys)")
         # 将图片转为 base64
         img_bytes = io.BytesIO()
         image.save(img_bytes, format='PNG')
@@ -90,7 +94,7 @@ class StabilityEngine:
                 "cfg_scale": cfg,
                 "steps": steps,
                 "seed": seed,
-            }
+            }, timeout=120
         )
         
         if response.status_code != 200:
@@ -109,3 +113,20 @@ class StabilityEngine:
     
     def get_model(self) -> str:
         return self.model
+    def health_check(self, probe: bool = False):
+        """健康检查:probe=False 只报配置;probe=True 发轻量请求(不生成)。"""
+        st = {"ready": True, "configured": True,
+              "message": "已配置", "model": getattr(self, "model", None),
+              "base_url": getattr(self, "base_url", None)}
+        if not probe:
+            return st
+        try:
+            resp = requests.get(f"{self.base_url}/engines/list", headers={"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}, timeout=8)
+            st["probe_status"] = resp.status_code
+            st["ready"] = resp.status_code < 500
+            st["message"] = (f"探活 HTTP {resp.status_code}" if st["ready"]
+                             else f"探活失败 HTTP {resp.status_code}: {resp.text[:160]}")
+        except Exception as e:
+            st["ready"] = False
+            st["message"] = "Stability 探活失败" + f": {e}"
+        return st

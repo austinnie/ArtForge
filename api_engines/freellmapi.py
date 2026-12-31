@@ -1,6 +1,7 @@
 # api_engines/freellmapi.py
 """FreeLLMAPI 引擎 - 聚合 16 家免费 LLM 提供商，~17 亿 token/月"""
 
+import os
 import requests
 import base64
 import io
@@ -21,9 +22,9 @@ class FreeLLMAPIEngine:
     DEFAULT_TEXT_MODEL = "auto"  # 路由器自动选择
 
     def __init__(self, base_url: str = None, model: str = None, api_key: str = None):
-        self.base_url = (base_url or "http://localhost:3000/v1").rstrip("/")
-        self.model = model or self.DEFAULT_TEXT_MODEL
-        self.api_key = api_key or "freellmapi"  # 本地部署通常不需要真实 Key
+        self.base_url = (base_url or os.environ.get("FREELLMAPI_URL") or "http://localhost:3000/v1").rstrip("/")
+        self.model = model or os.environ.get("FREELLMAPI_MODEL") or self.DEFAULT_TEXT_MODEL
+        self.api_key = api_key or os.environ.get("FREELLMAPI_API_KEY") or "freellmapi"  # 本地部署通常不需要真实 Key
         self.last_request_time = 0
         self.min_interval = 0.5
 
@@ -53,12 +54,15 @@ class FreeLLMAPIEngine:
             "temperature": 0.7,
         }
 
-        resp = requests.post(
-            f"{self.base_url}/chat/completions",
-            headers=self._headers(),
-            json=data,
-            timeout=60,
-        )
+        try:
+            resp = requests.post(
+                f"{self.base_url}/chat/completions",
+                headers=self._headers(),
+                json=data,
+                timeout=60,
+            )
+        except requests.exceptions.RequestException as e:
+            raise Exception(f"FreeLLMAPI 未响应(本地服务是否已启动? {self.base_url}): {e}")
         if resp.status_code != 200:
             raise Exception(f"FreeLLMAPI chat 失败: {resp.text[:200]}")
 
@@ -92,12 +96,15 @@ class FreeLLMAPIEngine:
         if seed:
             data["seed"] = seed
 
-        resp = requests.post(
-            f"{self.base_url}/images/generations",
-            headers=self._headers(),
-            json=data,
-            timeout=120,
-        )
+        try:
+            resp = requests.post(
+                f"{self.base_url}/images/generations",
+                headers=self._headers(),
+                json=data,
+                timeout=120,
+            )
+        except requests.exceptions.RequestException as e:
+            raise Exception(f"FreeLLMAPI 未响应(本地服务是否已启动? {self.base_url}): {e}")
 
         if resp.status_code != 200:
             raise Exception(f"FreeLLMAPI 图像生成失败: {resp.text[:200]}")
@@ -128,3 +135,20 @@ class FreeLLMAPIEngine:
 
     def get_name(self) -> str:
         return f"FreeLLMAPI ({self.model})"
+    def health_check(self, probe: bool = False):
+        """健康检查:probe=False 只报配置;probe=True 发轻量请求(不生成)。"""
+        st = {"ready": True, "configured": True,
+              "message": "已配置", "model": getattr(self, "model", None),
+              "base_url": getattr(self, "base_url", None)}
+        if not probe:
+            return st
+        try:
+            resp = requests.get(f"{self.base_url}/models", headers=self._headers(), timeout=8)
+            st["probe_status"] = resp.status_code
+            st["ready"] = resp.status_code < 500
+            st["message"] = (f"探活 HTTP {resp.status_code}" if st["ready"]
+                             else f"探活失败 HTTP {resp.status_code}: {resp.text[:160]}")
+        except Exception as e:
+            st["ready"] = False
+            st["message"] = f"本地 FreeLLMAPI 未响应({self.base_url}),请先启动或改 FREELLMAPI_URL" + f": {e}"
+        return st

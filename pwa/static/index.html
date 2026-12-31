@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit14">
+<meta name="artforge-build" content="20261231-submit15">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit14</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit15</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit14</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit15</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -695,7 +695,8 @@
   <div class="field"><label>视频引擎</label>
     <select id="vEngine">
       <option value="agent">Agent 自动路由（多方案,失败自动切换）</option>
-      <option value="agnes">只用 Agnes（失败不兜底）</option>
+      <option value="bigmodel">只用 BigModel CogVideoX-Flash 免费（需 BIGMODEL/ZHIPU Key）</option>
+      <option value="agnes">只用 Agnes 海外主路由（失败不兜底）</option>
       <option value="magichour">只用 Magic Hour 免费额度（需 Key）</option>
       <option value="fal">只用 fal.ai（付费,需 Key）</option>
       <option value="replicate">只用 Replicate（付费,需 Key）</option>
@@ -703,9 +704,9 @@
     </select></div>
   <div class="field"><label>Agent 路由策略</label>
     <select id="vStrategy">
-      <option value="free_first">免费优先（Agnes → Magic Hour → 付费 → ffmpeg）</option>
+      <option value="free_first">免费优先（BigModel 免费 → Agnes → Magic Hour → 付费 → ffmpeg）</option>
       <option value="balanced">均衡（免费优先,队列健康感知）</option>
-      <option value="quality">质量优先（fal/Replicate → Agnes → Magic Hour → ffmpeg）</option>
+      <option value="quality">质量优先（fal/Replicate → Agnes → BigModel → Magic Hour → ffmpeg）</option>
     </select></div>
   <div class="field"><label><input type="checkbox" id="vAllowPaid"> 允许付费方案（fal.ai / Replicate,有 Key 才启用）</label></div>
   <div class="field"><button type="button" onclick="loadVideoProviders()">刷新方案状态</button>
@@ -842,7 +843,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit14';
+const BUILD_ID = '20261231-submit15';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }

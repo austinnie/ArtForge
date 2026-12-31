@@ -1,6 +1,7 @@
 # api_engines/openrouter.py
 """OpenRouter 图像生成引擎 - 聚合 30+ 图像模型"""
 
+import os
 import requests
 import base64
 import io
@@ -22,7 +23,7 @@ class OpenRouterEngine:
     ]
 
     def __init__(self, api_key: str, model: str = "bytedance-seed/seedream-4.5"):
-        self.api_key = api_key
+        self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY")
         self.model = model
         self.base_url = "https://openrouter.ai/api/v1"
 
@@ -43,14 +44,16 @@ class OpenRouterEngine:
         seed: int = None,
     ) -> Image.Image:
 
+        if not self.api_key:
+            raise ValueError("未配置 OPENROUTER_API_KEY:在 .env 设置 OPENROUTER_API_KEY(https://openrouter.ai)")
         if seed is None:
             seed = random.randint(1, 2**32 - 1)
 
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://promptforge.local",  # OpenRouter 要求
-            "X-Title": "PromptForge",
+            "HTTP-Referer": "https://artforge.local",
+            "X-Title": "ArtForge",
         }
 
         data = {
@@ -115,3 +118,20 @@ class OpenRouterEngine:
 
     def get_name(self) -> str:
         return f"OpenRouter ({self.model})"
+    def health_check(self, probe: bool = False):
+        """健康检查:probe=False 只报配置;probe=True 发轻量请求(不生成)。"""
+        st = {"ready": True, "configured": True,
+              "message": "已配置", "model": getattr(self, "model", None),
+              "base_url": getattr(self, "base_url", None)}
+        if not probe:
+            return st
+        try:
+            resp = requests.get(f"{self.base_url}/models", headers={"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}, timeout=8)
+            st["probe_status"] = resp.status_code
+            st["ready"] = resp.status_code < 500
+            st["message"] = (f"探活 HTTP {resp.status_code}" if st["ready"]
+                             else f"探活失败 HTTP {resp.status_code}: {resp.text[:160]}")
+        except Exception as e:
+            st["ready"] = False
+            st["message"] = "OpenRouter 探活失败" + f": {e}"
+        return st
