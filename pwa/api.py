@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit4"
+BUILD_ID = "20261231-submit5"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -159,6 +159,7 @@ if _PWA_USER and _PWA_PASS:
                 or path.startswith("/api/gallery/file/")
                 or path.startswith("/api/gallery/download/")
                 or path.startswith("/api/skills/image/")
+                or path.startswith("/api/heroine/file/")
                 or not path.startswith("/api/")):
             return await call_next(request)
 
@@ -907,7 +908,7 @@ class CurateRequest(BaseModel):
 async def curate(req: CurateRequest):
     tid = _new_task(CURATE_TASKS, "curate")
     asyncio.create_task(_run_curate(tid, req))
-    return {"task_id": tid}
+    return {"task_id": tid, "build": BUILD_ID, "status": "pending"}
 
 
 @app.get("/api/curate/task/{task_id}")
@@ -936,7 +937,9 @@ def curate_download(task_id: str, kind: str):
     path = r.get(key)
     if not path or not Path(path).exists():
         raise HTTPException(404, f"{kind} not found")
-    return FileResponse(path, media_type=mime, filename=fname)
+    return FileResponse(path, media_type=mime,
+                        filename=_download_name(r.get("title") or kind, path, task_id),
+                        content_disposition_type="inline" if kind in ("html", "clipboard") else "attachment")
 
 
 async def _run_curate(tid: str, req: CurateRequest):
@@ -1016,7 +1019,7 @@ class FormatRequest(BaseModel):
 async def format_md(req: FormatRequest):
     tid = _new_task(FORMAT_TASKS, "format")
     asyncio.create_task(_run_format(tid, req))
-    return {"task_id": tid}
+    return {"task_id": tid, "build": BUILD_ID, "status": "pending"}
 
 
 @app.get("/api/format/task/{task_id}")
@@ -1040,7 +1043,9 @@ def format_download(task_id: str, kind: str):
     path = r.get(key)
     if not path or not Path(path).exists():
         raise HTTPException(404, f"{kind} not found")
-    return FileResponse(path, media_type=mime, filename=fname)
+    return FileResponse(path, media_type=mime,
+                        filename=_download_name(r.get("title") or kind, path, task_id),
+                        content_disposition_type="inline" if kind == "preview" else "attachment")
 
 
 async def _run_format(tid: str, req: FormatRequest):
@@ -1115,7 +1120,7 @@ class PipelineRequest(BaseModel):
 async def pipeline(req: PipelineRequest):
     tid = _new_task(PIPELINE_TASKS, "pipeline")
     asyncio.create_task(_run_pipeline(tid, req))
-    return {"task_id": tid}
+    return {"task_id": tid, "build": BUILD_ID, "status": "pending"}
 
 
 @app.get("/api/pipeline/task/{task_id}")
@@ -1146,7 +1151,9 @@ def pipeline_download(task_id: str, kind: str):
     path, mime, fname = mapping[kind]
     if not path or not Path(path).exists():
         raise HTTPException(404, f"{kind} not found")
-    return FileResponse(path, media_type=mime, filename=fname)
+    return FileResponse(path, media_type=mime,
+                        filename=_download_name("pipeline_" + kind, path, task_id),
+                        content_disposition_type="inline" if kind in ("preview", "clipboard", "html") else "attachment")
 
 
 async def _run_pipeline(tid: str, req: PipelineRequest):
@@ -1366,7 +1373,7 @@ class UkiyoeRequest(BaseModel):
 async def ukiyoe(req: UkiyoeRequest):
     tid = _new_task(UKIYOE_TASKS, "ukiyoe")
     asyncio.create_task(_run_ukiyoe(tid, req))
-    return {"task_id": tid}
+    return {"task_id": tid, "build": BUILD_ID, "status": "pending"}
 
 
 @app.get("/api/ukiyoe/task/{task_id}")
@@ -1452,7 +1459,9 @@ def ukiyoe_image(task_id: str, idx: int = 0):
     images = t["result"]["images"]
     if idx < 0 or idx >= len(images):
         raise HTTPException(404, "index out of range")
-    return FileResponse(images[idx], media_type="image/png")
+    return FileResponse(images[idx], media_type="image/png",
+                        filename=_download_name("ukiyoe", images[idx], task_id, idx),
+                        content_disposition_type="inline")
 
 
 # ============================================================
@@ -1559,7 +1568,7 @@ async def batch_generate(req: BatchRequest):
     BATCH_TASKS[tid]["total"] = len(req.presets) * req.count_per_preset
     BATCH_TASKS[tid]["done"] = 0
     asyncio.create_task(_run_batch(tid, req))
-    return {"task_id": tid}
+    return {"task_id": tid, "build": BUILD_ID, "status": "pending"}
 
 
 @app.get("/api/batch/task/{task_id}")
@@ -1575,6 +1584,7 @@ def batch_status(task_id: str):
         "result": t["result"],
         "total": t.get("total", 0),
         "done": t.get("done", 0),
+        "task_id": task_id, "build": BUILD_ID,
     }
 
 
@@ -1586,7 +1596,9 @@ def batch_image(task_id: str, idx: int):
     images = t["result"]["images"]
     if idx < 0 or idx >= len(images):
         raise HTTPException(404, "index out of range")
-    return FileResponse(images[idx]["path"], media_type="image/png")
+    return FileResponse(images[idx]["path"], media_type="image/png",
+                        filename=_download_name(images[idx].get("preset") or "batch", images[idx]["path"], task_id, idx),
+                        content_disposition_type="inline")
 
 
 async def _run_batch(tid: str, req: BatchRequest):
@@ -1842,12 +1854,22 @@ def gallery_file(idx: int):
     path = PROJECT_ROOT / "output" / it["rel"]
     if not path.exists():
         raise HTTPException(404, "file missing")
-    return FileResponse(path, media_type="image/png", filename=it["name"])
+    return FileResponse(path, media_type="image/png",
+                        filename=_download_name(Path(it["name"]).stem, path, str(idx)),
+                        content_disposition_type="inline")
 
 
 @app.get("/api/gallery/download/{idx}")
 def gallery_download(idx: int):
-    return gallery_file(idx)
+    if idx < 0 or idx >= len(_GALLERY_CACHE):
+        raise HTTPException(404, "index out of range")
+    it = _GALLERY_CACHE[idx]
+    path = PROJECT_ROOT / "output" / it["rel"]
+    if not path.exists():
+        raise HTTPException(404, "file missing")
+    return FileResponse(path, media_type="image/png",
+                        filename=_download_name(Path(it["name"]).stem, path, str(idx)),
+                        content_disposition_type="attachment")
     
 
 # ============================================================
@@ -1870,12 +1892,14 @@ class SkillRequest(BaseModel):
 @app.get("/api/skills")
 async def list_skills():
     root = PROJECT_ROOT / "skills"
+    if not root.is_dir():
+        return {"skills": []}
     return {"skills": sorted(d.name for d in root.iterdir() if d.is_dir() and (d/"skill.py").exists())}
 @app.post("/api/skills/run")
 async def run_skill(req: SkillRequest):
     tid = _new_task(SKILL_TASKS, "skill")
     asyncio.create_task(_run_skill(tid, req))
-    return {"task_id": tid}
+    return {"task_id": tid, "build": BUILD_ID, "status": "pending"}
 @app.get("/api/skills/task/{task_id}")
 async def skill_task(task_id: str):
     return _task_response(SKILL_TASKS, task_id)
@@ -2751,7 +2775,8 @@ async def heroine(req: HeroineRequest):
     tid = _new_task(HEROINE_TASKS, "heroine")
     asyncio.create_task(_run_heroine(tid, req))
     out = cr.output_dir(profile, req.mode, root=PROJECT_ROOT)
-    return {"task_id": tid, "character": profile.name, "mode": req.mode,
+    return {"task_id": tid, "build": BUILD_ID, "status": "pending",
+            "character": profile.name, "mode": req.mode,
             "output_dir": str(out)}
 
 @app.get("/api/heroine/task/{task_id}")

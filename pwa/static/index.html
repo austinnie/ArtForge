@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit2">
+<meta name="artforge-build" content="20261231-submit5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -166,6 +166,11 @@
     min-height: 240px; object-fit: contain; cursor: zoom-in;
   }
   .result-path { overflow-wrap: anywhere; word-break: break-all; }
+  .card,.error,#skillStatus,#skillResult,#hMsg,#gLog{overflow-wrap:anywhere;word-break:break-word;max-width:100%}
+  #skillResult{white-space:pre-wrap}
+  .btn-primary{width:100%;padding:14px;font-size:16px;font-weight:600;background:var(--accent);color:#fff;border:none;border-radius:12px;margin-top:14px;cursor:pointer;font-family:inherit}
+  .btn-primary:disabled,button:disabled{opacity:.55}
+  .img-grid img{background:#f0ede6;min-height:80px}
   .result-img-status { margin-top: 8px; font-size: 13px; color: #777; }
 
   /* 下载按钮组 */
@@ -282,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit2</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit5</span>
     </p>
   </div>
 </div>
@@ -296,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit2</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit5</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -590,7 +595,7 @@
   <div id="skillSourceHint" class="ref-hint"></div>
   <input id="skillPrompt" placeholder="提示词(可选,留空用技能默认)" style="width:100%">
   <textarea id="skillParams" rows="3" style="width:100%" placeholder='参数 JSON,如 {"strength":0.6}'></textarea>
-  <button onclick="runSkill()" style="width:100%;padding:10px">🚀 运行</button>
+  <button id="skillRunBtn" onclick="runSkill()" style="width:100%;padding:10px">🚀 运行</button>
   <div id="skillStatus"></div>
   <img id="skillResultImg" style="max-width:100%;display:none">
   <div class="download-group"><a id="skillResultDl" href="#" download style="display:none">下载</a></div>
@@ -646,7 +651,7 @@
     <input type="text" id="hScene" placeholder="夜晚茶室窗边撩头发看向镜头"></div>
   <div class="field"><label>指定服装（可选）</label>
     <input type="text" id="hOutfit" placeholder="白色修身衬衫配黑色高腰包臀裙"></div>
-  <button class="btn-primary" onclick="runHeroine()">生成女主图</button>
+  <button class="btn-primary" id="hBtn" onclick="runHeroine()">生成女主图</button>
   <div id="hMsg" style="margin:10px 0;color:#888;"></div>
   <div id="hGallery" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;"></div>
 </div>
@@ -688,7 +693,7 @@
     <option>瑜伽侧平板</option><option>下腰伸展</option><option>抱膝坐地</option>
     <option>躺卧看书</option><option>踮脚够高处</option><option>撑伞雨中行走</option>
     <option>弹钢琴侧影</option><option>跳舞旋转</option></select></div>
-  <button class="btn-primary" onclick="gameGenerate()">📸 今日生成</button>
+  <button class="btn-primary" id="gBtn" onclick="gameGenerate()">📸 今日生成</button>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
     <button onclick="gameAct('chat')">💬聊天</button>
     <button onclick="gameAct('yoga')">🧘瑜伽</button>
@@ -732,7 +737,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit4';
+const BUILD_ID = '20261231-submit5';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -806,19 +811,21 @@ function showMain() {
 
 async function tryLogin(user, pass) {
   setAuth(user, pass);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
   try {
     const r = await fetch('/api/login', {
-      method: 'POST',
+      method: 'POST', signal: ctrl.signal,
       headers: {'Content-Type': 'application/json', 'Authorization': getAuth()},
       body: JSON.stringify({username: user, password: pass}),
     });
-    if (r.ok) return true;
+    if (r.ok) return {ok:true};
     clearAuth();
-    return false;
+    return {ok:false, error:'用户名或密码错误 (HTTP '+r.status+')'};
   } catch (e) {
     clearAuth();
-    return false;
-  }
+    return {ok:false, error:(e.name==='AbortError'?'登录请求超时(30秒)，请检查隧道/网络':'网络请求失败: '+e.message)};
+  } finally { clearTimeout(timer); }
 }
 
 function doLogout() {
@@ -1029,27 +1036,38 @@ async function readJsonOrThrow(r, what) {
   if (!r.ok) throw new Error((what||'请求')+'失败 HTTP '+r.status+((d&&(d.detail||d.error))?': '+(d.detail||d.error):''));
   return d;
 }
+async function submitTask(url, body, what) {
+  const r = await authFetch(url, {method:'POST', timeoutMs:60000,
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const d = await readJsonOrThrow(r, what || '提交任务');
+  if (!d || !d.task_id) throw new Error('服务器未返回 task_id，任务未创建');
+  if (d.build && d.build !== BUILD_ID) throw new Error('服务端版本不一致: '+d.build+'，请重启 PC 的 PWA');
+  return d;
+}
 // 轮询任务
 async function pollTask(urlBase, taskId, barId, msgId, onDone, onError) {
   if (!taskId) { onError('服务器未返回 task_id，任务未创建'); return; }
   try { localStorage.setItem('artforge_task', JSON.stringify({urlBase,taskId,barId,msgId,ts:Date.now()})); } catch(e) {}
-  let lastP=0, fails=0; const started=Date.now(); let timer=null;
+  let lastP=0, fails=0, inFlight=false, finished=false; const started=Date.now(); let timer=null;
   const tick=async()=>{
-    if (Date.now()-started > 15*60*1000) { clearInterval(timer); onError('任务轮询超过15分钟仍未完成，请到作品库查看或重新提交'); return; }
+    if (inFlight || finished) return; inFlight=true;
+    if (Date.now()-started > 30*60*1000) { finished=true; clearInterval(timer); onError('任务轮询超过30分钟仍未完成，请到作品库查看或重新提交'); return; }
     try {
       const r=await authFetch(`${urlBase}/task/${taskId}`,{timeoutMs:15000});
       const s=await readJsonOrThrow(r,'任务状态查询');
       fails=0;
-      if (s.progress>lastP){lastP=s.progress;setProgress(barId,msgId,s.progress,s.message);}
-      else if(s.message){$('#'+msgId).textContent=s.message;}
-      if(s.status==='done'){clearInterval(timer);try{localStorage.removeItem('artforge_task')}catch(e){} onDone(taskId,s.result);}
-      else if(s.status==='error'){clearInterval(timer);try{localStorage.removeItem('artforge_task')}catch(e){} onError(s.error||'未知错误');}
+      const suffix=(s.total!=null)?` [${s.done||0}/${s.total}]`:'';
+      if (s.progress>lastP){lastP=s.progress;setProgress(barId,msgId,s.progress,(s.message||'')+suffix);}
+      else if(s.message){const m=$('#'+msgId); if(m)m.textContent=s.message+suffix;}
+      if(s.status==='done'){finished=true;clearInterval(timer);try{localStorage.removeItem('artforge_task')}catch(e){}
+        try{await onDone(taskId,s.result);}catch(err){onError('任务完成但结果显示失败: '+err.message);}}
+      else if(s.status==='error'){finished=true;clearInterval(timer);try{localStorage.removeItem('artforge_task')}catch(e){} onError(s.error||'未知错误');}
     } catch(e) {
       if(e.__auth_failed){clearInterval(timer);return;}
       fails++;
-      $('#'+msgId).textContent='状态查询失败，正在重试('+fails+'/10): '+e.message;
-      if(fails>=10){clearInterval(timer);onError('连续10次查询任务失败: '+e.message+'。任务可能仍在服务器运行，请刷新后到作品库查看');}
-    }
+      const m=$('#'+msgId); if(m)m.textContent='状态查询失败，正在重试('+fails+'/10): '+e.message;
+      if(fails>=10){finished=true;clearInterval(timer);onError('连续10次查询任务失败: '+e.message+'。任务可能仍在服务器运行，请刷新后到作品库查看');}
+    } finally { inFlight=false; }
   };
   timer=setInterval(tick,1000); tick();
 }
@@ -1064,11 +1082,11 @@ async function loadPresets() {
     const data = await r.json();
     const cats = Object.keys(data);
 
-    $('#category').innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join('');
-    $('#pipeCat').innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join('');
+    $('#category').innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    $('#pipeCat').innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
 
     // 批量模式的分类下拉
-    $('#batchCategory').innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join('');
+    $('#batchCategory').innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
 
     updatePresets(data);
     updatePipePresets(data);
@@ -1080,21 +1098,22 @@ async function loadPresets() {
     window._presetsData = data;
   } catch (e) {
     if (e.__auth_failed) return;
-    console.error(e);
+    showError('genError','预设加载失败: '+e.message+'。请刷新页面重试');
+    setStatus('预设加载失败');
   }
 }
 
 function updatePresets(data) {
   const cat = $('#category').value;
   const list = data[cat] || [];
-  $('#preset').innerHTML = list.map(p => `<option value="${p}">${p}</option>`).join('');
+  $('#preset').innerHTML = list.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
 }
 
 function updatePipePresets(data) {
   const cat = $('#pipeCat').value;
   const list = data[cat] || [];
   $('#pipePreset').innerHTML = '<option value="">随机</option>' +
-    list.map(p => `<option value="${p}">${p}</option>`).join('');
+    list.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
 }
 
 $('#useCustom').onchange = (e) => {
@@ -1114,8 +1133,8 @@ function updateBatchPresetList() {
 
   $('#batchPresetList').innerHTML = list.map(p => `
     <label class="batch-preset-item">
-      <input type="checkbox" class="batch-preset-cb" value="${p}">
-      <span>${p}</span>
+      <input type="checkbox" class="batch-preset-cb" value="${escapeHtml(p)}">
+      <span>${escapeHtml(p)}</span>
     </label>
   `).join('');
 
@@ -1297,7 +1316,9 @@ function showGenResult(tid, meta) {
 
 async function shareImg(url, filename) {
   try {
-    const blob = await fetch(url).then(r => r.blob());
+    const r = await authFetch(url, {timeoutMs:120000});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const blob = await r.blob();
     const file = new File([blob], filename || downloadName('artforge', Date.now()), {type: blob.type || 'image/png'});
     if (navigator.canShare && navigator.canShare({files: [file]})) {
       await navigator.share({files: [file], title: 'ArtForge 作品'});
@@ -1322,10 +1343,10 @@ async function loadCurateDirs() {
       return;
     }
     $('#curateDir').innerHTML = dirs
-      .map(d => `<option value="${d.path}">${d.path} (${d.count} 张)</option>`)
+      .map(d => `<option value="${escapeHtml(d.path)}">${escapeHtml(d.path)} (${d.count} 张)</option>`)
       .join('');
   } catch (e) {
-    if (!e.__auth_failed) console.error(e);
+    if (!e.__auth_failed) showError('cuError','目录加载失败: '+e.message+'。请刷新页面重试');
   }
 }
 
@@ -1339,19 +1360,14 @@ $('#cuBtn').onclick = async () => {
   setProgress('cuBar', 'cuMsg', 0, '提交…');
 
   try {
-    const r = await authFetch('/api/curate', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
+    const {task_id} = await submitTask('/api/curate', {
         image_dir: dir,
         title: $('#curateTitle').value.trim() || null,
         generate_html: $('#cu_html').checked,
         generate_docx: $('#cu_docx').checked,
         generate_pdf: $('#cu_pdf').checked,
         generate_clipboard: $('#cu_clip').checked,
-      }),
-    });
-    const {task_id} = await r.json();
+      }, '提交鉴赏任务');
     pollTask('/api/curate', task_id, 'cuBar', 'cuMsg',
       (tid, res) => showCurateResult(tid, res),
       (err) => { showError('cuError', err); resetCuBtn(); });
@@ -1366,21 +1382,21 @@ function resetCuBtn() {
   $('#cuBtn').textContent = '开始鉴赏';
 }
 
-function showCurateResult(tid, res) {
+function showCurateResult(tid, res) { res=res||{};
   setStatus('鉴赏完成');
   resetCuBtn();
   const links = [];
-  if (res.md_path) links.push(`<a href="/api/curate/download/${tid}/md" download>📄 Markdown</a>`);
+  if (res.md_path) links.push(`<a href="/api/curate/download/${tid}/md" download="${downloadName(res.title||'curate',tid,'.md')}">📄 Markdown</a>`);
   if (res.html_path) links.push(`<a href="/api/curate/download/${tid}/html" target="_blank">🌐 HTML</a>`);
-  if (res.docx_path) links.push(`<a href="/api/curate/download/${tid}/docx" download>📘 Word</a>`);
-  if (res.pdf_path) links.push(`<a href="/api/curate/download/${tid}/pdf" download>📕 PDF</a>`);
+  if (res.docx_path) links.push(`<a href="/api/curate/download/${tid}/docx" download="${downloadName(res.title||'curate',tid,'.docx')}">📘 Word</a>`);
+  if (res.pdf_path) links.push(`<a href="/api/curate/download/${tid}/pdf" download="${downloadName(res.title||'curate',tid,'.pdf')}">📕 PDF</a>`);
   if (res.clipboard_path) links.push(`<a href="/api/curate/download/${tid}/clipboard" target="_blank">📋 富文本（微信/知乎）</a>`);
 
   $('#cuResult').innerHTML = `
     <div class="card">
       <div><b>标题</b>：${escapeHtml(res.title)}</div>
       <div><b>图片数</b>：${res.image_count} 张</div>
-      <div><b>输出目录</b>：${escapeHtml(res.article_dir)}</div>
+      <div class="result-path"><b>输出目录</b>：${escapeHtml(res.article_dir)}</div>
     </div>
     <div class="download-group">${links.join('')}</div>`;
 }
@@ -1393,11 +1409,11 @@ async function loadThemes() {
   try {
     const r = await authFetch('/api/format/themes');
     const {themes} = await r.json();
-    const opts = themes.map(t => `<option value="${t}">${t}</option>`).join('');
+    const opts = themes.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
     $('#fmtTheme').innerHTML = opts;
     $('#pipeTheme').innerHTML = opts;
   } catch (e) {
-    if (!e.__auth_failed) console.error(e);
+    if (!e.__auth_failed) { showError('fmtError','排版主题加载失败: '+e.message); showError('pipeError','排版主题加载失败: '+e.message); }
   }
 }
 
@@ -1411,12 +1427,8 @@ $('#fmtBtn').onclick = async () => {
   setProgress('fmtBar', 'fmtMsg', 0, '提交…');
 
   try {
-    const r = await authFetch('/api/format', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({md_path: path, theme: $('#fmtTheme').value}),
-    });
-    const {task_id} = await r.json();
+    const {task_id} = await submitTask('/api/format',
+      {md_path: path, theme: $('#fmtTheme').value}, '提交排版任务');
     pollTask('/api/format', task_id, 'fmtBar', 'fmtMsg',
       (tid, res) => showFormatResult(tid, res),
       (err) => { showError('fmtError', err); resetFmtBtn(); });
@@ -1431,7 +1443,7 @@ function resetFmtBtn() {
   $('#fmtBtn').textContent = '开始排版';
 }
 
-function showFormatResult(tid, res) {
+function showFormatResult(tid, res) { res=res||{};
   setStatus('排版完成');
   resetFmtBtn();
   $('#fmtResult').innerHTML = `
@@ -1439,11 +1451,11 @@ function showFormatResult(tid, res) {
       <div><b>标题</b>：${escapeHtml(res.title)}</div>
       <div><b>主题</b>：${escapeHtml(res.theme)}</div>
       <div><b>字数</b>：${res.word_count}</div>
-      <div><b>输出目录</b>：${escapeHtml(res.article_dir)}</div>
+      <div class="result-path"><b>输出目录</b>：${escapeHtml(res.article_dir)}</div>
     </div>
     <div class="download-group">
       <a href="/api/format/download/${tid}/preview" target="_blank">🌐 预览</a>
-      <a href="/api/format/download/${tid}/article" download>📄 HTML</a>
+      <a href="/api/format/download/${tid}/article" download="${downloadName(res.title||'article',tid,'.html')}">📄 HTML</a>
     </div>`;
 }
 
@@ -1459,10 +1471,7 @@ $('#pipeBtn').onclick = async () => {
   setProgress('pipeBar', 'pipeMsg', 0, '提交…');
 
   try {
-    const r = await authFetch('/api/pipeline', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
+    const {task_id} = await submitTask('/api/pipeline', {
         category: $('#pipeCat').value,
         preset: $('#pipePreset').value || null,
         engine: $('#pipeEngine').value,
@@ -1472,9 +1481,7 @@ $('#pipeBtn').onclick = async () => {
         do_format: $('#pipeFormat').checked,
         curate_title: $('#pipeTitle').value.trim() || null,
         theme: $('#pipeTheme').value,
-      }),
-    });
-    const {task_id} = await r.json();
+      }, '提交流水线任务');
     pollTask('/api/pipeline', task_id, 'pipeBar', 'pipeMsg',
       (tid, res) => showPipelineResult(tid, res),
       (err) => { showError('pipeError', err); resetPipeBtn(); });
@@ -1489,20 +1496,20 @@ function resetPipeBtn() {
   $('#pipeBtn').textContent = '开始流水线';
 }
 
-function showPipelineResult(tid, res) {
+function showPipelineResult(tid, res) { res=res||{};
   setStatus('流水线完成');
   resetPipeBtn();
   const links = [];
-  if (res.md_path) links.push(`<a href="/api/pipeline/download/${tid}/md" download>📄 MD</a>`);
-  if (res.docx_path) links.push(`<a href="/api/pipeline/download/${tid}/docx" download>📘 Word</a>`);
-  if (res.pdf_path) links.push(`<a href="/api/pipeline/download/${tid}/pdf" download>📕 PDF</a>`);
-  if (res.article_path) links.push(`<a href="/api/pipeline/download/${tid}/article" download>📰 微信HTML</a>`);
+  if (res.md_path) links.push(`<a href="/api/pipeline/download/${tid}/md" download="${downloadName('pipeline',tid,'.md')}">📄 MD</a>`);
+  if (res.docx_path) links.push(`<a href="/api/pipeline/download/${tid}/docx" download="${downloadName(res.title||'curate',tid,'.docx')}">📘 Word</a>`);
+  if (res.pdf_path) links.push(`<a href="/api/pipeline/download/${tid}/pdf" download="${downloadName(res.title||'curate',tid,'.pdf')}">📕 PDF</a>`);
+  if (res.article_path) links.push(`<a href="/api/pipeline/download/${tid}/article" download="${downloadName('pipeline',tid,'.html')}">📰 微信HTML</a>`);
   if (res.preview_path) links.push(`<a href="/api/pipeline/download/${tid}/preview" target="_blank">🌐 预览</a>`);
 
   $('#pipeResult').innerHTML = `
     <div class="card">
       <div><b>生成图片</b>：${res.count} 张</div>
-      <div><b>图片目录</b>：${escapeHtml(res.image_dir)}</div>
+      <div class="result-path"><b>图片目录</b>：${escapeHtml(res.image_dir)}</div>
     </div>
     <div class="download-group">${links.join('')}</div>`;
 }
@@ -1520,10 +1527,10 @@ async function loadUkiyoeDirs() {
       return;
     }
     $('#ukDir').innerHTML = dirs
-      .map(d => `<option value="${d.path}">${d.path} (${d.count} 张)</option>`)
+      .map(d => `<option value="${escapeHtml(d.path)}">${escapeHtml(d.path)} (${d.count} 张)</option>`)
       .join('');
   } catch (e) {
-    if (!e.__auth_failed) console.error(e);
+    if (!e.__auth_failed) showError('ukError','目录加载失败: '+e.message+'。请刷新页面重试');
   }
 }
 
@@ -1537,18 +1544,13 @@ $('#ukBtn').onclick = async () => {
   setProgress('ukBar', 'ukMsg', 0, '提交…');
 
   try {
-    const r = await authFetch('/api/ukiyoe', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
+    const {task_id} = await submitTask('/api/ukiyoe', {
         image_dir: dir,
         engine: $('#ukEngine').value,
         strength: parseFloat($('#ukStrength').value) || 0.75,
         seal_text: $('#ukSeal').value || '東方藝術',
         max_images: parseInt($('#ukMax').value) || 10,
-      }),
-    });
-    const {task_id} = await r.json();
+      }, '提交浮世绘任务');
     pollTask('/api/ukiyoe', task_id, 'ukBar', 'ukMsg',
       (tid, res) => showUkiyoeResult(tid, res),
       (err) => { showError('ukError', err); resetUkBtn(); });
@@ -1563,17 +1565,19 @@ function resetUkBtn() {
   $('#ukBtn').textContent = '开始转换';
 }
 
-function showUkiyoeResult(tid, res) {
+function showUkiyoeResult(tid, res) { res=res||{}; res.images=res.images||[];
   setStatus('浮世绘完成');
   resetUkBtn();
   const imgs = res.images.map((_, i) =>
-    `<a href="/api/ukiyoe/image/${tid}?idx=${i}" target="_blank">
-       <img src="/api/ukiyoe/image/${tid}?idx=${i}&t=${Date.now()}" alt="作品${i+1}">
-     </a>`).join('');
+    `<div><a href="/api/ukiyoe/image/${tid}?idx=${i}" target="_blank">
+       <img src="/api/ukiyoe/image/${tid}?idx=${i}&t=${Date.now()}" alt="作品${i+1}" loading="lazy"
+         onerror="this.alt='图片加载失败';this.style.opacity=.3">
+     </a><a href="/api/ukiyoe/image/${tid}?idx=${i}" download="${downloadName('ukiyoe_'+String(i+1).padStart(2,'0'),tid)}"
+       style="display:block;text-align:center;padding:6px">下载</a></div>`).join('');
   $('#ukResult').innerHTML = `
     <div class="card">
       <div><b>成功</b>：${res.count} / ${res.total} 张</div>
-      <div><b>输出目录</b>：${escapeHtml(res.output_dir)}</div>
+      <div class="result-path"><b>输出目录</b>：${escapeHtml(res.output_dir)}</div>
     </div>
     <div class="img-grid">${imgs}</div>`;
 }
@@ -1585,11 +1589,11 @@ function showUkiyoeResult(tid, res) {
 async function loadConfig() {
   try {
     const r = await authFetch('/api/config');
-    const {config} = await r.json();
+    const {config} = await readJsonOrThrow(r,'配置加载');
     const rows = Object.entries(config)
       .map(([k, v]) => `<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px solid #eee;">
-        <b style="flex-shrink:0;min-width:200px;font-family:monospace;font-size:12px;">${escapeHtml(k)}</b>
-        <span style="font-family:monospace;font-size:12px;word-break:break-all;">${escapeHtml(v)}</span>
+        <b style="flex:0 1 200px;min-width:0;overflow-wrap:anywhere;font-family:monospace;font-size:12px;">${escapeHtml(k)}</b>
+        <span style="flex:1;min-width:0;font-family:monospace;font-size:12px;word-break:break-all;">${escapeHtml(v)}</span>
       </div>`).join('');
     $('#configBox').innerHTML = rows || '<em>（无配置）</em>';
   } catch (e) {
@@ -1616,13 +1620,13 @@ $('#loginBtn').onclick = async () => {
   btn.textContent = '登录中…';
   err.style.display = 'none';
 
-  const ok = await tryLogin(user, pass);
-  if (ok) {
+  const loginRes = await tryLogin(user, pass);
+  if (loginRes.ok) {
     showMain();
     loadPresets();
     loadThemes();
   } else {
-    err.textContent = '用户名或密码错误';
+    err.textContent = loginRes.error || '用户名或密码错误';
     err.style.display = 'block';
     btn.disabled = false;
     btn.textContent = '登 录';
@@ -1675,49 +1679,15 @@ async function submitBatch() {
   };
 
   try {
-    const r = await authFetch('/api/batch', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(body),
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const {task_id} = await r.json();
-    pollBatchTask(task_id);
+    const {task_id} = await submitTask('/api/batch', body, '提交批量任务');
+    setProgress('genBar','genMsg',3,'✅ 服务端已收到，任务 '+task_id.slice(0,8)+' 生成中…');
+    pollTask('/api/batch', task_id, 'genBar', 'genMsg',
+      (tid,res)=>{showBatchResult(tid,res);},
+      (err)=>{showError('genError',err);resetBatchBtn();});
   } catch (e) {
     if (!e.__auth_failed) showError('genError', e.message);
     resetBatchBtn();
   }
-}
-
-function pollBatchTask(taskId) {
-  let lastP = 0;
-  const timer = setInterval(async () => {
-    try {
-      const r = await authFetch(`/api/batch/task/${taskId}`);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const s = await r.json();
-
-      if (s.progress > lastP) {
-        lastP = s.progress;
-        setProgress('genBar', 'genMsg', s.progress,
-                    `${s.message} [${s.done}/${s.total}]`);
-      } else {
-        $('#genMsg').textContent = `${s.message} [${s.done}/${s.total}]`;
-      }
-
-      if (s.status === 'done') {
-        clearInterval(timer);
-        showBatchResult(taskId, s.result);
-        resetBatchBtn();
-      } else if (s.status === 'error') {
-        clearInterval(timer);
-        showError('genError', s.error || '未知错误');
-        resetBatchBtn();
-      }
-    } catch (e) {
-      if (e.__auth_failed) { clearInterval(timer); return; }
-    }
-  }, 1500);
 }
 
 function resetBatchBtn() {
@@ -1727,7 +1697,7 @@ function resetBatchBtn() {
     : '开始创作';
 }
 
-function showBatchResult(taskId, res) {
+function showBatchResult(taskId, res) { res=res||{}; res.images=res.images||[];
   setStatus(`完成 ${res.count}/${res.total}`);
   resetBatchBtn();
 
@@ -1738,6 +1708,7 @@ function showBatchResult(taskId, res) {
            loading="lazy"
            style="width:100%;aspect-ratio:1;object-fit:cover;
                   border-radius:8px;cursor:pointer;"
+           onerror="this.alt='图片加载失败';this.style.opacity=.3"
            onclick="window.open('/api/batch/image/${taskId}/${i}','_blank')">
       <div style="position:absolute;bottom:4px;left:4px;right:4px;
                   font-size:10px;color:#fff;background:rgba(0,0,0,.5);
@@ -1758,7 +1729,7 @@ function showBatchResult(taskId, res) {
   $('#genPreview').innerHTML = `
     <div class="card">
       <div><b>生成</b>：${res.count} / ${res.total} 张</div>
-      <div><b>目录</b>：${escapeHtml(res.output_dir)}</div>
+      <div class="result-path"><b>目录</b>：${escapeHtml(res.output_dir)}</div>
       ${errs}
     </div>
     <div class="img-grid">${grid}</div>
@@ -1770,12 +1741,19 @@ function showBatchResult(taskId, res) {
 (async function init() {
   const auth = getAuth();
   if (!auth) { showLogin(); return; }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
   try {
-    const r = await fetch('/api/presets', {headers: {'Authorization': auth}});
+    const r = await fetch('/api/presets', {headers: {'Authorization': auth}, signal: ctrl.signal});
     if (r.status === 401) { clearAuth(); showLogin(); }
     else if (r.ok) { showMain(); loadPresets(); loadThemes(); }
-    else showLogin();
-  } catch { showLogin(); }
+    else { showLogin(); const e=$('#loginError'); e.textContent='服务端返回 HTTP '+r.status+'，请确认 PWA 已重启后重试'; e.style.display='block'; }
+  } catch (err) {
+    showLogin();
+    const e=$('#loginError');
+    e.textContent=(err.name==='AbortError'?'连接服务端超时(30秒)':'网络请求失败: '+err.message)+'，登录状态已保留，请检查隧道后刷新';
+    e.style.display='block';
+  } finally { clearTimeout(timer); }
 })();
 
 
@@ -1793,16 +1771,18 @@ async function loadGallery() {
   $('#galEmpty').style.display = 'none';
   $('#galInfo').style.display = 'block';
   $('#galInfo').innerHTML = '加载中…';
+  $('#galRefresh').disabled = true;
 
   try {
     const url = `/api/gallery?limit=${limit}${cat ? '&category=' + encodeURIComponent(cat) : ''}`;
-    const r = await authFetch(url);
-    const data = await r.json();
+    const r = await authFetch(url, {timeoutMs:60000});
+    const data = await readJsonOrThrow(r,'作品库加载');
+    if (!Array.isArray(data.items) || !Array.isArray(data.categories)) throw new Error('作品库返回格式异常');
 
     // 更新分类下拉框
     const curCat = $('#galCategory').value;
     $('#galCategory').innerHTML = '<option value="">全部</option>' +
-      data.categories.map(c => `<option value="${c}"${c === curCat ? ' selected' : ''}>${c}</option>`).join('');
+      data.categories.map(c => `<option value="${escapeHtml(c)}"${c === curCat ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('');
 
     galItems = data.items;
 
@@ -1819,7 +1799,7 @@ async function loadGallery() {
       <div style="position:relative;">
         <img src="/api/gallery/file/${it.id}?t=${it.mtime}"
              alt="${escapeHtml(it.name)}"
-             loading="lazy"
+             loading="lazy" onerror="this.alt='图片加载失败';this.style.opacity=.3"
              onclick="showGalleryItem(${it.id})"
              style="cursor:pointer;">
         <div style="position:absolute;bottom:4px;left:4px;right:4px;
@@ -1832,9 +1812,8 @@ async function loadGallery() {
     `).join('');
 
   } catch (e) {
-    if (e.__auth_failed) return;
-    $('#galInfo').innerHTML = '加载失败: ' + escapeHtml(e.message);
-  }
+    if (!e.__auth_failed) $('#galInfo').innerHTML = '加载失败: ' + escapeHtml(e.message) + '。请点刷新列表重试';
+  } finally { $('#galRefresh').disabled = false; }
 }
 
 // 点击缩略图 → 大图预览
@@ -1858,14 +1837,14 @@ function showGalleryItem(id) {
          onclick="event.stopPropagation()">
       <img src="${imgUrl}" style="max-width:100%;max-height:70vh;
            border-radius:8px;display:block;">
-      <div style="color:#fff;font-size:13px;text-align:center;">
+      <div style="color:#fff;font-size:13px;text-align:center;overflow-wrap:anywhere;word-break:break-all;max-width:100%;">
         <div><b>${escapeHtml(it.name)}</b></div>
         <div style="opacity:.7;margin-top:4px;">
           ${escapeHtml(it.category)} · ${(it.size/1024).toFixed(1)} KB · ${it.created}<br>${escapeHtml(it.source_rel || it.rel || '')}
         </div>
       </div>
-      <div style="display:flex;gap:8px;justify-content:center;">
-        <a href="${dlUrl}" download="${it.name}"
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+        <a href="${dlUrl}" download="${escapeHtml(downloadName(String(it.name||'artforge').replace(/\.[^.]+$/, ''), it.id))}"
            style="padding:10px 20px;background:#c25b3b;color:#fff;
                   text-decoration:none;border-radius:8px;font-size:14px;">
           📥 下载原图
@@ -1934,13 +1913,6 @@ $('#galRefresh').onclick = loadGallery;
 $('#galCategory').onchange = loadGallery;
 $('#galLimit').onchange = loadGallery;
 
-// Tab 切换时自动加载
-const origTabHandler = document.querySelector('.tab-btn[data-tab="gallery"]');
-if (origTabHandler) {
-  origTabHandler.addEventListener('click', () => {
-    setTimeout(loadGallery, 50);
-  });
-}
 
 // Service Worker
 
@@ -1957,11 +1929,11 @@ async function loadCharacters() {
     const sel = $('#hCharacter');
     const cur = sel.value || 'heroine';
     sel.innerHTML = HEROINE_CHARACTERS.map(c =>
-      '<option value="' + c.name + '">' + c.label + ' (' + c.name + ')'
+      '<option value="' + escapeHtml(c.name) + '">' + escapeHtml(c.label) + ' (' + escapeHtml(c.name) + ')'
       + (c.status === 'template' ? ' ·模板' : '') + '</option>').join('');
     if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
     updateHeroineOutDir();
-  } catch (e) { /* 人物列表加载失败时保留默认 heroine */ }
+  } catch (e) { if(!e.__auth_failed) $('#hMsg').textContent='人物列表加载失败(保留默认 heroine): '+e.message; }
 }
 function updateHeroineOutDir() {
   const name = $('#hCharacter').value, mode = $('#hMode').value;
@@ -1972,49 +1944,51 @@ function updateHeroineOutDir() {
 }
 loadCharacters();
 async function runHeroine() {
-  const msg = $('#hMsg'), gal = $('#hGallery');
-  gal.innerHTML = ''; msg.textContent = '提交中…';
+  const msg = $('#hMsg'), gal = $('#hGallery'), btn = $('#hBtn');
+  gal.innerHTML = ''; msg.textContent = '提交中…'; btn.disabled = true;
   try {
-    const r = await authFetch('/api/heroine', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
+    const submit = await submitTask('/api/heroine', {
         character: $('#hCharacter').value, mode: $('#hMode').value,
         category: $('#hCategory').value, source: $('#hSource').value,
         count: parseInt($('#hCount').value) || 4, template: $('#hTemplate').value,
         strength: parseFloat($('#hStrength').value) || 0.6,
         scene: [$('#hScene').value,$('#hView').value].filter(Boolean).join(','), outfit: $('#hOutfit').value || ({睡衣:'真丝吊带睡裙,居家卧室氛围',泳衣:'黑色连体泳衣,海边泳池场景,全身构图',居家:'针织家居服,温馨客厅',礼服:'黑色晚礼服,优雅晚宴场景'}[$('#hOutfitGroup').value]||''),
-      })});
-    const submit = await r.json();
-    if (!r.ok) { msg.textContent = '失败: ' + (submit.detail || r.status); return; }
-    const {task_id} = submit;
+      }, '提交女主任务');
+    const task_id = submit.task_id;
     if (submit.output_dir) $('#hOutDir').textContent = submit.output_dir;
-    while (true) {
-      await new Promise(res => setTimeout(res, 2000));
-      const s = await (await authFetch('/api/heroine/task/' + task_id)).json();
-      msg.textContent = (s.message || s.status) + ' ' + (s.progress || 0) + '%';
-      if (s.status === 'done') {
-        for (let i=0;i<s.result.images.length;i++) {
-          const im=s.result.images[i];
+    msg.textContent = '✅ 服务端已收到，任务 ' + task_id.slice(0,8) + ' 生成中…';
+    pollTask('/api/heroine', task_id, 'hBar', 'hMsg', async (tid, result) => {
+      const res = result || {}; const images = res.images || [];
+      let okCount = 0;
+      for (let i=0;i<images.length;i++) {
+        const im=images[i];
+        const wrap=document.createElement('div');
+        try {
+          const fr=await authFetch('/api/heroine/file/' + tid + '/' + i, {timeoutMs:120000});
+          if (!fr.ok) throw new Error('HTTP ' + fr.status);
           const img = document.createElement('img');
-          const fr=await authFetch('/api/heroine/file/' + task_id + '/' + i);
           img.src = URL.createObjectURL(await fr.blob());
-          img.style.width = '100%'; img.style.borderRadius = '8px';
+          img.style.width = '100%'; img.style.borderRadius = '8px'; img.style.minHeight='120px'; img.style.background='#f0ede6';
           img.onclick=()=>gZoom(img.src);
-          img.title = im.category + ' ' + im.outfit + ' ' + im.scene;
-          const wrap=document.createElement('div');
+          img.onerror=()=>{img.alt='图片加载失败'; img.style.opacity=.3;};
+          img.title = (im.category||'') + ' ' + (im.outfit||'') + ' ' + (im.scene||'');
           const dl=document.createElement('a');
-          dl.href=img.src; dl.download=im.download_name||downloadName((s.result.character||'heroine')+'_'+(s.result.mode||'daily')+'_'+String(i+1).padStart(2,'0'),task_id);
+          dl.href=img.src; dl.download=im.download_name||downloadName((res.character||'heroine')+'_'+(res.mode||'daily')+'_'+String(i+1).padStart(2,'0'),tid);
           dl.textContent='下载'; dl.style.display='block'; dl.style.textAlign='center'; dl.style.padding='6px';
-          wrap.appendChild(img); wrap.appendChild(dl); gal.appendChild(wrap);
+          wrap.appendChild(img); wrap.appendChild(dl); okCount++;
+        } catch (err) {
+          wrap.textContent = '第 '+(i+1)+' 张加载失败: '+err.message;
+          wrap.style.color='#c0392b'; wrap.style.fontSize='13px';
         }
-        msg.textContent = '完成 ' + s.result.images.length + ' 张'
-          + ' · ' + (s.result.character || '') + '/' + (s.result.mode || '');
-        if (s.result.output_dir) $('#hOutDir').textContent = s.result.output_dir;
-        break;
+        gal.appendChild(wrap);
       }
-      if (s.status === 'error') { msg.textContent = '失败: ' + s.error; break; }
-    }
-  } catch (e) { msg.textContent = '失败: ' + e.message; }
+      msg.textContent = '完成 ' + okCount + '/' + images.length + ' 张'
+        + ' · ' + (res.character || '') + '/' + (res.mode || '')
+        + (res.output_dir ? ' · ' + res.output_dir : '');
+      if (res.output_dir) $('#hOutDir').textContent = res.output_dir;
+      btn.disabled = false;
+    }, (err) => { msg.textContent = '失败: ' + err; btn.disabled = false; });
+  } catch (e) { if(!e.__auth_failed) msg.textContent = '失败: ' + e.message; btn.disabled = false; }
 }
 
 
@@ -2038,7 +2012,7 @@ function gRender(){
   const pic=document.getElementById('gPic');if(pic&&G.pic)pic.src=G.pic;
   const al=document.getElementById('gAlbum');
   if(al)al.innerHTML=G.album.slice(-12).reverse().map(u=>
-    '<img src="'+u+'" onclick="gShowPic(\''+u+'\')" style="width:100%;border-radius:8px;cursor:pointer">').join('');
+    '<img src="'+u+'" onclick="gShowPic(\''+u+'\')" onerror="this.alt=\'图片已失效(服务端重启后任务图不可用)\';this.style.opacity=.3" style="width:100%;min-height:60px;background:#f0ede6;border-radius:8px;cursor:pointer">').join('');
 }
 function gGain(exp,love,charm,msg){
   G.exp+=exp;G.love+=love;G.charm+=charm;
@@ -2059,33 +2033,27 @@ function gameAct(k){
   G.energy-=a.cost;if(a.coins)G.coins-=a.coins;a.fn();
 }
 async function gameGenerate(){
-  gSave();gLog('生成中…约30秒');
+  const btn=document.getElementById('gBtn'); btn.disabled=true;
+  gSave();gLog('提交中…');
   const outfit=document.getElementById('gOutfit').value;
   const sceneSel=document.getElementById('gScene').value;
   const pose=document.getElementById('gPose').value;
   const known=['办公室','运动','瑜伽','骑行','日常','居家','出行','海边'];
   const scene=known.includes(sceneSel)?sceneSel:'';
   try{
-    const r=await authFetch('/api/heroine',{method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({character:'heroine',mode:'daily',category:scene,source:'mix',count:1,strength:0.6,template:document.getElementById('gTemplate').value,
-        scene:[known.includes(sceneSel)?'':sceneSel,pose].filter(Boolean).join(','),outfit:outfit?({睡衣:'真丝吊带睡裙,居家卧室氛围',泳衣:'黑色连体泳衣,海边泳池场景,全身构图',居家:'针织家居服,温馨客厅',礼服:'黑色晚礼服,优雅晚宴场景'}[outfit]||outfit):''})});
-    const {task_id}=await r.json();
-    while(true){
-      await new Promise(res=>setTimeout(res,2500));
-      const t=await (await authFetch('/api/heroine/task/'+task_id)).json();
-      gLog(t.message||t.status);
-      if(t.status==='done'){
-        if(t.result&&t.result.output_dir)gLog('输出目录:'+t.result.output_dir);
-        G.pic='/api/heroine/file/'+task_id+'/0';
-        G.album.push(G.pic);
-        await gShowPic(G.pic);
-        gGain(40,2,5,'今日女主图生成完成!魅力+5');
-        break;
-      }
-      if(t.status==='error'){gLog('生成失败:'+t.error);break}
-    }
-  }catch(e){gLog('生成失败:'+e.message)}
+    const submit=await submitTask('/api/heroine',{character:'heroine',mode:'daily',category:scene,source:'mix',count:1,strength:0.6,template:document.getElementById('gTemplate').value,
+        scene:[known.includes(sceneSel)?'':sceneSel,pose].filter(Boolean).join(','),outfit:outfit?({睡衣:'真丝吊带睡裙,居家卧室氛围',泳衣:'黑色连体泳衣,海边泳池场景,全身构图',居家:'针织家居服,温馨客厅',礼服:'黑色晚礼服,优雅晚宴场景'}[outfit]||outfit):''},'提交养成生成任务');
+    const task_id=submit.task_id;
+    gLog('✅ 服务端已收到，任务 '+task_id.slice(0,8)+' 生成中…约30秒');
+    pollTask('/api/heroine',task_id,'gBar','gLog',async(tid,result)=>{
+      const res=result||{};
+      G.pic='/api/heroine/file/'+tid+'/0';
+      G.album.push(G.pic);
+      await gShowPic(G.pic);
+      gGain(40,2,5,'今日女主图生成完成!魅力+5'+(res.output_dir?' 输出目录:'+res.output_dir:''));
+      btn.disabled=false;
+    },(err)=>{gLog('生成失败:'+err);btn.disabled=false;});
+  }catch(e){if(!e.__auth_failed)gLog('生成失败:'+e.message);btn.disabled=false;}
 }
 function gZoom(src){
   const o=document.createElement('div');
@@ -2095,7 +2063,7 @@ function gZoom(src){
 }
 async function gShowPic(url){
   try{
-    const r=await authFetch(url);
+    const r=await authFetch(url,{timeoutMs:120000});
     if(!r.ok)throw new Error('HTTP '+r.status);
     const blob=await r.blob();
     document.getElementById('gPic').src=URL.createObjectURL(blob);
@@ -2117,13 +2085,13 @@ if ('serviceWorker' in navigator) {
     try {
       const reg = await navigator.serviceWorker.register('/sw.js?v='+BUILD_ID, {updateViaCache:'none'});
       await reg.update();
-    } catch(e) { console.warn('SW注册失败', e); }
+    } catch(e) { const b=document.getElementById('buildBanner'); if(b){b.style.display='block';b.textContent='⚠️ Service Worker 注册失败: '+e.message+'。页面可能使用旧缓存，请清除本站缓存后刷新。';} }
   });
 }
 
 let ALL_SKILLS=[];
-async function loadSkills(){const r=await authFetch('/api/skills');const d=await r.json();ALL_SKILLS=d.skills;filterSkills();}
-function filterSkills(){const q=(skillSearch.value||'').toLowerCase();const list=ALL_SKILLS.filter(s=>s.includes(q));skillSelect.innerHTML=list.map(s=>`<option>${s}</option>`).join('');skillInfo.textContent='共 '+list.length+' 个技能,云端默认';}
+async function loadSkills(){try{const r=await authFetch('/api/skills');const d=await readJsonOrThrow(r,'技能列表加载');ALL_SKILLS=d.skills||[];filterSkills();}catch(e){if(!e.__auth_failed){skillInfo.textContent='技能列表加载失败: '+e.message+'。请重新进入 Skills 页重试';skillStatus.textContent='❌ 技能列表加载失败: '+e.message;}}}
+function filterSkills(){const q=(skillSearch.value||'').toLowerCase();const list=ALL_SKILLS.filter(s=>s.includes(q));skillSelect.innerHTML=list.map(s=>`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');skillInfo.textContent='共 '+list.length+' 个技能,云端默认';}
 
 // 选 PC 文件:浏览器只给文件名,按文件名+大小在 output/assets 自动匹配原图
 function fmtFileSize(n){if(n==null)return '';if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB';}
@@ -2186,12 +2154,25 @@ if(sourceRel)body.source_rel=sourceRel;
 if(sourcePath)body.source_path=sourcePath;
 if(character)body.character=character;
 if(mode)body.mode=mode;
-let d;try{const r=await authFetch('/api/skills/run',{method:'POST',timeoutMs:60000,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});d=await readJsonOrThrow(r,'提交技能任务');if(!d.task_id)throw new Error('服务器未返回 task_id');}catch(e){if(!e.__auth_failed)skillStatus.textContent='❌ '+e.message;return;}
-const iv=setInterval(async()=>{const rr=await authFetch('/api/skills/task/'+d.task_id);const dd=await rr.json();skillStatus.textContent=dd.status+' '+(dd.message||'');
-if(dd.status==='done'||dd.status==='error'){clearInterval(iv);skillResult.textContent=JSON.stringify(dd,null,2);
-const res=(dd.result&&typeof dd.result==='object')?dd.result:{};
-if(res.output_dir)skillStatus.textContent+=' 输出目录: '+res.output_dir;
-if(res.image_url){const ir=await authFetch(res.image_url);if(ir.ok){const ou=URL.createObjectURL(await ir.blob());skillResultImg.src=ou;skillResultImg.style.display='block';skillResultDl.href=ou;skillResultDl.download=res.download_name||downloadName(res.skill||skillSelect.value,d.task_id);skillResultDl.style.display='block';}}}},2000);}
+const btn=document.getElementById('skillRunBtn');btn.disabled=true;
+let d;try{d=await submitTask('/api/skills/run',body,'提交技能任务');}catch(e){if(!e.__auth_failed)skillStatus.textContent='❌ '+e.message;btn.disabled=false;return;}
+skillStatus.textContent='✅ 服务端已收到，任务 '+d.task_id.slice(0,8)+' 运行中…';
+pollTask('/api/skills',d.task_id,'skillBar','skillStatus',async(tid,result)=>{
+skillResult.textContent=JSON.stringify({status:'done',result:result},null,2);
+const res=(result&&typeof result==='object')?result:{};
+skillStatus.textContent='完成'+(res.output_dir?' 输出目录: '+res.output_dir:'');
+if(res.image_url){
+  try{
+    const ir=await authFetch(res.image_url,{timeoutMs:120000});
+    if(!ir.ok)throw new Error('HTTP '+ir.status);
+    const ou=URL.createObjectURL(await ir.blob());
+    skillResultImg.src=ou;skillResultImg.style.display='block';
+    skillResultImg.onerror=()=>{skillStatus.textContent+='（结果图显示失败，请点下载）';};
+    skillResultDl.href=ou;skillResultDl.download=res.download_name||downloadName(res.skill||skillSelect.value,tid);skillResultDl.style.display='block';
+  }catch(e){skillStatus.textContent='任务完成但结果图加载失败: '+e.message+'。输出目录: '+(res.output_dir||'见下方结果');}
+}
+btn.disabled=false;
+},(err)=>{skillStatus.textContent='❌ '+err;btn.disabled=false;});}
 </script>
 </body>
 </html>
