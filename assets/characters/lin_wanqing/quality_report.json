@@ -1,0 +1,70 @@
+{
+  "name": "lin_wanqing",
+  "trigger": "lin_wanqing",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\lin_wanqing\\input",
+  "kept": [
+    {
+      "file": "03.webp",
+      "as": "lin_wanqing_01",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 1622.5,
+      "caption": "lin_wanqing, portrait photo, 45度侧脸，侧身翻书，图书馆，深蓝连衣裙，全身",
+      "caption_source": "existing"
+    },
+    {
+      "file": "02.webp",
+      "as": "lin_wanqing_02",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 787.6,
+      "caption": "lin_wanqing, portrait photo, 正面，咖啡馆，米白针织衫，微笑，半身",
+      "caption_source": "existing"
+    },
+    {
+      "file": "05.webp",
+      "as": "lin_wanqing_03",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 781.8,
+      "caption": "lin_wanqing, portrait photo, 侧面，画架前，画室，浅灰衬衫长裤，全身",
+      "caption_source": "existing"
+    },
+    {
+      "file": "01.webp",
+      "as": "lin_wanqing_04",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 762.5,
+      "caption": "lin_wanqing, portrait photo, 正面，站立，美术馆窗边，墨绿色修身长裙，半身",
+      "caption_source": "existing"
+    },
+    {
+      "file": "04.webp",
+      "as": "lin_wanqing_05",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 443.1,
+      "caption": "lin_wanqing, portrait photo, 回眸，海边黄昏，白长裙，全身",
+      "caption_source": "existing"
+    }
+  ],
+  "rejected": [],
+  "caption_sources": {
+    "03.webp": "existing",
+    "02.webp": "existing",
+    "05.webp": "existing",
+    "01.webp": "existing",
+    "04.webp": "existing"
+  }
+}

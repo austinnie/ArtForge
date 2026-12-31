@@ -1,0 +1,37 @@
+{
+  "id": "lin_wanqing",
+  "name": "林晚晴",
+  "display_name": "林晚晴",
+  "age": 28,
+  "nationality": "中国",
+  "role": "艺术画模特 / 日常生成人物",
+  "appearance": "虚构成年女性，鹅蛋脸，眉眼温润，鼻梁挺直，唇形饱满，长直黑发垂肩，身材修长匀称，气质优雅知性",
+  "personality": "优雅知性、沉静温润，带艺术气息",
+  "outfit": "墨绿色修身长裙",
+  "scene": "美术馆窗边 / 画廊",
+  "scenes": [
+    "美术馆窗边，墨绿色修身长裙，柔和自然光",
+    "画廊长椅旁，浅色针织衫配长裙，手持画册"
+  ],
+  "trigger": "lin_wanqing",
+  "status": "template",
+  "origin": "fictional",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；虚构成年女性，鹅蛋脸，眉眼温润，鼻梁挺直，唇形饱满，长直黑发垂肩，身材修长匀称，气质优雅知性",
+  "default_outfit_zh": "墨绿色修身长裙",
+  "default_scene_zh": "美术馆窗边 / 画廊",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/lin_wanqing_01.png",
+    "references/lin_wanqing_02.png",
+    "references/lin_wanqing_03.png",
+    "references/lin_wanqing_04.png"
+  ],
+  "dataset": "dataset/10_lin_wanqing",
+  "lora_path": "",
+  "note": "只有 5 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
+  "authorized": true,
+  "lora_weight": 0.8
+}
