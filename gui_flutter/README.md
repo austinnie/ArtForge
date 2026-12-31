@@ -16,6 +16,7 @@
 | POST | `/api/heroine` | 提交生成，返回 `{"task_id","character","mode","output_dir"}` |
 | GET | `/api/heroine/task/{task_id}` | `{"status","progress","message","error","result"}`，`result.images[]` 含 `path/category/scene/outfit` |
 | GET | `/api/heroine/file/{task_id}/{idx}` | 生成图片（PNG） |
+| POST | `/api/source/match` | 按文件名在 output/assets 匹配原图，返回 `status=unique/multiple/none` 与候选 `source_path/source_rel/output_dir`；本页只显示原图目录 |
 | POST | `/api/login` | 只校验账号密码，返回 `{"ok","need_auth"}`，**不发 token** |
 | GET | `/api/health` | 健康检查（免鉴权） |
 
@@ -31,7 +32,8 @@
   "strength": 0.6,
   "scene": "",
   "outfit": "",
-  "template": "auto"
+  "template": "auto",
+  "seed": 0
 }
 ```
 
@@ -39,8 +41,17 @@
 - `mode`：`daily / painting / pose / portrait`。`manga` 不走 Web 生成，
   服务端会返回 400 并提示用 `python scripts/heroine_manga.py`。
 - `category` 空 = 随机类别；`source` = `life / preset / mix`；
-  `count` 服务端钳制 1..12；`scene` 非空 = 自定义场景；
-  `template` = `auto`（自动随机）/ 分类名 / 空（不用模板）。
+  `count` 服务端钳制 1..12；`scene` 非空 = 自定义指定场景
+  （LLM 实时生成组合、去重，失败回退预设池；视角下拉拼进 `scene`）；
+  `outfit` 非空 = 指定服装最高优先级（服装组下拉在 `outfit` 为空时展开）；
+  `template` = `auto`（自动随机）/ 分类名 / 空（不用模板，自定义时禁用）；
+  `strength` 滑杆 0.30-0.90（越低越像，自定义场景服务端上限 0.45、
+  只指定服装上限 0.50，界面显示有效值）；单人约束服务端固定
+  （只传 1 张参考图）；`seed` 0 = 每次随机。
+- 原图目录：界面可按文件名调 `/api/source/match` 或手填
+  `source_rel`/`source_path` 显示原图所在目录；但 `/api/heroine`
+  不接受 `source_*`，生成仍回人物/mode 目录。原图就地引用、
+  生成回原目录走 PWA 生图/Skills 页。
 
 ## 鉴权（curl 曾返回「需要登录」的原因）
 
