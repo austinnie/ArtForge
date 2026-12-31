@@ -4,8 +4,104 @@
   "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\liu_hanyan\\input",
   "kept": [
     {
-      "file": "01.webp",
+      "file": "03.webp",
       "as": "liu_hanyan_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 551.9,
+      "caption": "liu_hanyan, vertical portrait photo, liu_hanyan, 淡粉色古装长裙正常交领, 白花发簪古风发髻, 45度侧脸肖像, 古代庭院虚化背景, 暖金日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "02.webp",
+      "as": "liu_hanyan_02",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 556.1,
+      "caption": "liu_hanyan, vertical portrait photo, liu_hanyan, 淡粉色古装长裙正常交领, 白花发簪古风发髻, 正面半身近景看镜头, 古代市集虚化背景, 暖金日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "05.webp",
+      "as": "liu_hanyan_03",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 507.3,
+      "caption": "liu_hanyan, vertical portrait photo, liu_hanyan, 淡粉色古装长裙正常交领, 白花发簪古风发髻, 背身回眸看镜头, 古代长街虚化背景, 暖金日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "liu_hanyan_04",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 639.3,
+      "caption": "liu_hanyan, vertical portrait photo, liu_hanyan, 淡粉色古装长裙正常交领, 白花发簪古风发髻, 微笑头肩特写看镜头, 古代庭院花影虚化背景, 暖金日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "liu_hanyan_05",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 2220.7,
+      "caption": "liu_hanyan, vertical portrait photo, liu_hanyan, 淡粉色古装长裙正常交领, 白花发簪古风发髻, 江南古镇石桥水巷撑油纸伞全身, 垂柳暖金日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "liu_hanyan_06",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1211.7,
+      "caption": "liu_hanyan, vertical portrait photo, liu_hanyan, 淡粉色古装长裙正常交领, 白花发簪古风发髻, 木椅端坐双手放膝上, 古代庭院, 暖金日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "liu_hanyan_07",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 984.1,
+      "caption": "liu_hanyan, vertical portrait photo, liu_hanyan, 月白浅青色交领襦裙正常交领柳叶刺绣, 白花发簪古风发髻, 古代庭院全身站立, 暖金日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "07.webp",
+      "as": "liu_hanyan_08",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 751.0,
+      "caption": "liu_hanyan, vertical portrait photo, liu_hanyan, 淡粉色古装长裙正常交领, 白花发簪古风发髻, 石板长街行走全身, 古代市集虚化背景, 暖金日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "liu_hanyan_09",
       "size": [
         1008,
         2240
@@ -16,21 +112,64 @@
       "reference_protected": false
     }
   ],
-  "rejected": [],
+  "rejected": [
+    {
+      "file": "04.webp",
+      "reason": "近重复(同一画面)"
+    }
+  ],
   "max_images": 30,
   "references_protected": [],
   "caption_sources": {
-    "01.webp": "existing"
+    "09.webp": "existing",
+    "06.webp": "existing",
+    "08.webp": "existing",
+    "07.webp": "existing",
+    "10.webp": "existing",
+    "01.webp": "existing",
+    "02.webp": "existing",
+    "03.webp": "existing",
+    "05.webp": "existing"
   },
   "references_selection": [
     {
-      "file": "01.webp",
-      "score": -15.0,
+      "file": "03.webp",
+      "score": 64.5,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位12",
+        "补角度:45度,侧脸"
+      ]
+    },
+    {
+      "file": "02.webp",
+      "score": 52.0,
+      "reasons": [
+        "脸部/半身近景(正面,半身,近景)",
+        "清晰度百分位25",
+        "补角度:正面"
+      ]
+    },
+    {
+      "file": "05.webp",
+      "score": 17.0,
       "reasons": [
         "清晰度百分位0",
-        "全身构图降权"
+        "补角度:回眸"
+      ]
+    },
+    {
+      "file": "10.webp",
+      "score": 14.0,
+      "reasons": [
+        "脸部/半身近景(特写)",
+        "清晰度百分位50"
       ]
     }
   ],
-  "cleaned_stale": []
+  "cleaned_stale": [
+    "dataset/10_liu_hanyan/liu_hanyan_01.jpg",
+    "dataset/10_liu_hanyan/liu_hanyan_01.txt",
+    "references/liu_hanyan_01.png"
+  ]
 }
