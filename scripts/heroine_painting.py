@@ -13,6 +13,7 @@
 import argparse
 import random
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -69,16 +70,41 @@ FACE_DIRS = ["正面", "左侧脸", "右侧脸", "背影", "回眸", "低头", "
 MEDIUMS = ["油画", "水彩", "水墨", "岩彩", "蛋彩画", "粉彩", "版画", "壁画", "细密画", "海报画"]
 COMPOSITIONS = ["立轴构图", "横卷构图", "圆形构图", "半身肖像", "全身像", "特写肖像", "远景小人物"]
 
+# ---- 扩池(2026-12-31): 新流派 + 姿势扩充 ----
+SCHOOLS.update({
+    "青绿山水": ("宋代中国", "青绿山水,石青石绿,千里江山图式", "青绿色襦裙配披帛", ["江山楼阁间", "云雾山巅", "江边渡口"]),
+    "工笔重彩": ("现代中国", "工笔重彩,矿物颜料层层罩染,金线勾勒", "华丽满绣汉服", ["牡丹屏风前", "荷塘月色中", "梅花树下"]),
+    "剪纸艺术": ("中国民间", "剪纸艺术,红色镂空,对称纹样", "红色袄裙配绣花鞋", ["喜鹊登梅纹样中", "窗花边框内", "灯笼纹样间"]),
+    "刺绣画": ("苏州中国", "苏绣风格,丝线光泽,细腻针脚", "素色旗袍配披肩", ["绣绷花鸟间", "江南园林", "太湖石旁"]),
+    "彩铅插画": ("现代", "彩色铅笔插画,柔和排线,绘本风", "碎花连衣裙", ["绘本小镇街道", "树屋旁", "花田小路"]),
+    "数字绘画": ("现代", "数字绘画,厚涂,电影级光影", "现代修身长裙", ["未来都市天台", "星空观测站", "霓虹雨巷"]),
+    "新艺术": ("19世纪捷克", "新艺术运动,穆夏式曲线花卉边框", "流苏长裙配花冠", ["花卉圆形边框中", "藤蔓拱门下", "剧院海报构图"]),
+    "水彩写生": ("现代欧洲", "透明水彩写生,湿画法晕染,留白", "白色连衣裙配草帽", ["海边小镇", "薰衣草田", "运河桥上"]),
+})
+POSES.extend(["回身扬袖", "临窗梳妆", "采莲归来", "踏雪寻梅", "倚栏听雨", "举伞回眸",
+              "抚琴抬眼", "提灯夜行", "凭窗望月", "花间小憩睁眼"])
+# 媒介与流派一致性: 水墨系不用油画,油画系不用水墨
+_MEDIUM_BY_KEYWORD = [
+    (("水墨", "禅画", "元代"), ["水墨", "水彩"]),
+    (("浮世绘", "年画", "剪纸", "波普"), ["版画", "海报画"]),
+    (("敦煌", "拜占庭", "壁画"), ["壁画", "岩彩"]),
+    (("细密画", "工笔", "日本画", "大和绘", "青绿"), ["岩彩", "细密画", "水彩"]),
+    (("文艺复兴", "巴洛克", "洛可可", "新古典", "印象", "野兽", "立体", "超现实"), ["油画", "蛋彩画"]),
+]
 
-def pick_painting(rng, school="", era=""):
+
+def pick_painting(rng, school="", era="", avoid_schools=None):
     names = list(SCHOOLS)
     if school:
         names = [n for n in names if school in n] or names
     if era:
         names = [n for n in names if era in SCHOOLS[n][0]] or names
-    name = rng.choice(names)
+    fresh = [n for n in names if n not in set(avoid_schools or [])]
+    name = rng.choice(fresh or names)
     era_region, style, costume, scenes = SCHOOLS[name]
-    scene = (f"{era_region}绘画作品:{style},{rng.choice(MEDIUMS)},"
+    mediums = next((m for keys, m in _MEDIUM_BY_KEYWORD
+                    if any(k in name for k in keys)), MEDIUMS)
+    scene = (f"{era_region}绘画作品:{style},{rng.choice(mediums)},"
              f"{rng.choice(COMPOSITIONS)},她在{rng.choice(scenes)},"
              f"{rng.choice(POSES)},{rng.choice(FACE_DIRS)},画中人物是参考图中的同一个女人,保留她的面部特征")
     return name, scene, costume
@@ -93,6 +119,7 @@ def main():
     ap.add_argument("--character", default="heroine",
                     help="人物: heroine(默认女主) / 人物包名如 linxiaoman / none(不锁人物)")
     ap.add_argument("--list-characters", action="store_true", help="列出可用人物后退出")
+    ap.add_argument("--seed", type=int, default=0, help="0=每次随机(避开近期流派);指定数值可复现")
     ap.add_argument("--dry-run", action="store_true", help="只打印 prompt/参考图,不生图")
     args = ap.parse_args()
 
@@ -111,14 +138,21 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     print(f"输出目录: {out}")
     gen = None if args.dry_run else ImageGenerator({"output_dir": str(out)})
-    rng = random.Random()
+    seed = args.seed or (time.time_ns() % 2_000_000_000)
+    rng = random.Random(seed); print(f"seed={seed}")
+    from scene_history import load_history, save_history
+    history_path = out.parent / ".scene_history.json"
+    history = load_history(history_path)
+    avoid_schools = {k.split("|")[1] for k in history if k.startswith("painting|")}
 
     picks, seen = [], set()
     while len(picks) < args.count:
-        item = pick_painting(rng, args.school, args.era)
+        item = pick_painting(rng, args.school, args.era, avoid_schools=avoid_schools | seen)
         if item[0] not in seen or args.school:
             seen.add(item[0])
             picks.append(item)
+    if picks and not args.dry_run:
+        save_history(history_path, history + [f"painting|{n}" for n, _s, _c in picks])
     for name, scene, costume in picks:
         if profile.is_none:
             scene = scene.replace("画中人物是参考图中的同一个女人,保留她的面部特征",
