@@ -109,7 +109,7 @@
       "sharpness": 1604.8,
       "caption": "heroine, portrait photo, 45度侧脸，站立，夜间河边祭典，浅蓝碎花浴衣配深蓝腰带，平静看镜头，半身",
       "caption_source": "existing",
-      "reference_protected": false
+      "reference_protected": true
     },
     {
       "file": "img2img_140_20261227_233049.png",
@@ -121,7 +121,7 @@
       "sharpness": 441.9,
       "caption": "heroine, portrait photo, 正面，坐姿托腮，咖啡馆，米白针织衫，平静看镜头，半身",
       "caption_source": "existing",
-      "reference_protected": false
+      "reference_protected": true
     },
     {
       "file": "img2img_26_20261230_022307.png",
@@ -133,23 +133,11 @@
       "sharpness": 678.3,
       "caption": "heroine, portrait photo, 正面，坐姿手持饮品，泳池边躺椅，深红连体泳衣，平静看镜头，半身",
       "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "日常_坐椅交腿.png",
-      "as": "heroine_12",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 384.0,
-      "caption": "heroine, portrait photo, 正面，坐姿托腮，室内，黑色短袖T恤配长裤，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
+      "reference_protected": true
     },
     {
       "file": "02_face_yoga.png",
-      "as": "heroine_13",
+      "as": "heroine_12",
       "size": [
         917,
         2048
@@ -160,284 +148,8 @@
       "reference_protected": false
     },
     {
-      "file": "img2img_144_20261228_105103.png",
-      "as": "heroine_14",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 566.6,
-      "caption": "heroine, portrait photo, 背面回眸，站立抬手扶窗，室内靠窗，浅米色碎花裙，平静侧视，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "img2img_41_20261231_103136.png",
-      "as": "heroine_15",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 427.1,
-      "caption": "heroine, portrait photo, 正面，坐姿，室内靠窗，浅色针织衫配长裙，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "img2img_162_20261228_105705.png",
-      "as": "heroine_16",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 383.2,
-      "caption": "heroine, portrait photo, 正面，坐姿，室内，粉色格纹针织开衫配蓝裙，微笑看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "media-generation-0-cea91db4-0d9e-420d-a7c3-e24fbb27244b.png",
-      "as": "heroine_17",
-      "size": [
-        1152,
-        2048
-      ],
-      "sharpness": 380.5,
-      "caption": "heroine, vertical portrait photo, 侧面，站立，公园草地，酒红色背心配紧身裤，平静，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "日常_撑伞回头.png",
-      "as": "heroine_18",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 289.6,
-      "caption": "heroine, portrait photo, 侧面，站立，室内，黑色短袖T恤配黑裤，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "img2img_156_20261228_105517.png",
-      "as": "heroine_19",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 509.6,
-      "caption": "heroine, portrait photo, 45度侧脸，坐姿手持抱枕，室内卧室，红色针织衫配白色长裤，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "日常_站立回眸.png",
-      "as": "heroine_20",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 231.3,
-      "caption": "heroine, portrait photo, 45度侧脸，站立手抬脸侧，室内，浅蓝背心配短裤，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "舞蹈_芭蕾阿拉贝斯克.png",
-      "as": "heroine_21",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 195.3,
-      "caption": "heroine, portrait photo, 正面，站立舞蹈姿态，室内灰底棚拍，浅蓝背心紧身裤，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "img2img_07_20261227_130327.png",
-      "as": "heroine_22",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 385.0,
-      "caption": "heroine, portrait photo, 45度侧脸，坐姿，古镇街道，白色花纹和服，平静，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "生活_骑行回头.png",
-      "as": "heroine_23",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 401.9,
-      "caption": "heroine, portrait photo, 45度侧脸，手持车把骑行，室内，黑色短袖T恤，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "img2img_60_20261228_004218.png",
-      "as": "heroine_24",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 322.9,
-      "caption": "heroine, portrait photo, 45度侧脸，骑行手持车把，海边道路，红吊带裙配卡其帽，微笑看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "img2img_56_20261227_145448.png",
-      "as": "heroine_25",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 285.4,
-      "caption": "heroine, portrait photo, 背面回眸，坐姿，海边，黑裙系浅色丝巾，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "img2img_49_20261227_133152.png",
-      "as": "heroine_26",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 193.3,
-      "caption": "heroine, portrait photo, 45度侧脸，坐姿，室内，红色短袖针织衫，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "img2img_02_20261230_020640.png",
-      "as": "heroine_27",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 172.3,
-      "caption": "heroine, portrait photo, 45度侧脸，坐姿，海边，白色吊带纱裙，微笑看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "瑜伽_坐姿扭转.png",
-      "as": "heroine_28",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 183.8,
-      "caption": "heroine, portrait photo, 45度侧脸，坐姿手放腿上，灰色室内背景，浅蓝运动背心紧身裤，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "img2img_97_20261228_100147.png",
-      "as": "heroine_29",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 973.2,
-      "caption": "heroine, portrait photo, 正面，坐于泳池边，户外泳池樱花树下，黑色连体泳衣，微笑看镜头，全身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "职场_白板讲解.png",
-      "as": "heroine_30",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 442.2,
-      "caption": "heroine, portrait photo, 45度侧脸，站立手持笔，室内白板前，黑色短袖配黑裤，平静看镜头，全身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "生活_抚琴侧坐.png",
-      "as": "heroine_31",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 832.0,
-      "caption": "heroine, portrait photo, 45度侧脸，抚琴，室内灰背景，黑色短袖T恤，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "舞蹈_扇子舞.png",
-      "as": "heroine_32",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 533.5,
-      "caption": "heroine, portrait photo, 45度侧脸，站立手持折扇，灰色背景室内，黑色短袖配黑长裙，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "舞蹈_爵士舞定格.png",
-      "as": "heroine_33",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 511.1,
-      "caption": "heroine, portrait photo, 正面，站立双手叉腰，纯色背景室内，黑色短袖T恤，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "日常_蹲下系鞋带.png",
-      "as": "heroine_34",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 488.0,
-      "caption": "heroine, portrait photo, 正面，蹲姿，室内灰色背景，黑色短袖T恤配黑长裤，平静看镜头，全身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "运动_滑板滑行.png",
-      "as": "heroine_35",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 474.1,
-      "caption": "heroine, portrait photo, 45度侧脸，站立滑板，室内灰背景，黑短袖配黑长裤，平静看镜头，全身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "生活_插花侧坐.png",
-      "as": "heroine_36",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 438.4,
-      "caption": "heroine, portrait photo, 45度侧脸，坐姿手持花枝，室内纯色背景，黑色短袖T恤黑裤，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
       "file": "生活_临水照影.png",
-      "as": "heroine_37",
+      "as": "heroine_13",
       "size": [
         1024,
         1024
@@ -445,23 +157,23 @@
       "sharpness": 396.9,
       "caption": "heroine, portrait photo, 45度侧脸，蹲姿伸手触水，水边浅水区域，黑色短袖配黑长裤，平静看镜头，全身",
       "caption_source": "existing",
-      "reference_protected": false
+      "reference_protected": true
     },
     {
-      "file": "动态_荡秋千.png",
-      "as": "heroine_38",
+      "file": "动态_踢腿.png",
+      "as": "heroine_14",
       "size": [
         1024,
         1024
       ],
-      "sharpness": 392.3,
-      "caption": "heroine, portrait photo, 正面，坐姿，灰色纯色背景，黑色短袖配黑长裤，平静看镜头，全身",
+      "sharpness": 116.5,
+      "caption": "heroine, portrait photo, 正面，站立，室内，浅蓝色运动套装，平静看镜头，全身",
       "caption_source": "existing",
-      "reference_protected": false
+      "reference_protected": true
     },
     {
       "file": "动态_跪坐.png",
-      "as": "heroine_39",
+      "as": "heroine_15",
       "size": [
         1024,
         1024
@@ -469,23 +181,23 @@
       "sharpness": 387.5,
       "caption": "heroine, portrait photo, 45度侧脸，跪坐，室内，黑色短袖T恤配长裤，平静看镜头，全身",
       "caption_source": "existing",
-      "reference_protected": false
+      "reference_protected": true
     },
     {
-      "file": "生活_捧花回眸.png",
-      "as": "heroine_40",
+      "file": "季节_海边踏浪.png",
+      "as": "heroine_16",
       "size": [
         1024,
         1024
       ],
-      "sharpness": 380.3,
-      "caption": "heroine, portrait photo, 45度侧脸，站立手持花束，室内灰色背景，浅蓝色背心配短裤，微笑看镜头，半身",
+      "sharpness": 220.2,
+      "caption": "heroine, portrait photo, 正面，站立双手合十，海边沙滩，浅蓝背心紧身裤，平静看镜头，全身",
       "caption_source": "existing",
-      "reference_protected": false
+      "reference_protected": true
     },
     {
       "file": "动态_转圈裙摆.png",
-      "as": "heroine_41",
+      "as": "heroine_17",
       "size": [
         1024,
         1024
@@ -493,11 +205,11 @@
       "sharpness": 299.6,
       "caption": "heroine, portrait photo, 45度侧脸，站立，室内，黑色短袖T恤配黑色短裙，平静，全身",
       "caption_source": "existing",
-      "reference_protected": false
+      "reference_protected": true
     },
     {
       "file": "运动_攀岩.png",
-      "as": "heroine_42",
+      "as": "heroine_18",
       "size": [
         1024,
         1024
@@ -505,19 +217,307 @@
       "sharpness": 297.6,
       "caption": "heroine, portrait photo, 45度侧脸，攀爬攀岩墙，室内攀岩墙，黑色短袖配长裤，平静看镜头，全身",
       "caption_source": "existing",
-      "reference_protected": false
+      "reference_protected": true
     },
     {
-      "file": "动态_爬楼梯回头.png",
+      "file": "瑜伽_鸽子式.png",
+      "as": "heroine_19",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 213.4,
+      "caption": "heroine, portrait photo, 45度侧脸，盘坐，室内，浅蓝运动套装，平静看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "瑜伽_下犬式.png",
+      "as": "heroine_20",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 171.5,
+      "caption": "heroine, portrait photo, 侧面，双手撑地瑜伽拱桥式，灰色室内影棚背景，浅蓝运动内衣配紧身裤，平静，全身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "日常_坐椅交腿.png",
+      "as": "heroine_21",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 384.0,
+      "caption": "heroine, portrait photo, 正面，坐姿托腮，室内，黑色短袖T恤配长裤，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "img2img_144_20261228_105103.png",
+      "as": "heroine_22",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 566.6,
+      "caption": "heroine, portrait photo, 背面回眸，站立抬手扶窗，室内靠窗，浅米色碎花裙，平静侧视，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "img2img_41_20261231_103136.png",
+      "as": "heroine_23",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 427.1,
+      "caption": "heroine, portrait photo, 正面，坐姿，室内靠窗，浅色针织衫配长裙，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "img2img_162_20261228_105705.png",
+      "as": "heroine_24",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 383.2,
+      "caption": "heroine, portrait photo, 正面，坐姿，室内，粉色格纹针织开衫配蓝裙，微笑看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "media-generation-0-cea91db4-0d9e-420d-a7c3-e24fbb27244b.png",
+      "as": "heroine_25",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 380.5,
+      "caption": "heroine, vertical portrait photo, 侧面，站立，公园草地，酒红色背心配紧身裤，平静，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "日常_撑伞回头.png",
+      "as": "heroine_26",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 289.6,
+      "caption": "heroine, portrait photo, 侧面，站立，室内，黑色短袖T恤配黑裤，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "img2img_156_20261228_105517.png",
+      "as": "heroine_27",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 509.6,
+      "caption": "heroine, portrait photo, 45度侧脸，坐姿手持抱枕，室内卧室，红色针织衫配白色长裤，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "日常_站立回眸.png",
+      "as": "heroine_28",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 231.3,
+      "caption": "heroine, portrait photo, 45度侧脸，站立手抬脸侧，室内，浅蓝背心配短裤，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "舞蹈_芭蕾阿拉贝斯克.png",
+      "as": "heroine_29",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 195.3,
+      "caption": "heroine, portrait photo, 正面，站立舞蹈姿态，室内灰底棚拍，浅蓝背心紧身裤，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "img2img_07_20261227_130327.png",
+      "as": "heroine_30",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 385.0,
+      "caption": "heroine, portrait photo, 45度侧脸，坐姿，古镇街道，白色花纹和服，平静，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "生活_骑行回头.png",
+      "as": "heroine_31",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 401.9,
+      "caption": "heroine, portrait photo, 45度侧脸，手持车把骑行，室内，黑色短袖T恤，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "img2img_60_20261228_004218.png",
+      "as": "heroine_32",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 322.9,
+      "caption": "heroine, portrait photo, 45度侧脸，骑行手持车把，海边道路，红吊带裙配卡其帽，微笑看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "img2img_56_20261227_145448.png",
+      "as": "heroine_33",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 285.4,
+      "caption": "heroine, portrait photo, 背面回眸，坐姿，海边，黑裙系浅色丝巾，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "img2img_49_20261227_133152.png",
+      "as": "heroine_34",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 193.3,
+      "caption": "heroine, portrait photo, 45度侧脸，坐姿，室内，红色短袖针织衫，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "img2img_02_20261230_020640.png",
+      "as": "heroine_35",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 172.3,
+      "caption": "heroine, portrait photo, 45度侧脸，坐姿，海边，白色吊带纱裙，微笑看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "瑜伽_坐姿扭转.png",
+      "as": "heroine_36",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 183.8,
+      "caption": "heroine, portrait photo, 45度侧脸，坐姿手放腿上，灰色室内背景，浅蓝运动背心紧身裤，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "img2img_97_20261228_100147.png",
+      "as": "heroine_37",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 973.2,
+      "caption": "heroine, portrait photo, 正面，坐于泳池边，户外泳池樱花树下，黑色连体泳衣，微笑看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "职场_白板讲解.png",
+      "as": "heroine_38",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 442.2,
+      "caption": "heroine, portrait photo, 45度侧脸，站立手持笔，室内白板前，黑色短袖配黑裤，平静看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "日常_伸懒腰.png",
+      "as": "heroine_39",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 182.0,
+      "caption": "heroine, portrait photo, 正面，站立双臂上举，室内纯色背景，浅蓝色运动背心，闭眼微笑，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "舞蹈_爵士舞定格.png",
+      "as": "heroine_40",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 511.1,
+      "caption": "heroine, portrait photo, 正面，站立双手叉腰，纯色背景室内，黑色短袖T恤，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "生活_抚琴侧坐.png",
+      "as": "heroine_41",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 832.0,
+      "caption": "heroine, portrait photo, 45度侧脸，抚琴，室内灰背景，黑色短袖T恤，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "生活_撒花瓣.png",
+      "as": "heroine_42",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 221.8,
+      "caption": "heroine, portrait photo, 正面，站立双手抛花瓣，灰色背景室内，浅蓝背心配紧身裤，微笑看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "生活_插花侧坐.png",
       "as": "heroine_43",
       "size": [
         1024,
         1024
       ],
-      "sharpness": 279.1,
-      "caption": "heroine, portrait photo, 45度侧脸，站立，室内纯色背景，黑色短袖T恤配长裤，平静看镜头，全身",
+      "sharpness": 438.4,
+      "caption": "heroine, portrait photo, 45度侧脸，坐姿手持花枝，室内纯色背景，黑色短袖T恤黑裤，平静看镜头，半身",
       "caption_source": "existing",
-      "reference_protected": false
+      "reference_protected": true
     },
     {
       "file": "瑜伽_冥想坐姿.png",
@@ -529,11 +529,107 @@
       "sharpness": 247.3,
       "caption": "heroine, portrait photo, 正面，盘腿坐双手结印，室内灰色背景，浅蓝背心配同色裤，闭眼平静，半身",
       "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "日常_蹲下系鞋带.png",
+      "as": "heroine_45",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 488.0,
+      "caption": "heroine, portrait photo, 正面，蹲姿，室内灰色背景，黑色短袖T恤配黑长裤，平静看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "生活_捧花回眸.png",
+      "as": "heroine_46",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 380.3,
+      "caption": "heroine, portrait photo, 45度侧脸，站立手持花束，室内灰色背景，浅蓝色背心配短裤，微笑看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "瑜伽_战士二式.png",
+      "as": "heroine_47",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 166.5,
+      "caption": "heroine, portrait photo, 正面，站立双臂平展，纯色背景，浅蓝运动背心紧身裤，平静，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "舞蹈_扇子舞.png",
+      "as": "heroine_48",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 533.5,
+      "caption": "heroine, portrait photo, 45度侧脸，站立手持折扇，灰色背景室内，黑色短袖配黑长裙，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "舞蹈_水袖扬起.png",
+      "as": "heroine_49",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 216.6,
+      "caption": "heroine, portrait photo, 45度侧脸，站立双臂前伸，室内灰背景，浅蓝吊带背心短裤，平静看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "动态_荡秋千.png",
+      "as": "heroine_50",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 392.3,
+      "caption": "heroine, portrait photo, 正面，坐姿，灰色纯色背景，黑色短袖配黑长裤，平静看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "运动_滑板滑行.png",
+      "as": "heroine_51",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 474.1,
+      "caption": "heroine, portrait photo, 45度侧脸，站立滑板，室内灰背景，黑短袖配黑长裤，平静看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "动态_爬楼梯回头.png",
+      "as": "heroine_52",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 279.1,
+      "caption": "heroine, portrait photo, 45度侧脸，站立，室内纯色背景，黑色短袖T恤配长裤，平静看镜头，全身",
+      "caption_source": "existing",
       "reference_protected": false
     },
     {
       "file": "动态_跳跃腾空.png",
-      "as": "heroine_45",
+      "as": "heroine_53",
       "size": [
         1024,
         1024
@@ -544,56 +640,8 @@
       "reference_protected": false
     },
     {
-      "file": "生活_撒花瓣.png",
-      "as": "heroine_46",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 221.8,
-      "caption": "heroine, portrait photo, 正面，站立双手抛花瓣，灰色背景室内，浅蓝背心配紧身裤，微笑看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "季节_海边踏浪.png",
-      "as": "heroine_47",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 220.2,
-      "caption": "heroine, portrait photo, 正面，站立双手合十，海边沙滩，浅蓝背心紧身裤，平静看镜头，全身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "舞蹈_水袖扬起.png",
-      "as": "heroine_48",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 216.6,
-      "caption": "heroine, portrait photo, 45度侧脸，站立双臂前伸，室内灰背景，浅蓝吊带背心短裤，平静看镜头，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "瑜伽_鸽子式.png",
-      "as": "heroine_49",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 213.4,
-      "caption": "heroine, portrait photo, 45度侧脸，盘坐，室内，浅蓝运动套装，平静看镜头，全身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
       "file": "瑜伽_猫牛式.png",
-      "as": "heroine_50",
+      "as": "heroine_54",
       "size": [
         1024,
         1024
@@ -605,7 +653,7 @@
     },
     {
       "file": "瑜伽_树式.png",
-      "as": "heroine_51",
+      "as": "heroine_55",
       "size": [
         1024,
         1024
@@ -617,7 +665,7 @@
     },
     {
       "file": "瑜伽_侧板式.png",
-      "as": "heroine_52",
+      "as": "heroine_56",
       "size": [
         1024,
         1024
@@ -629,7 +677,7 @@
     },
     {
       "file": "运动_拳击出拳.png",
-      "as": "heroine_53",
+      "as": "heroine_57",
       "size": [
         1024,
         1024
@@ -640,44 +688,8 @@
       "reference_protected": false
     },
     {
-      "file": "日常_伸懒腰.png",
-      "as": "heroine_54",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 182.0,
-      "caption": "heroine, portrait photo, 正面，站立双臂上举，室内纯色背景，浅蓝色运动背心，闭眼微笑，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "瑜伽_下犬式.png",
-      "as": "heroine_55",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 171.5,
-      "caption": "heroine, portrait photo, 侧面，双手撑地瑜伽拱桥式，灰色室内影棚背景，浅蓝运动内衣配紧身裤，平静，全身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "瑜伽_战士二式.png",
-      "as": "heroine_56",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 166.5,
-      "caption": "heroine, portrait photo, 正面，站立双臂平展，纯色背景，浅蓝运动背心紧身裤，平静，半身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
       "file": "动态_侧躺.png",
-      "as": "heroine_57",
+      "as": "heroine_58",
       "size": [
         1024,
         1024
@@ -689,25 +701,13 @@
     },
     {
       "file": "动态_下腰.png",
-      "as": "heroine_58",
+      "as": "heroine_59",
       "size": [
         1024,
         1024
       ],
       "sharpness": 128.6,
       "caption": "heroine, portrait photo, 侧面，站立侧弯腰，室内灰背景，浅蓝吊带配紧身裤，平静看镜头，全身",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
-      "file": "动态_踢腿.png",
-      "as": "heroine_59",
-      "size": [
-        1024,
-        1024
-      ],
-      "sharpness": 116.5,
-      "caption": "heroine, portrait photo, 正面，站立，室内，浅蓝色运动套装，平静看镜头，全身",
       "caption_source": "existing",
       "reference_protected": false
     },
@@ -811,7 +811,48 @@
     "06_office_1_window.png",
     "07_office_2_desk.png",
     "08_office_3_corridor.png",
-    "09_office_4_meeting.png"
+    "09_office_4_meeting.png",
+    "img2img_24_20261228_001748.png",
+    "img2img_140_20261227_233049.png",
+    "img2img_26_20261230_022307.png",
+    "生活_临水照影.png",
+    "动态_踢腿.png",
+    "动态_跪坐.png",
+    "季节_海边踏浪.png",
+    "动态_转圈裙摆.png",
+    "运动_攀岩.png",
+    "瑜伽_鸽子式.png",
+    "瑜伽_下犬式.png",
+    "日常_坐椅交腿.png",
+    "img2img_144_20261228_105103.png",
+    "img2img_41_20261231_103136.png",
+    "img2img_162_20261228_105705.png",
+    "media-generation-0-cea91db4-0d9e-420d-a7c3-e24fbb27244b.png",
+    "日常_撑伞回头.png",
+    "img2img_156_20261228_105517.png",
+    "日常_站立回眸.png",
+    "舞蹈_芭蕾阿拉贝斯克.png",
+    "img2img_07_20261227_130327.png",
+    "生活_骑行回头.png",
+    "img2img_60_20261228_004218.png",
+    "img2img_56_20261227_145448.png",
+    "img2img_49_20261227_133152.png",
+    "img2img_02_20261230_020640.png",
+    "瑜伽_坐姿扭转.png",
+    "img2img_97_20261228_100147.png",
+    "职场_白板讲解.png",
+    "日常_伸懒腰.png",
+    "舞蹈_爵士舞定格.png",
+    "生活_抚琴侧坐.png",
+    "生活_撒花瓣.png",
+    "生活_插花侧坐.png",
+    "瑜伽_冥想坐姿.png",
+    "日常_蹲下系鞋带.png",
+    "生活_捧花回眸.png",
+    "瑜伽_战士二式.png",
+    "舞蹈_扇子舞.png",
+    "舞蹈_水袖扬起.png",
+    "动态_荡秋千.png"
   ],
   "caption_sources": {
     "01_face_standard.png": "existing",
@@ -823,56 +864,56 @@
     "08_office_3_corridor.png": "existing",
     "09_office_4_meeting.png": "existing",
     "img2img_24_20261228_001748.png": "existing",
-    "img2img_97_20261228_100147.png": "existing",
-    "生活_抚琴侧坐.png": "existing",
-    "img2img_26_20261230_022307.png": "existing",
-    "img2img_144_20261228_105103.png": "existing",
-    "舞蹈_扇子舞.png": "existing",
-    "舞蹈_爵士舞定格.png": "existing",
-    "img2img_156_20261228_105517.png": "existing",
-    "日常_蹲下系鞋带.png": "existing",
-    "运动_滑板滑行.png": "existing",
-    "职场_白板讲解.png": "existing",
     "img2img_140_20261227_233049.png": "existing",
-    "生活_插花侧坐.png": "existing",
-    "img2img_41_20261231_103136.png": "existing",
-    "生活_骑行回头.png": "existing",
+    "img2img_26_20261230_022307.png": "existing",
     "生活_临水照影.png": "existing",
-    "动态_荡秋千.png": "existing",
+    "动态_踢腿.png": "existing",
     "动态_跪坐.png": "existing",
-    "img2img_07_20261227_130327.png": "existing",
-    "日常_坐椅交腿.png": "existing",
-    "img2img_162_20261228_105705.png": "existing",
-    "media-generation-0-cea91db4-0d9e-420d-a7c3-e24fbb27244b.png": "existing",
-    "生活_捧花回眸.png": "existing",
-    "img2img_60_20261228_004218.png": "existing",
+    "季节_海边踏浪.png": "existing",
     "动态_转圈裙摆.png": "existing",
     "运动_攀岩.png": "existing",
+    "瑜伽_鸽子式.png": "existing",
+    "瑜伽_下犬式.png": "existing",
+    "日常_坐椅交腿.png": "existing",
+    "img2img_144_20261228_105103.png": "existing",
+    "img2img_41_20261231_103136.png": "existing",
+    "img2img_162_20261228_105705.png": "existing",
+    "media-generation-0-cea91db4-0d9e-420d-a7c3-e24fbb27244b.png": "existing",
     "日常_撑伞回头.png": "existing",
+    "img2img_156_20261228_105517.png": "existing",
+    "日常_站立回眸.png": "existing",
+    "舞蹈_芭蕾阿拉贝斯克.png": "existing",
+    "img2img_07_20261227_130327.png": "existing",
+    "生活_骑行回头.png": "existing",
+    "img2img_60_20261228_004218.png": "existing",
     "img2img_56_20261227_145448.png": "existing",
+    "img2img_49_20261227_133152.png": "existing",
+    "img2img_02_20261230_020640.png": "existing",
+    "瑜伽_坐姿扭转.png": "existing",
+    "img2img_97_20261228_100147.png": "existing",
+    "职场_白板讲解.png": "existing",
+    "日常_伸懒腰.png": "existing",
+    "舞蹈_爵士舞定格.png": "existing",
+    "生活_抚琴侧坐.png": "existing",
+    "生活_撒花瓣.png": "existing",
+    "生活_插花侧坐.png": "existing",
+    "瑜伽_冥想坐姿.png": "existing",
+    "日常_蹲下系鞋带.png": "existing",
+    "生活_捧花回眸.png": "existing",
+    "瑜伽_战士二式.png": "existing",
+    "舞蹈_扇子舞.png": "existing",
+    "舞蹈_水袖扬起.png": "existing",
+    "动态_荡秋千.png": "existing",
+    "运动_滑板滑行.png": "existing",
     "02_face_yoga.png": "existing",
     "动态_爬楼梯回头.png": "existing",
-    "瑜伽_冥想坐姿.png": "existing",
-    "日常_站立回眸.png": "existing",
     "动态_跳跃腾空.png": "existing",
-    "生活_撒花瓣.png": "existing",
-    "季节_海边踏浪.png": "existing",
-    "舞蹈_水袖扬起.png": "existing",
-    "瑜伽_鸽子式.png": "existing",
     "瑜伽_猫牛式.png": "existing",
     "瑜伽_树式.png": "existing",
-    "舞蹈_芭蕾阿拉贝斯克.png": "existing",
     "瑜伽_侧板式.png": "existing",
-    "img2img_49_20261227_133152.png": "existing",
     "运动_拳击出拳.png": "existing",
-    "瑜伽_坐姿扭转.png": "existing",
-    "日常_伸懒腰.png": "existing",
-    "img2img_02_20261230_020640.png": "existing",
-    "瑜伽_下犬式.png": "existing",
-    "瑜伽_战士二式.png": "existing",
     "动态_侧躺.png": "existing",
     "动态_下腰.png": "existing",
-    "动态_踢腿.png": "existing",
     "季节_樱花下仰头.png": "existing",
     "季节_雨中伸手.png": "existing"
   },
@@ -889,7 +930,7 @@
     },
     {
       "file": "03_face_kimono.png",
-      "score": 833.7,
+      "score": 933.7,
       "reasons": [
         "已有profile references优先保留",
         "脸部/半身近景(face,肖像)",
@@ -898,7 +939,7 @@
     },
     {
       "file": "04_angle_bench_turn.png",
-      "score": 740.7,
+      "score": 840.7,
       "reasons": [
         "已有profile references优先保留",
         "清晰度百分位78",
@@ -907,7 +948,7 @@
     },
     {
       "file": "05_angle_office.png",
-      "score": 618.3,
+      "score": 718.3,
       "reasons": [
         "已有profile references优先保留",
         "清晰度百分位91"
@@ -915,7 +956,7 @@
     },
     {
       "file": "06_office_1_window.png",
-      "score": 494.0,
+      "score": 594.0,
       "reasons": [
         "已有profile references优先保留",
         "清晰度百分位85",
@@ -924,7 +965,7 @@
     },
     {
       "file": "07_office_2_desk.png",
-      "score": 408.7,
+      "score": 508.7,
       "reasons": [
         "已有profile references优先保留",
         "清晰度百分位83"
@@ -932,7 +973,7 @@
     },
     {
       "file": "08_office_3_corridor.png",
-      "score": 311.0,
+      "score": 411.0,
       "reasons": [
         "已有profile references优先保留",
         "清晰度百分位95"
@@ -940,7 +981,7 @@
     },
     {
       "file": "09_office_4_meeting.png",
-      "score": 217.7,
+      "score": 317.7,
       "reasons": [
         "已有profile references优先保留",
         "清晰度百分位88"
@@ -948,8 +989,9 @@
     },
     {
       "file": "img2img_24_20261228_001748.png",
-      "score": 82.0,
+      "score": 282.0,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(半身)",
         "清晰度百分位100",
         "补角度:45度,侧脸"
@@ -957,8 +999,9 @@
     },
     {
       "file": "img2img_140_20261227_233049.png",
-      "score": 44.0,
+      "score": 144.0,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(正面,半身,托腮)",
         "清晰度百分位70"
       ]
@@ -967,16 +1010,9 @@
       "file": "img2img_26_20261230_022307.png",
       "score": 42.7,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(正面,半身)",
         "清晰度百分位93"
-      ]
-    },
-    {
-      "file": "日常_坐椅交腿.png",
-      "score": 41.3,
-      "reasons": [
-        "脸部/半身近景(正面,半身,托腮)",
-        "清晰度百分位56"
       ]
     },
     {
@@ -988,65 +1024,164 @@
       ]
     },
     {
-      "file": "img2img_144_20261228_105103.png",
-      "score": 30.0,
+      "file": "生活_临水照影.png",
+      "score": -212.3,
       "reasons": [
+        "已有profile references优先保留",
+        "清晰度百分位63",
+        "全身构图降权",
+        "姿态库图降权"
+      ]
+    },
+    {
+      "file": "动态_踢腿.png",
+      "score": -312.3,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(正面)",
+        "清晰度百分位3",
+        "全身构图降权",
+        "姿态库图降权"
+      ]
+    },
+    {
+      "file": "动态_跪坐.png",
+      "score": -413.0,
+      "reasons": [
+        "已有profile references优先保留",
+        "清晰度百分位60",
+        "全身构图降权",
+        "姿态库图降权"
+      ]
+    },
+    {
+      "file": "季节_海边踏浪.png",
+      "score": -515.0,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(正面)",
+        "清晰度百分位30",
+        "全身构图降权",
+        "姿态库图降权"
+      ]
+    },
+    {
+      "file": "动态_转圈裙摆.png",
+      "score": -615.7,
+      "reasons": [
+        "已有profile references优先保留",
+        "清晰度百分位46",
+        "全身构图降权",
+        "姿态库图降权"
+      ]
+    },
+    {
+      "file": "运动_攀岩.png",
+      "score": -716.0,
+      "reasons": [
+        "已有profile references优先保留",
+        "清晰度百分位45",
+        "全身构图降权",
+        "姿态库图降权"
+      ]
+    },
+    {
+      "file": "瑜伽_鸽子式.png",
+      "score": -819.7,
+      "reasons": [
+        "已有profile references优先保留",
+        "清晰度百分位26",
+        "全身构图降权",
+        "姿态库图降权"
+      ]
+    },
+    {
+      "file": "瑜伽_下犬式.png",
+      "score": -931.0,
+      "reasons": [
+        "已有profile references优先保留",
+        "清晰度百分位10",
+        "全身构图降权",
+        "姿态库图降权"
+      ]
+    },
+    {
+      "file": "日常_坐椅交腿.png",
+      "score": -958.7,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(正面,半身,托腮)",
+        "清晰度百分位56"
+      ]
+    },
+    {
+      "file": "img2img_144_20261228_105103.png",
+      "score": -1070.0,
+      "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(半身)",
         "清晰度百分位90"
       ]
     },
     {
       "file": "img2img_41_20261231_103136.png",
-      "score": 29.3,
+      "score": -1170.7,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(正面,半身)",
         "清晰度百分位66"
       ]
     },
     {
       "file": "img2img_162_20261228_105705.png",
-      "score": 27.0,
+      "score": -1273.0,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(正面,半身)",
         "清晰度百分位55"
       ]
     },
     {
       "file": "media-generation-0-cea91db4-0d9e-420d-a7c3-e24fbb27244b.png",
-      "score": 22.7,
+      "score": -1377.3,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(半身)",
         "清晰度百分位53"
       ]
     },
     {
       "file": "日常_撑伞回头.png",
-      "score": 20.7,
+      "score": -1479.3,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(半身)",
         "清晰度百分位43"
       ]
     },
     {
       "file": "img2img_156_20261228_105517.png",
-      "score": 20.0,
+      "score": -1580.0,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(半身)",
         "清晰度百分位80"
       ]
     },
     {
       "file": "日常_站立回眸.png",
-      "score": 19.0,
+      "score": -1681.0,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(半身)",
         "清晰度百分位35"
       ]
     },
     {
       "file": "舞蹈_芭蕾阿拉贝斯克.png",
-      "score": 18.3,
+      "score": -1781.7,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(正面,半身)",
         "清晰度百分位21",
         "姿态库图降权"
@@ -1054,16 +1189,18 @@
     },
     {
       "file": "img2img_07_20261227_130327.png",
-      "score": 15.7,
+      "score": -1884.3,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(半身)",
         "清晰度百分位58"
       ]
     },
     {
       "file": "生活_骑行回头.png",
-      "score": 15.0,
+      "score": -1985.0,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(半身)",
         "清晰度百分位65",
         "姿态库图降权"
@@ -1071,40 +1208,45 @@
     },
     {
       "file": "img2img_60_20261228_004218.png",
-      "score": 14.0,
+      "score": -2086.0,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(半身)",
         "清晰度百分位50"
       ]
     },
     {
       "file": "img2img_56_20261227_145448.png",
-      "score": 12.3,
+      "score": -2187.7,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(半身)",
         "清晰度百分位41"
       ]
     },
     {
       "file": "img2img_49_20261227_133152.png",
-      "score": 7.7,
+      "score": -2292.3,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(半身)",
         "清晰度百分位18"
       ]
     },
     {
       "file": "img2img_02_20261230_020640.png",
-      "score": 6.3,
+      "score": -2393.7,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(半身)",
         "清晰度百分位11"
       ]
     },
     {
       "file": "瑜伽_坐姿扭转.png",
-      "score": 5.0,
+      "score": -2503.0,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(半身)",
         "清晰度百分位15",
         "姿态库图降权"
@@ -1112,8 +1254,9 @@
     },
     {
       "file": "img2img_97_20261228_100147.png",
-      "score": 0.7,
+      "score": -2599.3,
       "reasons": [
+        "已有profile references优先保留",
         "脸部/半身近景(正面)",
         "清晰度百分位98",
         "全身构图降权"
@@ -1121,12 +1264,337 @@
     },
     {
       "file": "职场_白板讲解.png",
-      "score": -10.7,
+      "score": -2710.7,
       "reasons": [
+        "已有profile references优先保留",
         "清晰度百分位71",
         "全身构图降权",
         "姿态库图降权"
       ]
+    },
+    {
+      "file": "日常_伸懒腰.png",
+      "score": -2773.3,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(正面,半身)",
+        "清晰度百分位13",
+        "纯灰/纯色背景姿态图不进references"
+      ]
+    },
+    {
+      "file": "舞蹈_爵士舞定格.png",
+      "score": -2877.7,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(正面,半身)",
+        "清晰度百分位81",
+        "姿态库图降权",
+        "纯灰/纯色背景姿态图不进references"
+      ]
+    },
+    {
+      "file": "生活_抚琴侧坐.png",
+      "score": -2978.7,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(半身)",
+        "清晰度百分位96",
+        "姿态库图降权",
+        "纯灰/纯色背景姿态图不进references"
+      ]
+    },
+    {
+      "file": "生活_撒花瓣.png",
+      "score": -3079.7,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(正面,半身)",
+        "清晰度百分位31",
+        "姿态库图降权",
+        "纯灰/纯色背景姿态图不进references"
+      ]
+    },
+    {
+      "file": "生活_插花侧坐.png",
+      "score": -3184.3,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(半身)",
+        "清晰度百分位68",
+        "姿态库图降权",
+        "纯灰/纯色背景姿态图不进references"
+      ]
+    },
+    {
+      "file": "瑜伽_冥想坐姿.png",
+      "score": -3286.7,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(正面,半身)",
+        "清晰度百分位36",
+        "姿态库图降权",
+        "纯灰/纯色背景姿态图不进references"
+      ]
+    },
+    {
+      "file": "日常_蹲下系鞋带.png",
+      "score": -3387.7,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(正面)",
+        "清晰度百分位76",
+        "全身构图降权",
+        "纯灰/纯色背景姿态图不进references"
+      ]
+    },
+    {
+      "file": "生活_捧花回眸.png",
+      "score": -3487.7,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(半身)",
+        "清晰度百分位51",
+        "姿态库图降权",
+        "纯灰/纯色背景姿态图不进references"
+      ]
+    },
+    {
+      "file": "瑜伽_战士二式.png",
+      "score": -3592.3,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(正面,半身)",
+        "清晰度百分位8",
+        "姿态库图降权",
+        "纯灰/纯色背景姿态图不进references"
+      ]
+    },
+    {
+      "file": "舞蹈_扇子舞.png",
+      "score": -3696.7,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(半身)",
+        "清晰度百分位86",
+        "姿态库图降权",
+        "纯灰/纯色背景姿态图不进references"
+      ]
+    },
+    {
+      "file": "舞蹈_水袖扬起.png",
+      "score": -3800.3,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(半身)",
+        "清晰度百分位28",
+        "姿态库图降权",
+        "纯灰/纯色背景姿态图不进references"
+      ]
+    },
+    {
+      "file": "动态_荡秋千.png",
+      "score": -3900.7,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(正面)",
+        "清晰度百分位61",
+        "全身构图降权",
+        "姿态库图降权",
+        "纯灰/纯色背景姿态图不进references"
+      ]
     }
+  ],
+  "cleaned_stale": [
+    "dataset/10_heroine/angle_bench_turn.jpg",
+    "dataset/10_heroine/angle_bench_turn.txt",
+    "dataset/10_heroine/angle_office.jpg",
+    "dataset/10_heroine/angle_office.txt",
+    "dataset/10_heroine/face_kimono.jpg",
+    "dataset/10_heroine/face_kimono.txt",
+    "dataset/10_heroine/face_standard.jpg",
+    "dataset/10_heroine/face_standard.txt",
+    "dataset/10_heroine/face_yoga.jpg",
+    "dataset/10_heroine/face_yoga.txt",
+    "dataset/10_heroine/heroine_01.jpg",
+    "dataset/10_heroine/heroine_01.txt",
+    "dataset/10_heroine/heroine_02.jpg",
+    "dataset/10_heroine/heroine_02.txt",
+    "dataset/10_heroine/heroine_03.jpg",
+    "dataset/10_heroine/heroine_03.txt",
+    "dataset/10_heroine/heroine_04.jpg",
+    "dataset/10_heroine/heroine_04.txt",
+    "dataset/10_heroine/heroine_05.jpg",
+    "dataset/10_heroine/heroine_05.txt",
+    "dataset/10_heroine/heroine_06.jpg",
+    "dataset/10_heroine/heroine_06.txt",
+    "dataset/10_heroine/heroine_07.jpg",
+    "dataset/10_heroine/heroine_07.txt",
+    "dataset/10_heroine/heroine_08.jpg",
+    "dataset/10_heroine/heroine_08.txt",
+    "dataset/10_heroine/heroine_09.jpg",
+    "dataset/10_heroine/heroine_09.txt",
+    "dataset/10_heroine/heroine_10.jpg",
+    "dataset/10_heroine/heroine_10.txt",
+    "dataset/10_heroine/heroine_11.jpg",
+    "dataset/10_heroine/heroine_11.txt",
+    "dataset/10_heroine/heroine_12.jpg",
+    "dataset/10_heroine/heroine_12.txt",
+    "dataset/10_heroine/heroine_13.jpg",
+    "dataset/10_heroine/heroine_13.txt",
+    "dataset/10_heroine/heroine_14.jpg",
+    "dataset/10_heroine/heroine_14.txt",
+    "dataset/10_heroine/heroine_15.jpg",
+    "dataset/10_heroine/heroine_15.txt",
+    "dataset/10_heroine/heroine_16.jpg",
+    "dataset/10_heroine/heroine_16.txt",
+    "dataset/10_heroine/heroine_17.jpg",
+    "dataset/10_heroine/heroine_17.txt",
+    "dataset/10_heroine/heroine_18.jpg",
+    "dataset/10_heroine/heroine_18.txt",
+    "dataset/10_heroine/heroine_19.jpg",
+    "dataset/10_heroine/heroine_19.txt",
+    "dataset/10_heroine/heroine_20.jpg",
+    "dataset/10_heroine/heroine_20.txt",
+    "dataset/10_heroine/heroine_21.jpg",
+    "dataset/10_heroine/heroine_21.txt",
+    "dataset/10_heroine/heroine_22.jpg",
+    "dataset/10_heroine/heroine_22.txt",
+    "dataset/10_heroine/heroine_23.jpg",
+    "dataset/10_heroine/heroine_23.txt",
+    "dataset/10_heroine/heroine_24.jpg",
+    "dataset/10_heroine/heroine_24.txt",
+    "dataset/10_heroine/heroine_25.jpg",
+    "dataset/10_heroine/heroine_25.txt",
+    "dataset/10_heroine/heroine_26.jpg",
+    "dataset/10_heroine/heroine_26.txt",
+    "dataset/10_heroine/heroine_27.jpg",
+    "dataset/10_heroine/heroine_27.txt",
+    "dataset/10_heroine/heroine_28.jpg",
+    "dataset/10_heroine/heroine_28.txt",
+    "dataset/10_heroine/heroine_29.jpg",
+    "dataset/10_heroine/heroine_29.txt",
+    "dataset/10_heroine/heroine_30.jpg",
+    "dataset/10_heroine/heroine_30.txt",
+    "dataset/10_heroine/heroine_31.jpg",
+    "dataset/10_heroine/heroine_31.txt",
+    "dataset/10_heroine/heroine_32.jpg",
+    "dataset/10_heroine/heroine_32.txt",
+    "dataset/10_heroine/heroine_33.jpg",
+    "dataset/10_heroine/heroine_33.txt",
+    "dataset/10_heroine/heroine_34.jpg",
+    "dataset/10_heroine/heroine_34.txt",
+    "dataset/10_heroine/heroine_35.jpg",
+    "dataset/10_heroine/heroine_35.txt",
+    "dataset/10_heroine/heroine_36.jpg",
+    "dataset/10_heroine/heroine_36.txt",
+    "dataset/10_heroine/heroine_37.jpg",
+    "dataset/10_heroine/heroine_37.txt",
+    "dataset/10_heroine/heroine_38.jpg",
+    "dataset/10_heroine/heroine_38.txt",
+    "dataset/10_heroine/heroine_39.jpg",
+    "dataset/10_heroine/heroine_39.txt",
+    "dataset/10_heroine/heroine_40.jpg",
+    "dataset/10_heroine/heroine_40.txt",
+    "dataset/10_heroine/heroine_41.jpg",
+    "dataset/10_heroine/heroine_41.txt",
+    "dataset/10_heroine/heroine_42.jpg",
+    "dataset/10_heroine/heroine_42.txt",
+    "dataset/10_heroine/heroine_43.jpg",
+    "dataset/10_heroine/heroine_43.txt",
+    "dataset/10_heroine/heroine_44.jpg",
+    "dataset/10_heroine/heroine_44.txt",
+    "dataset/10_heroine/heroine_45.jpg",
+    "dataset/10_heroine/heroine_45.txt",
+    "dataset/10_heroine/heroine_46.jpg",
+    "dataset/10_heroine/heroine_46.txt",
+    "dataset/10_heroine/heroine_47.jpg",
+    "dataset/10_heroine/heroine_47.txt",
+    "dataset/10_heroine/heroine_48.jpg",
+    "dataset/10_heroine/heroine_48.txt",
+    "dataset/10_heroine/heroine_49.jpg",
+    "dataset/10_heroine/heroine_49.txt",
+    "dataset/10_heroine/heroine_50.jpg",
+    "dataset/10_heroine/heroine_50.txt",
+    "dataset/10_heroine/heroine_51.jpg",
+    "dataset/10_heroine/heroine_51.txt",
+    "dataset/10_heroine/heroine_52.jpg",
+    "dataset/10_heroine/heroine_52.txt",
+    "dataset/10_heroine/heroine_53.jpg",
+    "dataset/10_heroine/heroine_53.txt",
+    "dataset/10_heroine/heroine_54.jpg",
+    "dataset/10_heroine/heroine_54.txt",
+    "dataset/10_heroine/heroine_55.jpg",
+    "dataset/10_heroine/heroine_55.txt",
+    "dataset/10_heroine/heroine_56.jpg",
+    "dataset/10_heroine/heroine_56.txt",
+    "dataset/10_heroine/heroine_57.jpg",
+    "dataset/10_heroine/heroine_57.txt",
+    "dataset/10_heroine/heroine_58.jpg",
+    "dataset/10_heroine/heroine_58.txt",
+    "dataset/10_heroine/heroine_59.jpg",
+    "dataset/10_heroine/heroine_59.txt",
+    "dataset/10_heroine/heroine_60.jpg",
+    "dataset/10_heroine/heroine_60.txt",
+    "dataset/10_heroine/heroine_61.jpg",
+    "dataset/10_heroine/heroine_61.txt",
+    "dataset/10_heroine/office_1_window.jpg",
+    "dataset/10_heroine/office_1_window.txt",
+    "dataset/10_heroine/office_2_desk.jpg",
+    "dataset/10_heroine/office_2_desk.txt",
+    "dataset/10_heroine/office_3_corridor.jpg",
+    "dataset/10_heroine/office_3_corridor.txt",
+    "dataset/10_heroine/office_4_meeting.jpg",
+    "dataset/10_heroine/office_4_meeting.txt",
+    "references/heroine_01.png",
+    "references/heroine_02.png",
+    "references/heroine_03.png",
+    "references/heroine_04.png",
+    "references/heroine_05.png",
+    "references/heroine_06.png",
+    "references/heroine_07.png",
+    "references/heroine_08.png",
+    "references/heroine_09.png",
+    "references/heroine_10.png",
+    "references/heroine_11.png",
+    "references/heroine_12.png",
+    "references/heroine_13.png",
+    "references/heroine_14.png",
+    "references/heroine_15.png",
+    "references/heroine_16.png",
+    "references/heroine_17.png",
+    "references/heroine_18.png",
+    "references/heroine_19.png",
+    "references/heroine_20.png",
+    "references/heroine_21.png",
+    "references/heroine_22.png",
+    "references/heroine_23.png",
+    "references/heroine_24.png",
+    "references/heroine_25.png",
+    "references/heroine_26.png",
+    "references/heroine_27.png",
+    "references/heroine_28.png",
+    "references/heroine_29.png",
+    "references/heroine_30.png",
+    "references/heroine_31.png",
+    "references/heroine_32.png",
+    "references/heroine_33.png",
+    "references/heroine_34.png",
+    "references/heroine_35.png",
+    "references/heroine_36.png",
+    "references/heroine_37.png",
+    "references/heroine_38.png",
+    "references/heroine_39.png",
+    "references/heroine_40.png",
+    "references/heroine_41.png",
+    "references/heroine_42.png",
+    "references/heroine_43.png",
+    "references/heroine_44.png",
+    "references/heroine_45.png",
+    "references/heroine_46.png",
+    "references/heroine_47.png",
+    "references/heroine_48.png",
+    "references/heroine_49.png",
+    "references/heroine_50.png"
   ]
 }
