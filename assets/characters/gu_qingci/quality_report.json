@@ -40,20 +40,32 @@
       "reference_protected": false
     },
     {
-      "file": "10.webp",
+      "file": "13.webp",
       "as": "gu_qingci_04",
       "size": [
         976,
         2192
       ],
-      "sharpness": 934.1,
-      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 头肩微笑特写看镜头, 林荫街道虚化背景, 柔和日光",
+      "sharpness": 2791.6,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 公园绿道侧身骑奶油色自行车花篮, 湖边绿树蓝天, 明亮日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "12.webp",
+      "as": "gu_qingci_05",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 2196.7,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 雨天撑透明伞林荫街道全身站立, 雨幕水洼倒影, 阴天柔光",
       "caption_source": "existing",
       "reference_protected": false
     },
     {
       "file": "06.webp",
-      "as": "gu_qingci_05",
+      "as": "gu_qingci_06",
       "size": [
         976,
         2192
@@ -65,7 +77,7 @@
     },
     {
       "file": "01.webp",
-      "as": "gu_qingci_06",
+      "as": "gu_qingci_07",
       "size": [
         976,
         2192
@@ -77,7 +89,7 @@
     },
     {
       "file": "05.webp",
-      "as": "gu_qingci_07",
+      "as": "gu_qingci_08",
       "size": [
         976,
         2192
@@ -89,7 +101,7 @@
     },
     {
       "file": "08.webp",
-      "as": "gu_qingci_08",
+      "as": "gu_qingci_09",
       "size": [
         976,
         2192
@@ -100,14 +112,74 @@
       "reference_protected": false
     },
     {
+      "file": "14.webp",
+      "as": "gu_qingci_10",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1368.7,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 现代茶馆木桌前双手捧青花茶杯品茶, 青花茶壶茶具, 暖色窗光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "11.webp",
+      "as": "gu_qingci_11",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 935.4,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 夜景霓虹街道全身站立微笑, 湿润路面彩色倒影, 夜晚电影光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "gu_qingci_12",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 934.1,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 头肩微笑特写看镜头, 林荫街道虚化背景, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
       "file": "09.webp",
-      "as": "gu_qingci_09",
+      "as": "gu_qingci_13",
       "size": [
         976,
         2192
       ],
       "sharpness": 774.0,
       "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 现代书店室内抱书全身站立微笑, 暖色柔光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "16.webp",
+      "as": "gu_qingci_14",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 611.8,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 落地窗边逆光黄昏全身站立微笑, 城市晚霞, 金色轮廓光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "15.webp",
+      "as": "gu_qingci_15",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 298.4,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 白色青花边现代舞练功服浅蓝长裙, 长直黑发, 现代舞练功房扶把杆优雅舞姿全身, 木地板大窗柔和日光",
       "caption_source": "existing",
       "reference_protected": false
     }
@@ -121,56 +193,80 @@
   "max_images": 30,
   "references_protected": [],
   "caption_sources": {
+    "13.webp": "existing",
+    "12.webp": "existing",
     "04.webp": "existing",
     "06.webp": "existing",
     "01.webp": "existing",
     "05.webp": "existing",
     "08.webp": "existing",
+    "14.webp": "existing",
     "02.webp": "existing",
+    "11.webp": "existing",
     "10.webp": "existing",
     "03.webp": "existing",
-    "09.webp": "existing"
+    "09.webp": "existing",
+    "16.webp": "existing",
+    "15.webp": "existing"
   },
   "references_selection": [
     {
       "file": "03.webp",
-      "score": 64.5,
+      "score": 66.3,
       "reasons": [
         "脸部/半身近景(肖像)",
-        "清晰度百分位12",
+        "清晰度百分位21",
         "补角度:45度,侧脸"
       ]
     },
     {
       "file": "02.webp",
-      "score": 54.5,
+      "score": 55.6,
       "reasons": [
         "脸部/半身近景(正面,半身,近景)",
-        "清晰度百分位37",
+        "清晰度百分位42",
         "补角度:正面"
       ]
     },
     {
       "file": "04.webp",
-      "score": 14.0,
+      "score": 11.1,
       "reasons": [
-        "清晰度百分位100",
+        "清晰度百分位85",
         "全身构图降权",
         "补角度:回眸"
       ]
     },
     {
-      "file": "10.webp",
-      "score": 1.0,
+      "file": "13.webp",
+      "score": 4.0,
       "reasons": [
-        "脸部/半身近景(特写)",
-        "清晰度百分位25"
+        "清晰度百分位100"
       ]
     }
   ],
   "cleaned_stale": [
     "dataset/10_gu_qingci/gu_qingci_01.jpg",
     "dataset/10_gu_qingci/gu_qingci_01.txt",
-    "references/gu_qingci_01.png"
+    "dataset/10_gu_qingci/gu_qingci_02.jpg",
+    "dataset/10_gu_qingci/gu_qingci_02.txt",
+    "dataset/10_gu_qingci/gu_qingci_03.jpg",
+    "dataset/10_gu_qingci/gu_qingci_03.txt",
+    "dataset/10_gu_qingci/gu_qingci_04.jpg",
+    "dataset/10_gu_qingci/gu_qingci_04.txt",
+    "dataset/10_gu_qingci/gu_qingci_05.jpg",
+    "dataset/10_gu_qingci/gu_qingci_05.txt",
+    "dataset/10_gu_qingci/gu_qingci_06.jpg",
+    "dataset/10_gu_qingci/gu_qingci_06.txt",
+    "dataset/10_gu_qingci/gu_qingci_07.jpg",
+    "dataset/10_gu_qingci/gu_qingci_07.txt",
+    "dataset/10_gu_qingci/gu_qingci_08.jpg",
+    "dataset/10_gu_qingci/gu_qingci_08.txt",
+    "dataset/10_gu_qingci/gu_qingci_09.jpg",
+    "dataset/10_gu_qingci/gu_qingci_09.txt",
+    "references/gu_qingci_01.png",
+    "references/gu_qingci_02.png",
+    "references/gu_qingci_03.png",
+    "references/gu_qingci_04.png"
   ]
 }
