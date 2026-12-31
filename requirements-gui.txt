@@ -1,0 +1,13 @@
+# ArtForge GUI dependencies (includes core)
+-r requirements.txt
+
+# PySide6 native GUI (gui_pyside6.py)
+PySide6>=6.6
+
+# Gradio GUI (run_gui_Gradio.py, gui/)
+gradio>=4.0
+
+# Tkinter GUI uses the Python standard library; no pip package needed.
+
+# Optional: packaging only
+# pyinstaller>=6.0
