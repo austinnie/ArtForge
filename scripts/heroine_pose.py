@@ -12,6 +12,7 @@ r"""女主姿态锁定(云端版): 姿态参考图 + 脸部参考图 -> Agnes im
 import argparse
 import random
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -47,6 +48,7 @@ def main():
     ap.add_argument("--character", default="heroine",
                     help="人物: heroine(默认女主) / 人物包名如 linxiaoman / none(只锁姿态)")
     ap.add_argument("--list-characters", action="store_true", help="列出可用人物后退出")
+    ap.add_argument("--seed", type=int, default=0, help="0=每次随机(避开近期模板);指定数值可复现")
     ap.add_argument("--dry-run", action="store_true", help="只打印 prompt/参考图,不生图")
     args = ap.parse_args()
 
@@ -103,16 +105,32 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     print(f"输出目录: {out}")
     gen = None if args.dry_run else ImageGenerator({"output_dir": str(out)})
-    rng = random.Random()
+    seed = args.seed or (time.time_ns() % 2_000_000_000)
+    rng = random.Random(seed); print(f"seed={seed}")
+    from scene_history import load_history, save_history
+    history_path = out.parent / ".scene_history.json"
+    history = load_history(history_path)
+    # 姿态模板无放回抽取,且近期用过的排到最后
+    shuffled = poses[:]; rng.shuffle(shuffled)
+    fresh = [x for x in shuffled if f"pose|{x.name}" not in history]
+    stale = [x for x in shuffled if f"pose|{x.name}" in history]
+    pose_queue = fresh + stale
+    used_cats, new_keys = set(), []
     face_refs = select_refs(profile, count=args.face_refs)
 
+    if not args.dry_run:
+        planned = [f"pose|{pose_queue[i % len(pose_queue)].name}" for i in range(args.count)]
+        save_history(history_path, history + planned)
     for i in range(args.count):
-        pose_img = rng.choice(poses)
+        pose_img = pose_queue[i % len(pose_queue)]
+        new_keys.append(f"pose|{pose_img.name}")
         if args.mode == "painting":
             import heroine_painting as hp
-            cat, scene, outfit = hp.pick_painting(rng)
+            cat, scene, outfit = hp.pick_painting(rng, avoid_schools=used_cats)
         else:
-            cat, scene, outfit = hd.pick(rng, args.category)
+            cat, scene, outfit, _key = hd.pick_with_key(
+                rng, args.category, avoid_cats=used_cats if not args.category else set())
+        used_cats.add(cat)
         instruction = POSE_INSTRUCTION_NONE if profile.is_none else POSE_INSTRUCTION
         prompt = build_solo_prompt(profile, scene=f"{instruction}{scene}",
                                    outfit=outfit)
