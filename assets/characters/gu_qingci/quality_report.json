@@ -1,0 +1,36 @@
+{
+  "name": "gu_qingci",
+  "trigger": "gu_qingci",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\gu_qingci\\input",
+  "kept": [
+    {
+      "file": "01.webp",
+      "as": "gu_qingci_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1616.8,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 林荫街道全身站立, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "01.webp": "existing"
+  },
+  "references_selection": [
+    {
+      "file": "01.webp",
+      "score": -15.0,
+      "reasons": [
+        "清晰度百分位0",
+        "全身构图降权"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}

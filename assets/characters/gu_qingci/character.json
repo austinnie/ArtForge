@@ -1,0 +1,35 @@
+{
+  "id": "gu_qingci",
+  "name": "顾青瓷",
+  "display_name": "顾青瓷",
+  "age": 26,
+  "nationality": "中国",
+  "role": "现代日常生成人物",
+  "appearance": "AI生成虚构成年女性，鹅蛋脸，杏眼，长直黑发垂肩，身材修长匀称，气质清雅明媚",
+  "personality": "清雅明媚、亲和大方，带东方韵味",
+  "outfit": "青花瓷纹旗袍，高立领盘扣，正常领口",
+  "scene": "林荫街道 / 江南园林",
+  "scenes": [
+    "林荫街道，青花瓷纹旗袍，柔和日光",
+    "江南园林回廊，青花旗袍手持团扇",
+    "茶馆窗边，浅色针织衫配长裙"
+  ],
+  "trigger": "gu_qingci",
+  "status": "template",
+  "origin": "fictional",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；AI生成虚构成年女性，鹅蛋脸，杏眼，长直黑发垂肩，身材修长匀称，气质清雅明媚",
+  "default_outfit_zh": "青花瓷纹旗袍，高立领盘扣，正常领口",
+  "default_scene_zh": "林荫街道 / 江南园林",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/gu_qingci_01.png"
+  ],
+  "dataset": "dataset/10_gu_qingci",
+  "lora_path": "",
+  "note": "只有 1 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
+  "authorized": true,
+  "lora_weight": 0.8
+}
