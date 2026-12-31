@@ -1,0 +1,38 @@
+{
+  "name": "xue_ziyan",
+  "trigger": "xue_ziyan",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\xue_ziyan\\input",
+  "kept": [
+    {
+      "file": "01.webp",
+      "as": "xue_ziyan_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 726.3,
+      "caption": "xue_ziyan, vertical portrait photo, 正面，单独站立，古典室内山水屏风前，淡紫色交领古装长裙配宽袖外衫，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "01.webp": "existing"
+  },
+  "references_selection": [
+    {
+      "file": "01.webp",
+      "score": 22.0,
+      "reasons": [
+        "脸部/半身近景(正面)",
+        "清晰度百分位0",
+        "全身构图降权",
+        "补角度:正面"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}
