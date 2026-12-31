@@ -116,7 +116,8 @@ def _execute_skill_inner(skill_name: str, **kwargs) -> Dict[str, Any]:
             from skills.image_generator.skill import ImageGenerator
             prompt = kwargs.get("prompt") or CLOUD_SKILLS[skill_name]
             img = kwargs.get("image_path") or kwargs.get("input_path") or kwargs.get("image")
-            gen = ImageGenerator()
+            gen = (ImageGenerator({"output_dir": kwargs["output_dir"]})
+                   if kwargs.get("output_dir") else ImageGenerator())
             if img:
                 return gen.generate_from_image(prompt, [img], strength=0.55)
             return gen.generate(prompt)
@@ -129,7 +130,15 @@ def _execute_skill_inner(skill_name: str, **kwargs) -> Dict[str, Any]:
     for _, cls in inspect.getmembers(mod, inspect.isclass):
         if cls.__module__ == mod.__name__ and hasattr(cls, "execute"):
             try:
-                return cls().execute(**kwargs)
+                execute = cls().execute
+                # 最小注入:output_dir 只传给收它的 execute(或 **kwargs),
+                # 签名严格的本地 skill 不硬塞,避免 PWA 传参把它弄崩。
+                params = inspect.signature(execute).parameters
+                if not (any(p.kind == inspect.Parameter.VAR_KEYWORD
+                            for p in params.values())
+                        or "output_dir" in params):
+                    kwargs.pop("output_dir", None)
+                return execute(**kwargs)
             except Exception as e:
                 return {"status": "error", "error": str(e)}
     return {"status": "error", "error": f"skill {skill_name} 无 execute 类"}

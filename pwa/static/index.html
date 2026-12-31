@@ -318,6 +318,14 @@
   <div id="presetMode">
     <div class="field"><label>参考图片(可选,指定则图生图)</label>
     <input type="file" id="refImage" accept="image/*">
+    <div style="color:#888;font-size:12px">外部上传无原目录,生成图落 output/generic(填 character 则落 output/characters);从作品库选图或填本地路径则原图就地引用、生成图回原目录,不进 input/images。</div>
+    <label>作品库相对路径 source_rel(可选)</label>
+    <input type="text" id="refSourceRel" placeholder="如 characters/heroine/daily/20261231/xxx.png" style="width:100%">
+    <label>PC 本地绝对路径 source_path(可选)</label>
+    <input type="text" id="refSourcePath" placeholder="如 E:\photos\xxx.png" style="width:100%">
+    <label>character / mode(无原图时可选)</label>
+    <div style="display:flex;gap:6px"><input type="text" id="refCharacter" placeholder="character 如 heroine" style="flex:1"><input type="text" id="refMode" placeholder="mode 如 daily" style="flex:1"></div>
+    <div id="refSourceHint" style="color:#888;font-size:12px"></div>
     <label>参考强度 <span id="refStrengthVal">0.45</span></label>
     <input type="range" id="refStrength" min="0.3" max="0.9" step="0.05" value="0.45"
       oninput="document.getElementById('refStrengthVal').textContent=this.value"></div>
@@ -547,6 +555,14 @@
   <select id="skillSelect" size="8" style="width:100%"></select>
   <div id="skillInfo" style="color:#888;font-size:13px"></div>
   <label>输入图片</label><input type="file" id="skillImage" accept="image/*">
+  <div style="color:#888;font-size:12px">外部上传无原目录,生成图落 output/generic(填 character 则落 output/characters);从作品库选图或填本地路径则原图就地引用、生成图回原目录,不进 input/images。</div>
+  <label>作品库相对路径 source_rel(可选)</label>
+  <input type="text" id="skillSourceRel" placeholder="如 characters/heroine/daily/20261231/xxx.png" style="width:100%">
+  <label>PC 本地绝对路径 source_path(可选)</label>
+  <input type="text" id="skillSourcePath" placeholder="如 E:\photos\xxx.png" style="width:100%">
+  <label>character / mode(无原图时可选)</label>
+  <div style="display:flex;gap:6px"><input type="text" id="skillCharacter" placeholder="character 如 heroine" style="flex:1"><input type="text" id="skillMode" placeholder="mode 如 daily" style="flex:1"></div>
+  <div id="skillSourceHint" style="color:#888;font-size:12px"></div>
   <img id="skillPreview" style="max-width:200px;display:none">
   <input id="skillPrompt" placeholder="提示词(可选,留空用技能默认)" style="width:100%">
   <textarea id="skillParams" rows="3" style="width:100%" placeholder='参数 JSON,如 {"strength":0.6}'></textarea>
@@ -971,8 +987,19 @@ $('#genBtn').onclick = async () => {
     if (!body.preset) { alert('请选择预设'); resetGenBtn(); return; }
   }
 
+  const refSourceRel = document.getElementById('refSourceRel').value.trim();
+  const refSourcePath = document.getElementById('refSourcePath').value.trim();
+  const refCharacter = document.getElementById('refCharacter').value.trim();
+  const refMode = document.getElementById('refMode').value.trim();
+  if (refSourceRel) body.source_rel = refSourceRel;
+  if (refSourcePath) body.source_path = refSourcePath;
+  if (refCharacter) body.character = refCharacter;
+  if (refMode) body.mode = refMode;
+  if (refSourceRel || refSourcePath) {
+    body.ref_strength = parseFloat(document.getElementById('refStrength').value);
+  }
   const refFile = document.getElementById('refImage').files[0];
-  if (refFile) {
+  if (refFile && !refSourceRel && !refSourcePath) {
     body.reference_image = await new Promise(res => {
       const fr = new FileReader();
       fr.onload = () => res(fr.result);
@@ -1012,6 +1039,8 @@ function showGenResult(tid, meta) {
       <div><b>预设</b>：${escapeHtml(meta.preset)}</div>
       <div><b>尺寸</b>：${meta.width} × ${meta.height}</div>
       ${meta.inscription ? `<div><b>题词</b>：${escapeHtml(meta.inscription)}</div>` : ''}
+      ${meta.output_dir ? `<div><b>输出目录</b>：${escapeHtml(meta.output_dir)}</div>` : ''}
+      ${meta.source_path ? `<div><b>原图</b>：${escapeHtml(meta.source_path)}</div>` : ''}
     </div>
     <div class="download-group">
       <a id="genDl" href="#" download="artforge.png">下载</a>
@@ -1593,7 +1622,7 @@ function showGalleryItem(id) {
       <div style="color:#fff;font-size:13px;text-align:center;">
         <div><b>${escapeHtml(it.name)}</b></div>
         <div style="opacity:.7;margin-top:4px;">
-          ${escapeHtml(it.category)} · ${(it.size/1024).toFixed(1)} KB · ${it.created}
+          ${escapeHtml(it.category)} · ${(it.size/1024).toFixed(1)} KB · ${it.created}<br>${escapeHtml(it.source_rel || it.rel || '')}
         </div>
       </div>
       <div style="display:flex;gap:8px;justify-content:center;">
@@ -1602,6 +1631,18 @@ function showGalleryItem(id) {
                   text-decoration:none;border-radius:8px;font-size:14px;">
           📥 下载原图
         </a>
+        <button onclick="useGalleryAsReference(${id})"
+                style="padding:10px 20px;background:#2e7d32;color:#fff;
+                       border:none;border-radius:8px;font-size:14px;
+                       cursor:pointer;font-family:inherit;">
+          用作参考图
+        </button>
+        <button onclick="useGalleryAsSkill(${id})"
+                style="padding:10px 20px;background:#1565c0;color:#fff;
+                       border:none;border-radius:8px;font-size:14px;
+                       cursor:pointer;font-family:inherit;">
+          用作技能输入
+        </button>
         <button onclick="this.closest('div').parentElement.parentElement.remove()"
                 style="padding:10px 20px;background:#666;color:#fff;
                        border:none;border-radius:8px;font-size:14px;
@@ -1613,6 +1654,40 @@ function showGalleryItem(id) {
   `;
   modal.onclick = () => modal.remove();
   document.body.appendChild(modal);
+}
+
+// 作品库选图:只传 source_rel,原图就地引用、生成图回原目录,不复制进 input
+function galleryItemById(id) { return galItems.find(x => x.id === id) || galItems[id]; }
+function switchToTab(tab) {
+  const btn = document.querySelector('.tab-btn[data-tab="' + tab + '"]');
+  if (btn) btn.click();
+}
+function useGalleryAsReference(id) {
+  const it = galleryItemById(id); if (!it) return;
+  const rel = it.source_rel || it.rel;
+  document.getElementById('refSourceRel').value = rel;
+  document.getElementById('refSourcePath').value = '';
+  document.getElementById('refImage').value = '';
+  document.getElementById('refSourceHint').textContent =
+    '已选作品库原图(就地引用,生成图回原目录): ' + rel;
+  document.querySelectorAll('body > div').forEach(d => {
+    if (d.style && d.style.zIndex === '9998') d.remove();
+  });
+  switchToTab('generate');
+}
+function useGalleryAsSkill(id) {
+  const it = galleryItemById(id); if (!it) return;
+  const rel = it.source_rel || it.rel;
+  document.getElementById('skillSourceRel').value = rel;
+  document.getElementById('skillSourcePath').value = '';
+  document.getElementById('skillImage').value = '';
+  document.getElementById('skillPreview').style.display = 'none';
+  document.getElementById('skillSourceHint').textContent =
+    '已选作品库原图(就地引用,生成图回原目录): ' + rel;
+  document.querySelectorAll('body > div').forEach(d => {
+    if (d.style && d.style.zIndex === '9998') d.remove();
+  });
+  switchToTab('skills');
 }
 
 // 事件绑定
@@ -1795,14 +1870,28 @@ if ('serviceWorker' in navigator) {
 let ALL_SKILLS=[];
 async function loadSkills(){const r=await authFetch('/api/skills');const d=await r.json();ALL_SKILLS=d.skills;filterSkills();}
 function filterSkills(){const q=(skillSearch.value||'').toLowerCase();const list=ALL_SKILLS.filter(s=>s.includes(q));skillSelect.innerHTML=list.map(s=>`<option>${s}</option>`).join('');skillInfo.textContent='共 '+list.length+' 个技能,云端默认';}
-skillImage.onchange=()=>{const f=skillImage.files[0];if(f){skillPreview.src=URL.createObjectURL(f);skillPreview.style.display='block';}};
-async function runSkill(){let img=null;const f=skillImage.files[0];if(f){img=await new Promise(res=>{const rd=new FileReader();rd.onload=()=>res(rd.result);rd.readAsDataURL(f);});}
+skillImage.onchange=()=>{const f=skillImage.files[0];if(f){skillPreview.src=URL.createObjectURL(f);skillPreview.style.display='block';skillSourceRel.value='';skillSourcePath.value='';skillSourceHint.textContent='外部上传无原目录,生成图落 output/generic(填 character 则落 output/characters)。';}};
+document.getElementById('refImage').onchange=()=>{const f=document.getElementById('refImage').files[0];if(f){document.getElementById('refSourceRel').value='';document.getElementById('refSourcePath').value='';document.getElementById('refSourceHint').textContent='外部上传无原目录,生成图落 output/generic(填 character 则落 output/characters)。';}};
+async function runSkill(){
+const sourceRel=skillSourceRel.value.trim(),sourcePath=skillSourcePath.value.trim();
+const character=skillCharacter.value.trim(),mode=skillMode.value.trim();
+let img=null;const f=skillImage.files[0];
+if(f&&!sourceRel&&!sourcePath){img=await new Promise(res=>{const rd=new FileReader();rd.onload=()=>res(rd.result);rd.readAsDataURL(f);});}
+let params=null;const ptxt=skillParams.value.trim();
+if(ptxt){try{params=JSON.parse(ptxt);}catch(e){alert('参数 JSON 无效: '+e.message);return;}}
 skillStatus.textContent='运行中…';skillResultImg.style.display='none';
-const r=await authFetch('/api/skills/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skill:skillSelect.value,image:img,prompt:skillPrompt.value})});
+const body={skill:skillSelect.value,image:img,prompt:skillPrompt.value,params:params};
+if(sourceRel)body.source_rel=sourceRel;
+if(sourcePath)body.source_path=sourcePath;
+if(character)body.character=character;
+if(mode)body.mode=mode;
+const r=await authFetch('/api/skills/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 const d=await r.json();
 const iv=setInterval(async()=>{const rr=await authFetch('/api/skills/task/'+d.task_id);const dd=await rr.json();skillStatus.textContent=dd.status+' '+(dd.message||'');
 if(dd.status==='done'||dd.status==='error'){clearInterval(iv);skillResult.textContent=JSON.stringify(dd,null,2);
-const m=String(dd.result||'').match(/output[^'"]+\.png/);if(m){const ir=await authFetch('/api/gallery/file?path='+encodeURIComponent(m[0]));if(ir.ok){skillResultImg.src=URL.createObjectURL(await ir.blob());skillResultImg.style.display='block';}}}},2000);}
+const res=(dd.result&&typeof dd.result==='object')?dd.result:{};
+if(res.output_dir)skillStatus.textContent+=' 输出目录: '+res.output_dir;
+if(res.image_url){const ir=await authFetch(res.image_url);if(ir.ok){skillResultImg.src=URL.createObjectURL(await ir.blob());skillResultImg.style.display='block';}}}},2000);}
 </script>
 </body>
 </html>

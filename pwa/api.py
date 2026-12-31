@@ -21,6 +21,7 @@ import re
 import os
 import secrets
 import sys
+import tempfile
 import uuid
 import logging
 import traceback
@@ -99,6 +100,7 @@ if _PWA_USER and _PWA_PASS:
                 or path.startswith("/api/batch/image/")
                 or path.startswith("/api/gallery/file/")
                 or path.startswith("/api/gallery/download/")
+                or path.startswith("/api/skills/image/")
                 or not path.startswith("/api/")):
             return await call_next(request)
 
@@ -168,6 +170,152 @@ def _task_response(store: dict, tid: str):
 
 
 # ============================================================
+# 原图就地 / 输出目录统一解析（改造 A）
+# 规则：选中图片不改变原目录、不放 input；生成图放原参考目录、不放 images；
+#       无原图才 output/characters 或 output/generic；不删历史 input/images。
+# ============================================================
+
+_POLLUTED_OUTPUT_DIRS = ("input", "images")  # 历史污染目录：只读引用，生成图不回写
+_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+
+
+def _safe_segment(value, default: str) -> str:
+    """把 character/mode/flow 清洗成单个安全目录段，防路径穿越。"""
+    seg = re.sub(r"[^A-Za-z0-9_-]+", "_", str(value or "").strip()).strip("_")
+    return seg if seg and seg not in (".", "..") else default
+
+
+def _output_rel(path) -> Optional[str]:
+    """path 在 output/ 下时返回相对 output 的 posix 路径（gallery rel），否则 None。"""
+    try:
+        return Path(path).resolve().relative_to(
+            (PROJECT_ROOT / "output").resolve()).as_posix()
+    except Exception:
+        return None
+
+
+def _is_polluted_output_dir(directory: Path) -> bool:
+    """父目录是 output/input、output/images 或其子目录（历史污染）。"""
+    try:
+        d = Path(directory).resolve()
+    except Exception:
+        return False
+    for name in _POLLUTED_OUTPUT_DIRS:
+        root = (PROJECT_ROOT / "output" / name).resolve()
+        if d == root or root in d.parents:
+            return True
+    return False
+
+
+def _generic_output_dir(flow: str) -> Path:
+    day = datetime.now().strftime("%Y%m%d")
+    return (PROJECT_ROOT / "output" / "generic"
+            / _safe_segment(flow, "generic") / day)
+
+
+def _character_output_dir(character: str, mode: Optional[str]) -> Path:
+    day = datetime.now().strftime("%Y%m%d")
+    return (PROJECT_ROOT / "output" / "characters"
+            / _safe_segment(character, "heroine")
+            / _safe_segment(mode, "daily") / day)
+
+
+def _resolve_source_output(source_rel=None, source_path=None,
+                           character=None, mode=None, flow="generate"):
+    """统一解析原图与输出目录，返回 (source: Path|None, out_dir: Path, origin: str)。
+
+    - source_path（PC 本地绝对路径）优先，其次 source_rel（gallery 相对 output 的路径）；
+      显式给出但不存在/越界直接报错，不静默回退。原图就地引用，不复制、不移动。
+    - 有原图：out_dir = 原图父目录；父目录是历史污染 output/input|images 时
+      out_dir 走 output/generic/<flow>/<date>，原图不动。
+    - 无原图（纯文本或 base64 外部上传）：character 走
+      output/characters/<name>/<mode>/<date>，否则 output/generic/<flow>/<date>。
+    """
+    source = None
+    origin = "none"
+    if source_path and str(source_path).strip():
+        p = Path(str(source_path).strip()).expanduser()
+        if not p.is_absolute():
+            p = PROJECT_ROOT / p
+        p = p.resolve()
+        if not p.is_file():
+            raise ValueError(f"source_path 不存在或不是文件: {p}")
+        source, origin = p, "source_path"
+    elif source_rel and str(source_rel).strip():
+        rel = str(source_rel).strip().replace("\\", "/").lstrip("/")
+        if rel.startswith("output/"):
+            rel = rel[len("output/"):]
+        out_root = (PROJECT_ROOT / "output").resolve()
+        p = (out_root / rel).resolve()
+        if p != out_root and out_root not in p.parents:
+            raise ValueError(f"source_rel 越出 output 目录: {source_rel}")
+        if not p.is_file():
+            raise ValueError(f"source_rel 不存在或不是文件: {source_rel}")
+        source, origin = p, "source_rel"
+
+    if source is not None:
+        if _is_polluted_output_dir(source.parent):
+            return source, _generic_output_dir(flow), origin + "_polluted_generic"
+        return source, source.parent, origin
+    if character and str(character).strip().lower() not in ("none", "generic"):
+        return None, _character_output_dir(str(character).strip(), mode), "character"
+    return None, _generic_output_dir(flow), "generic"
+
+
+def _jsonable(obj, _depth: int = 0):
+    """把 skill 返回值转成可 JSON 序列化的结构（截断长字符串）。"""
+    if _depth > 6:
+        return str(obj)[:500]
+    if isinstance(obj, dict):
+        return {str(k): _jsonable(v, _depth + 1) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_jsonable(v, _depth + 1) for v in obj[:50]]
+    if isinstance(obj, Path):
+        return str(obj)
+    if isinstance(obj, str):
+        return obj[:2000]
+    if isinstance(obj, (int, float, bool)) or obj is None:
+        return obj
+    return str(obj)[:2000]
+
+
+def _collect_image_paths(obj, _out=None) -> list:
+    """从 skill 结构化返回值里收集真实存在的图片路径（不做正则抠文本）。"""
+    if _out is None:
+        _out = []
+    if isinstance(obj, dict):
+        for v in obj.values():
+            _collect_image_paths(v, _out)
+    elif isinstance(obj, (list, tuple)):
+        for v in obj:
+            _collect_image_paths(v, _out)
+    elif isinstance(obj, (str, Path)):
+        text = str(obj).strip()
+        if Path(text).suffix.lower() in _IMAGE_EXTS:
+            p = Path(text)
+            if not p.is_absolute():
+                p = PROJECT_ROOT / p
+            try:
+                p = p.resolve()
+            except Exception:
+                return _out
+            if p.is_file() and str(p) not in _out:
+                _out.append(str(p))
+    return _out
+
+
+def _snapshot_images(directory: Path) -> set:
+    """out_dir 直接子文件中的图片集合，用于识别本次运行新生成的图。"""
+    try:
+        if not directory.is_dir():
+            return set()
+        return {str(p.resolve()) for p in directory.iterdir()
+                if p.is_file() and p.suffix.lower() in _IMAGE_EXTS}
+    except Exception:
+        return set()
+
+
+# ============================================================
 # ---------- 通用 ----------
 # ============================================================
 
@@ -214,8 +362,12 @@ class GenerateRequest(BaseModel):
     language: str = "auto"
     custom_prompt: Optional[str] = None
     custom_negative: Optional[str] = None
-    reference_image: Optional[str] = None  # base64,指定则图生图
+    reference_image: Optional[str] = None  # base64 外部上传(无原目录,落 generic/characters)
     ref_strength: float = 0.6
+    source_rel: Optional[str] = None    # gallery 相对路径(相对 output/),原图就地引用
+    source_path: Optional[str] = None   # PC 本地绝对路径,原图就地引用
+    character: Optional[str] = None     # 无原图时 output/characters/<character>/<mode>/<date>
+    mode: Optional[str] = None
 
 
 @app.post("/api/generate")
@@ -303,27 +455,41 @@ async def _run_generate(tid: str, req: GenerateRequest):
         loop = asyncio.get_event_loop()
         engine = create_engine(req.engine, load_config())
 
-        print("参考图:", bool(req.reference_image), len(req.reference_image or ""))
-        if req.reference_image:
+        # 原图就地 / 输出目录统一解析:有原图生成图回原目录,无原图才 characters/generic
+        source, out_dir, origin = _resolve_source_output(
+            source_rel=req.source_rel, source_path=req.source_path,
+            character=req.character, mode=req.mode,
+            flow=req.category or "generate")
+        if req.reference_image and source is None:
+            origin = "external_upload_" + origin
+        print("参考图:", bool(source or req.reference_image),
+              "source:", source, "out_dir:", out_dir, "origin:", origin)
+        if source is not None or req.reference_image:
             def _ref_gen():
-                import base64, io
                 from PIL import Image as PILImage
-                raw = base64.b64decode(req.reference_image.split(",", 1)[-1])
-                ref = PILImage.open(io.BytesIO(raw)).convert("RGB")
-                tmp = PROJECT_ROOT / "output" / f"_ref_{tid}.png"
-                tmp.parent.mkdir(parents=True, exist_ok=True)
-                ref.save(tmp)
-                sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
-                from skills.image_generator.skill import ImageGenerator
-                gen = ImageGenerator({"output_dir": str(PROJECT_ROOT / "output")})
-                ref_prompt = ("严格保留参考图的人物、脸、姿态、服装和场景构图,"
-                              "只按以下风格重新渲染,不要改变场景不要添加无关物体: " + prompt)
-                r = gen.generate_from_image(ref_prompt, [str(tmp)],
-                                            strength=req.ref_strength)
-                path = r.get("result", {}).get("image_path")
-                if not path:
-                    raise RuntimeError(r.get("error", "参考图生成失败"))
-                return PILImage.open(path).convert("RGB")
+                # 中间图只进系统临时目录并自动清理;最终图另存 out_dir。
+                # 不再写 output/_ref_*.png,也不把原图复制进 input/images。
+                with tempfile.TemporaryDirectory(prefix="artforge_ref_") as td:
+                    if source is not None:
+                        ref_path = str(source)  # 原路径就地读
+                    else:
+                        raw = base64.b64decode(
+                            req.reference_image.split(",", 1)[-1])
+                        ref = PILImage.open(io.BytesIO(raw)).convert("RGB")
+                        ref_path = str(Path(td) / "reference.png")
+                        ref.save(ref_path)
+                    sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+                    from skills.image_generator.skill import ImageGenerator
+                    gen = ImageGenerator({"output_dir": td})
+                    ref_prompt = ("严格保留参考图的人物、脸、姿态、服装和场景构图,"
+                                  "只按以下风格重新渲染,不要改变场景不要添加无关物体: " + prompt)
+                    r = gen.generate_from_image(ref_prompt, [ref_path],
+                                                strength=req.ref_strength)
+                    path = r.get("result", {}).get("image_path")
+                    if not path:
+                        raise RuntimeError(r.get("error", "参考图生成失败"))
+                    with PILImage.open(path) as im:
+                        return im.convert("RGB").copy()
             image = await loop.run_in_executor(None, _ref_gen)
         else:
             image = await loop.run_in_executor(None, lambda: engine.generate_single(
@@ -397,15 +563,24 @@ async def _run_generate(tid: str, req: GenerateRequest):
                 logger.warning(f"水印失败: {e}")
 
         P(95, "保存…")
-        out_dir = PROJECT_ROOT / "output" / req.category
         out_dir.mkdir(parents=True, exist_ok=True)
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         name = req.preset or "random"
         out_path = out_dir / f"{name}_{ts}.png"
+        _n = 2
+        while out_path.exists() or (source is not None
+                                     and out_path.resolve() == source):
+            out_path = out_dir / f"{name}_{ts}_{_n}.png"
+            _n += 1
         image.convert("RGB").save(out_path, quality=95)
 
         t["result"] = {
             "image_path": str(out_path),
+            "output_dir": str(out_dir),
+            "output_rel": _output_rel(out_path),
+            "source_path": str(source) if source else None,
+            "source_rel": _output_rel(source) if source else req.source_rel,
+            "origin": origin,
             "prompt": prompt, "theme": theme,
             "inscription": inscription_text,
             "seed": req.seed, "category": req.category,
@@ -1343,7 +1518,8 @@ def gallery_list(category: str = "", limit: int = 200):
         if not cat_dir.is_dir():
             continue
         cat_name = cat_dir.name
-        if cat_name in ("articles", "wechat", "daily", "tmp", "seals", "videos"):
+        if cat_name in ("articles", "wechat", "daily", "tmp", "seals", "videos",
+                        "input", "images"):  # 历史污染目录不进作品库(不删)
             continue
 
         for p in cat_dir.rglob("*"):
@@ -1362,6 +1538,7 @@ def gallery_list(category: str = "", limit: int = 200):
                 "name": p.name,
                 "category": cat_name,
                 "rel": str(rel).replace("\\", "/"),
+                "source_rel": str(rel).replace("\\", "/"),
                 "size": stat.st_size,
                 "mtime": stat.st_mtime,
                 "created": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M"),
@@ -1406,8 +1583,13 @@ HEROINE_TASKS: dict = {}
 SKILL_TASKS: dict = {}
 class SkillRequest(BaseModel):
     skill: str
-    image: Optional[str] = None
+    image: Optional[str] = None        # base64 外部上传(无原目录,落 generic/characters)
     prompt: str = ""
+    source_rel: Optional[str] = None   # gallery 相对路径(相对 output/),原图就地引用
+    source_path: Optional[str] = None  # PC 本地绝对路径,原图就地引用
+    character: Optional[str] = None    # 无原图时 output/characters/<character>/<mode>/<date>
+    mode: Optional[str] = None
+    params: Optional[dict] = None      # 额外技能参数(不覆盖 output_dir/原图路径)
 @app.get("/api/skills")
 async def list_skills():
     root = PROJECT_ROOT / "skills"
@@ -1420,22 +1602,86 @@ async def run_skill(req: SkillRequest):
 @app.get("/api/skills/task/{task_id}")
 async def skill_task(task_id: str):
     return _task_response(SKILL_TASKS, task_id)
+@app.get("/api/skills/image/{task_id}")
+def skill_image(task_id: str):
+    """按任务返回 skill 生成图(前端读结构化 result.image_url,不再正则抠路径)。"""
+    t = SKILL_TASKS.get(task_id)
+    if not t or t["status"] != "done" or not isinstance(t.get("result"), dict):
+        raise HTTPException(404, "not ready")
+    path = Path(t["result"].get("image_path") or "")
+    if not path.is_file():
+        raise HTTPException(404, "image missing")
+    return FileResponse(path, filename=path.name)
+
+
 async def _run_skill(tid, req):
     t = SKILL_TASKS[tid]
+    tmp_ctx = None
     try:
-        import base64 as _b64
-        kwargs = {"prompt": req.prompt}
-        if req.image:
-            raw = _b64.b64decode(req.image.split(",",1)[-1])
-            import hashlib; h=hashlib.md5(raw).hexdigest()[:12]
-            p = PROJECT_ROOT / "output" / "input" / f"_skill_{h}.png"; p.parent.mkdir(parents=True,exist_ok=True)
-            if not p.exists(): p.write_bytes(raw)
+        t["status"] = "running"; t["progress"] = 10; t["message"] = "运行中…"
+        # 原图就地 / 输出目录统一解析(同 _run_generate)
+        source, out_dir, origin = _resolve_source_output(
+            source_rel=req.source_rel, source_path=req.source_path,
+            character=req.character, mode=req.mode, flow=req.skill)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        kwargs = {"prompt": req.prompt, "output_dir": str(out_dir)}
+        if req.params:
+            for k, v in req.params.items():
+                if k not in ("output_dir", "image_path", "input_path",
+                             "image", "source_path", "source_rel"):
+                    kwargs[k] = v
+        if req.character:
+            kwargs["character"] = req.character
+        if req.mode:
+            kwargs["mode"] = req.mode
+        if source is not None:
+            # 原图就地引用:不复制进 input,不改变原目录
+            kwargs.update(image_path=str(source), input_path=str(source),
+                          image=str(source), source_path=str(source),
+                          source_rel=_output_rel(source))
+        elif req.image:
+            # base64 外部上传无原目录:系统临时目录用后清理,输出 generic/characters
+            origin = "external_upload_" + origin
+            raw = base64.b64decode(req.image.split(",", 1)[-1])
+            tmp_ctx = tempfile.TemporaryDirectory(prefix="artforge_skill_")
+            p = Path(tmp_ctx.name) / "input.png"
+            p.write_bytes(raw)
             kwargs.update(image_path=str(p), input_path=str(p), image=str(p))
+        before = _snapshot_images(out_dir)
         from markflow.cli.commands import execute_skill
         r = await asyncio.to_thread(execute_skill, req.skill, **kwargs)
-        t["result"] = str(r)[:2000]; t["status"] = "done"; t["progress"] = 100; t["message"] = "完成"
+        new_images = sorted(_snapshot_images(out_dir) - before)
+        image_paths = new_images + [p for p in _collect_image_paths(r)
+                                     if p not in new_images]
+        image_path = image_paths[0] if image_paths else None
+        t["result"] = {
+            "skill": req.skill,
+            "source_path": str(source) if source else None,
+            "source_rel": _output_rel(source) if source else req.source_rel,
+            "output_dir": str(out_dir),
+            "output_rel": _output_rel(out_dir),
+            "origin": origin,
+            "image_path": image_path,
+            "image_paths": image_paths,
+            "image_rel": _output_rel(image_path) if image_path else None,
+            "image_url": f"/api/skills/image/{tid}" if image_path else None,
+            "raw": _jsonable(r),
+        }
+        if isinstance(r, dict) and r.get("status") == "error":
+            t["status"] = "error"; t["error"] = str(r.get("error") or "skill 失败")
+            t["message"] = "失败"
+        else:
+            t["status"] = "done"; t["message"] = "完成"
+        t["progress"] = 100
     except Exception as e:
-        t["status"] = "error"; t["result"] = str(e); t["message"] = "失败"
+        logger.error(f"[{tid[:8]}] skill 失败: {e}\n{traceback.format_exc()}")
+        t["status"] = "error"; t["error"] = str(e)
+        t["result"] = {"skill": req.skill, "error": str(e),
+                       "image_path": None, "image_url": None}
+        t["message"] = "失败"
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
 
 
 # Web 支持的生成 mode(manga 走 scripts/heroine_manga.py 子进程/计划任务,
