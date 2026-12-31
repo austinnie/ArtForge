@@ -4,8 +4,56 @@
   "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\lu_xingyao\\input",
   "kept": [
     {
-      "file": "01.webp",
+      "file": "03.webp",
       "as": "lu_xingyao_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 3085.3,
+      "caption": "lu_xingyao, vertical portrait photo, lu_xingyao, 象牙白黑花刺绣礼服, 浅棕长发束起, 45度侧脸头肩近景, 深蓝背景, 活动灯光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "02.webp",
+      "as": "lu_xingyao_02",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 3246.9,
+      "caption": "lu_xingyao, vertical portrait photo, lu_xingyao, 象牙白黑花刺绣礼服, 浅棕长发束起, 正面半身近景, 深蓝背景, 活动灯光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "05.webp",
+      "as": "lu_xingyao_03",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 576.4,
+      "caption": "lu_xingyao, vertical portrait photo, lu_xingyao, 米色长风衣配奶油色连衣裙, 浅棕长发束起, 背身回眸看向镜头, 现代城市街道傍晚, 柔和晚光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "lu_xingyao_04",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 268.0,
+      "caption": "lu_xingyao, vertical portrait photo, lu_xingyao, 象牙白高圆领上衣, 浅棕长发束起, 微笑头肩特写看向镜头, 柔和室内窗光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "lu_xingyao_05",
       "size": [
         976,
         2192
@@ -14,23 +62,122 @@
       "caption": "lu_xingyao, vertical portrait photo, lu_xingyao, 象牙白黑花刺绣礼服长裙, 深棕长发束起, 深蓝背景墙前全身站立, 活动灯光",
       "caption_source": "existing",
       "reference_protected": false
+    },
+    {
+      "file": "07.webp",
+      "as": "lu_xingyao_06",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1591.1,
+      "caption": "lu_xingyao, vertical portrait photo, lu_xingyao, 白色长袖衬衫配鼠尾草绿长裙, 浅棕长发束起, 公园步道行走全身, 绿树环绕, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "lu_xingyao_07",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 942.6,
+      "caption": "lu_xingyao, vertical portrait photo, lu_xingyao, 浅蓝长袖衬衫配奶油色长裙, 浅棕长发束起, 扶手椅坐姿手持书本, 明亮咖啡馆室内, 窗边暖光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "lu_xingyao_08",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 538.3,
+      "caption": "lu_xingyao, vertical portrait photo, lu_xingyao, 浅灰西装外套配白色上衣藏青阔腿裤白鞋, 浅棕长发束起, 现代日常装全身站立, 城市广场, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "lu_xingyao_09",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 434.2,
+      "caption": "lu_xingyao, vertical portrait photo, lu_xingyao, 奶油色长袖针织长裙, 浅棕长发束起, 海边步道栏杆旁站立看向镜头, 黄昏海景, 暖色夕照",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "04.webp",
+      "as": "lu_xingyao_10",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 298.7,
+      "caption": "lu_xingyao, vertical portrait photo, lu_xingyao, 奶油色针织长袖上衣配长裙, 浅棕长发束起, 侧身全身站立, 现代美术馆室内, 柔和自然光",
+      "caption_source": "existing",
+      "reference_protected": false
     }
   ],
   "rejected": [],
   "max_images": 30,
   "references_protected": [],
   "caption_sources": {
-    "01.webp": "existing"
+    "02.webp": "existing",
+    "03.webp": "existing",
+    "01.webp": "existing",
+    "07.webp": "existing",
+    "06.webp": "existing",
+    "05.webp": "existing",
+    "08.webp": "existing",
+    "09.webp": "existing",
+    "04.webp": "existing",
+    "10.webp": "existing"
   },
   "references_selection": [
     {
-      "file": "01.webp",
-      "score": -15.0,
+      "file": "03.webp",
+      "score": 79.8,
       "reasons": [
-        "清晰度百分位0",
-        "全身构图降权"
+        "脸部/半身近景(近景)",
+        "清晰度百分位88",
+        "补角度:45度,侧脸"
+      ]
+    },
+    {
+      "file": "02.webp",
+      "score": 75.0,
+      "reasons": [
+        "脸部/半身近景(正面,半身,近景)",
+        "清晰度百分位100",
+        "补角度:正面"
+      ]
+    },
+    {
+      "file": "05.webp",
+      "score": 33.9,
+      "reasons": [
+        "清晰度百分位44",
+        "补角度:回眸"
+      ]
+    },
+    {
+      "file": "10.webp",
+      "score": 12.0,
+      "reasons": [
+        "脸部/半身近景(特写)",
+        "清晰度百分位0"
       ]
     }
   ],
-  "cleaned_stale": []
+  "cleaned_stale": [
+    "dataset/10_lu_xingyao/lu_xingyao_01.jpg",
+    "dataset/10_lu_xingyao/lu_xingyao_01.txt",
+    "references/lu_xingyao_01.png"
+  ]
 }

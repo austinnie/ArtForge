@@ -1,12 +1,15 @@
 # lu_xingyao 人物包质量报告
 
-- trigger: `lu_xingyao`  保留 1 张 / 拒绝 0 张
-- 参考图 1 张,dataset `dataset/10_lu_xingyao`
-- 摄入上限 --max-images: 30(保留 1 / 拒绝 0)
+- trigger: `lu_xingyao`  保留 10 张 / 拒绝 0 张
+- 参考图 4 张,dataset `dataset/10_lu_xingyao`
+- 摄入上限 --max-images: 30(保留 10 / 拒绝 0)
 - 已有 references 优先保留: 无
 
 ## references 入选(评分制)
-- 01.webp: -15.0 分(清晰度百分位0;全身构图降权)
+- 03.webp: 79.8 分(脸部/半身近景(近景);清晰度百分位88;补角度:45度,侧脸)
+- 02.webp: 75.0 分(脸部/半身近景(正面,半身,近景);清晰度百分位100;补角度:正面)
+- 05.webp: 33.9 分(清晰度百分位44;补角度:回眸)
+- 10.webp: 12.0 分(脸部/半身近景(特写);清晰度百分位0)
 
 ## 拒绝
 - 无
