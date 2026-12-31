@@ -248,6 +248,11 @@
   text-align: right;
 }
   
+  .ref-preview{display:none;max-width:180px;max-height:180px;width:auto;height:auto;border-radius:10px;margin:8px 0;object-fit:cover}
+  .ref-info,.ref-hint{color:#666;font-size:12px;line-height:1.6;overflow-wrap:anywhere;word-break:break-all;white-space:pre-wrap;max-width:100%}
+  .ref-info{margin:4px 0}
+  .ref-hint button{max-width:100%;overflow-wrap:anywhere;word-break:break-all;white-space:normal}
+  input[type="file"]{max-width:100%;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -318,6 +323,8 @@
   <div id="refImageBlock">
     <div class="field"><label>参考图片(可选,指定则图生图)</label>
     <input type="file" id="refImage" accept="image/*">
+    <img id="refPreview" class="ref-preview" alt="参考图预览">
+    <div id="refFileInfo" class="ref-info"></div>
     <div style="color:#888;font-size:12px">选 PC 文件后按文件名在 output/assets 自动匹配原图:唯一匹配则原地引用、生成图回原目录,不进 input/images;多匹配请点选;无匹配才按外部上传落 output/generic(填 character 则落 output/characters)。</div>
     <label>作品库相对路径 source_rel(可选)</label>
     <input type="text" id="refSourceRel" placeholder="如 characters/heroine/daily/20261231/xxx.png" style="width:100%">
@@ -325,7 +332,7 @@
     <input type="text" id="refSourcePath" placeholder="如 E:\photos\xxx.png" style="width:100%">
     <label>character / mode(无原图时可选)</label>
     <div style="display:flex;gap:6px"><input type="text" id="refCharacter" placeholder="character 如 heroine" style="flex:1"><input type="text" id="refMode" placeholder="mode 如 daily" style="flex:1"></div>
-    <div id="refSourceHint" style="color:#888;font-size:12px"></div>
+    <div id="refSourceHint" class="ref-hint"></div>
 </div>
   </div>
   <div id="presetMode">
@@ -563,6 +570,8 @@
   <select id="skillSelect" size="8" style="width:100%"></select>
   <div id="skillInfo" style="color:#888;font-size:13px"></div>
   <label>输入图片</label><input type="file" id="skillImage" accept="image/*">
+  <img id="skillPreview" class="ref-preview" alt="输入图片预览">
+  <div id="skillFileInfo" class="ref-info"></div>
   <div style="color:#888;font-size:12px">选 PC 文件后按文件名在 output/assets 自动匹配原图:唯一匹配则原地引用、生成图回原目录,不进 input/images;多匹配请点选;无匹配才按外部上传落 output/generic(填 character 则落 output/characters)。</div>
   <label>作品库相对路径 source_rel(可选)</label>
   <input type="text" id="skillSourceRel" placeholder="如 characters/heroine/daily/20261231/xxx.png" style="width:100%">
@@ -570,8 +579,7 @@
   <input type="text" id="skillSourcePath" placeholder="如 E:\photos\xxx.png" style="width:100%">
   <label>character / mode(无原图时可选)</label>
   <div style="display:flex;gap:6px"><input type="text" id="skillCharacter" placeholder="character 如 heroine" style="flex:1"><input type="text" id="skillMode" placeholder="mode 如 daily" style="flex:1"></div>
-  <div id="skillSourceHint" style="color:#888;font-size:12px"></div>
-  <img id="skillPreview" style="max-width:200px;display:none">
+  <div id="skillSourceHint" class="ref-hint"></div>
   <input id="skillPrompt" placeholder="提示词(可选,留空用技能默认)" style="width:100%">
   <textarea id="skillParams" rows="3" style="width:100%" placeholder='参数 JSON,如 {"strength":0.6}'></textarea>
   <button onclick="runSkill()" style="width:100%;padding:10px">🚀 运行</button>
@@ -1889,7 +1897,12 @@ async function loadSkills(){const r=await authFetch('/api/skills');const d=await
 function filterSkills(){const q=(skillSearch.value||'').toLowerCase();const list=ALL_SKILLS.filter(s=>s.includes(q));skillSelect.innerHTML=list.map(s=>`<option>${s}</option>`).join('');skillInfo.textContent='共 '+list.length+' 个技能,云端默认';}
 
 // 选 PC 文件:浏览器只给文件名,按文件名+大小在 output/assets 自动匹配原图
-async function matchSelectedFile(file, relEl, pathEl, hintEl, fileEl){
+function fmtFileSize(n){if(n==null)return '';if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB';}
+function uploadDestText(charEl,modeEl,flow){const c=(charEl&&charEl.value||'').trim();const m=(modeEl&&modeEl.value||'').trim()||'daily';const d=new Date();const day=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');return (c&&c.toLowerCase()!=='none'&&c.toLowerCase()!=='generic')?('output/characters/'+c+'/'+m+'/'+day):('output/generic/'+(flow||'generate')+'/'+day);}
+async function matchSelectedFile(file, relEl, pathEl, hintEl, fileEl, opts){
+  opts=opts||{};
+  if(opts.preview){if(opts.preview.dataset.url)URL.revokeObjectURL(opts.preview.dataset.url);const u=URL.createObjectURL(file);opts.preview.dataset.url=u;opts.preview.src=u;opts.preview.style.display='block';}
+  if(opts.info)opts.info.textContent='已选: '+file.name+' · '+fmtFileSize(file.size)+'（手机/浏览器只给文件名，不给原路径）';
   relEl.value=''; pathEl.value='';
   fileEl.dataset.matchStatus='matching';
   hintEl.textContent='正在按文件名匹配原图: '+file.name+' …';
@@ -1918,16 +1931,16 @@ async function matchSelectedFile(file, relEl, pathEl, hintEl, fileEl){
             +c.source_path+' → 输出目录 '+c.output_dir;};
       });
     }else{
-      hintEl.textContent='output/assets 中无同名原图,按外部上传处理:生成图落 output/generic(填 character 则落 output/characters)。';
+      hintEl.textContent='未匹配到 PC 原图（output/assets 无同名同大小文件），按手机上传处理：生成图落 '+uploadDestText(opts.charEl,opts.modeEl,opts.flow)+'。如需回原目录，请从作品库选图或手填 source_rel/source_path。';
     }
   }catch(e){
     if(e.__auth_failed) return;
     fileEl.dataset.matchStatus='none';
-    hintEl.textContent='原图匹配失败('+e.message+'),按外部上传处理;也可手填 source_rel/source_path。';
+    hintEl.textContent='原图匹配失败('+e.message+'),按手机上传处理：生成图落 '+uploadDestText(opts.charEl,opts.modeEl,opts.flow)+'；也可手填 source_rel/source_path。';
   }
 }
-skillImage.onchange=()=>{const f=skillImage.files[0];if(f){skillPreview.src=URL.createObjectURL(f);skillPreview.style.display='block';matchSelectedFile(f,skillSourceRel,skillSourcePath,skillSourceHint,skillImage);}};
-document.getElementById('refImage').onchange=()=>{const f=document.getElementById('refImage').files[0];if(f){matchSelectedFile(f,document.getElementById('refSourceRel'),document.getElementById('refSourcePath'),document.getElementById('refSourceHint'),document.getElementById('refImage'));}};
+skillImage.onchange=()=>{const f=skillImage.files[0];if(f){matchSelectedFile(f,skillSourceRel,skillSourcePath,skillSourceHint,skillImage,{preview:skillPreview,info:skillFileInfo,charEl:skillCharacter,modeEl:skillMode,flow:'skills'});}};
+document.getElementById('refImage').onchange=()=>{const f=document.getElementById('refImage').files[0];if(f){matchSelectedFile(f,document.getElementById('refSourceRel'),document.getElementById('refSourcePath'),document.getElementById('refSourceHint'),document.getElementById('refImage'),{preview:document.getElementById('refPreview'),info:document.getElementById('refFileInfo'),charEl:document.getElementById('refCharacter'),modeEl:document.getElementById('refMode'),flow:'generate'});}};
 async function runSkill(){
 const sourceRel=skillSourceRel.value.trim(),sourcePath=skillSourcePath.value.trim();
 const character=skillCharacter.value.trim(),mode=skillMode.value.trim();
