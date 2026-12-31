@@ -11,6 +11,8 @@ import io
 import json
 import time
 import base64
+import contextvars
+import logging
 from typing import Optional, Dict, Any, List
 from enum import Enum
 
@@ -22,6 +24,32 @@ class AgnesMode(Enum):
     CHAT = "chat"           # 推理/对话
     VIDEO = "video"         # 视频生成
 
+
+logger = logging.getLogger(__name__)
+
+# 视频队列满排队等待:进度回调与取消事件(按线程/context 隔离,多任务互不干扰)
+_video_queue_progress = contextvars.ContextVar("agnes_video_queue_progress", default=None)
+_video_queue_cancel = contextvars.ContextVar("agnes_video_queue_cancel", default=None)
+
+class VideoQueueCancelled(Exception):
+    """用户取消了视频队列满的排队等待。"""
+
+def set_video_queue_hooks(progress_callback=None, cancel_event=None):
+    """PWA 任务线程调用:注册排队进度回调与取消事件。返回 token,结束时 reset。"""
+    return (_video_queue_progress.set(progress_callback),
+            _video_queue_cancel.set(cancel_event))
+
+def reset_video_queue_hooks(tokens):
+    if not tokens:
+        return
+    _video_queue_progress.reset(tokens[0])
+    _video_queue_cancel.reset(tokens[1])
+
+def _queue_max_wait() -> float:
+    try:
+        return max(0.0, float(os.getenv("AGNES_VIDEO_QUEUE_MAX_WAIT_SEC", "900")))
+    except Exception:
+        return 900.0
 
 class AgnesEngine:
     """Agnes AI 多模态引擎"""
@@ -162,13 +190,45 @@ class AgnesEngine:
         
         return best_match
     
+    def _queue_wait(self, retry: int, wait: float, elapsed: float, max_wait: float):
+        """队列满排队等待:1 秒粒度可取消,每 5 秒回报进度。"""
+        cancel = _video_queue_cancel.get()
+        cb = _video_queue_progress.get()
+        deadline = time.time() + wait
+        while True:
+            if cancel is not None and cancel.is_set():
+                raise VideoQueueCancelled("已取消视频排队等待")
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                break
+            info = {"retry": retry, "wait_sec": int(wait),
+                    "remaining_sec": int(remaining + 0.999),
+                    "elapsed_sec": int(elapsed + (wait - remaining)),
+                    "max_wait_sec": int(max_wait)}
+            msg = (f"Agnes 视频队列满,排队等待中:第{retry}次重试前等"
+                   f"{info['remaining_sec']}秒(已排队{info['elapsed_sec']}秒/"
+                   f"上限{info['max_wait_sec']}秒,可取消)")
+            print("⏳ " + msg)
+            logger.warning("[video-queue] " + msg)
+            if cb:
+                try:
+                    cb(info)
+                except Exception:
+                    pass
+            time.sleep(min(5.0, remaining))
+        if cancel is not None and cancel.is_set():
+            raise VideoQueueCancelled("已取消视频排队等待")
+
     def _request(
         self,
         endpoint: str,
         data: Dict[str, Any],
         timeout: int = 120,
     ) -> Dict[str, Any]:
-        """发送请求：只走主路由；503/502/504 退避重试主路由，失败提示稍后重试。"""
+        """发送请求:只走主路由。视频队列满(video_queue_full)按
+        30/60/120/180 秒指数退避排队重试(上限
+        AGNES_VIDEO_QUEUE_MAX_WAIT_SEC,默认 900 秒,可取消);
+        其它 503/502/504 退避重试一次,失败提示稍后重试。"""
         if not self.api_key:
             raise ValueError("请设置 AGNES_API_KEY")
         elapsed = time.time() - self.last_request_time
@@ -176,43 +236,74 @@ class AgnesEngine:
             time.sleep(self.min_interval - elapsed)
         headers={"Authorization":f"Bearer {self.api_key}","Content-Type":"application/json"}
         errors=[]
-        # 只走主路由，最多 2 次（首次+退避重试一次）
-        for route in self._route_order():
-            if route in self._auth_incompatible_routes:
-                errors.append(f"{route}: 令牌不通用(401/403，已跳过)"); continue
-            url=f"{route}/{endpoint.lstrip('/')}"
-            for attempt in range(2):
-                try:
-                    response=requests.post(url,headers=headers,json=data,timeout=timeout)
-                    self.last_request_time=time.time()
-                    if response.status_code==200:
-                        self._mark_route_success(route)
-                        return response.json()
-                    try: detail=response.json()
-                    except Exception: detail={}
-                    msg=(detail.get('error',{}) or {}).get('message',str(detail)) if detail else response.text[:200]
-                    if response.status_code in (502,503,504):
-                        errors.append(f"{route}: HTTP {response.status_code} {msg}")
-                        print(f"⚠️ 路由 {route} 返回 {response.status_code}（服务暂时不可用）")
-                        if attempt==0:
-                            wait=5
-                            print(f"⏳ {wait}s 后重试同一路由...")
-                            time.sleep(wait); continue
-                        self._mark_route_failed(route,cooldown=30); break
-                    if response.status_code==429:
-                        wait=float(response.headers.get('Retry-After') or (5 if attempt==0 else 15))
-                        errors.append(f"{route}: HTTP 429 限流")
-                        print(f"⚠️ 请求限流 (429)，{wait:g}s 后重试...")
-                        if attempt==0: time.sleep(wait); continue
-                        break
-                    if response.status_code in (401,403):
-                        raise Exception(f"Agnes 主路由鉴权失败 (HTTP {response.status_code}): {msg}。请检查 AGNES_API_KEY 是否有效/过期")
-                    raise Exception(f"Agnes AI API 调用失败 (路由 {route}，状态码 {response.status_code}): {msg}")
-                except (requests.exceptions.ConnectionError,requests.exceptions.Timeout) as e:
-                    errors.append(f"{route}: {type(e).__name__}")
-                    print(f"⚠️ 路由 {route} 连接/超时失败: {type(e).__name__}")
-                    if attempt==0: time.sleep(5); continue
+        is_video = endpoint.lstrip("/").startswith("videos")
+        queue_backoffs=[30,60,120,180]
+        queue_retry=0
+        queue_elapsed=0.0
+        queue_max=_queue_max_wait()
+        generic_attempt=0
+        route=self._route_order()[0]
+        url=f"{route}/{endpoint.lstrip('/')}"
+        while True:
+            cancel=_video_queue_cancel.get()
+            if is_video and cancel is not None and cancel.is_set():
+                raise VideoQueueCancelled("已取消视频排队等待")
+            try:
+                response=requests.post(url,headers=headers,json=data,timeout=timeout)
+                self.last_request_time=time.time()
+                if response.status_code==200:
+                    self._mark_route_success(route)
+                    if queue_retry:
+                        print(f"✅ Agnes 视频队列已受理(排队重试{queue_retry}次,"
+                              f"共等{int(queue_elapsed)}秒)")
+                    return response.json()
+                try: detail=response.json()
+                except Exception: detail={}
+                if not isinstance(detail,dict): detail={}
+                err_obj=detail.get('error') if isinstance(detail.get('error'),dict) else {}
+                code=str(detail.get('code') or err_obj.get('code') or '')
+                msg=str(detail.get('message') or err_obj.get('message') or detail or response.text[:200])
+                if is_video and response.status_code==503 and \
+                        (code=='video_queue_full' or 'queue is full' in msg.lower()):
+                    queue_retry+=1
+                    wait=queue_backoffs[min(queue_retry-1,len(queue_backoffs)-1)]
+                    if queue_elapsed+wait>queue_max:
+                        raise Exception(
+                            f"Agnes 视频队列满,排队等待超过上限{int(queue_max)}秒"
+                            f"(已重试{queue_retry-1}次),请稍后重新提交;"
+                            "不代表 Key 无效")
+                    print(f"⚠️ Agnes 视频队列满(video_queue_full),"
+                          f"第{queue_retry}次排队重试前等{wait}秒"
+                          f"(已排队{int(queue_elapsed)}秒/上限{int(queue_max)}秒)")
+                    self._queue_wait(queue_retry,wait,queue_elapsed,queue_max)
+                    queue_elapsed+=wait
+                    continue
+                if response.status_code in (502,503,504):
+                    errors.append(f"{route}: HTTP {response.status_code} {msg}")
+                    print(f"⚠️ 路由 {route} 返回 {response.status_code}（服务暂时不可用）")
+                    if generic_attempt==0:
+                        generic_attempt+=1
+                        print("⏳ 5s 后重试同一路由...")
+                        time.sleep(5); continue
                     self._mark_route_failed(route,cooldown=30); break
+                if response.status_code==429:
+                    wait=float(response.headers.get('Retry-After') or (5 if generic_attempt==0 else 15))
+                    errors.append(f"{route}: HTTP 429 限流")
+                    print(f"⚠️ 请求限流 (429)，{wait:g}s 后重试...")
+                    if generic_attempt==0:
+                        generic_attempt+=1; time.sleep(wait); continue
+                    break
+                if response.status_code in (401,403):
+                    raise Exception(f"Agnes 主路由鉴权失败 (HTTP {response.status_code}): {msg}。请检查 AGNES_API_KEY 是否有效/过期")
+                raise Exception(f"Agnes AI API 调用失败 (路由 {route}，状态码 {response.status_code}): {msg}")
+            except VideoQueueCancelled:
+                raise
+            except (requests.exceptions.ConnectionError,requests.exceptions.Timeout) as e:
+                errors.append(f"{route}: {type(e).__name__}")
+                print(f"⚠️ 路由 {route} 连接/超时失败: {type(e).__name__}")
+                if generic_attempt==0:
+                    generic_attempt+=1; time.sleep(5); continue
+                self._mark_route_failed(route,cooldown=30); break
         raise Exception("Agnes 主路由暂时失败（多为 503 服务暂时不可用；不代表 Key 无效），请稍后重试。详情: "+"；".join(errors))
 
     def _download_image(self, image_url: str) -> Image.Image:

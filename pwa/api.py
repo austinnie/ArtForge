@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit11"
+BUILD_ID = "20261231-submit12"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -279,6 +279,8 @@ def _task_response(store: dict, tid: str):
             "result": t["result"], "task_id": tid, "build": BUILD_ID,
             "created_at": t.get("created_at"),
             "stage": t.get("stage"), "elapsed_sec": elapsed,
+            "queue": t.get("queue"),
+            "cancel_requested": bool(t.get("cancel_requested")),
             "log_tail": t.get("log_tail") or []}
 
 
@@ -3095,6 +3097,23 @@ class StoryboardRequest(BaseModel):
     aspect: str = "9:16"
     target_duration: int = 0         # 0=按故事自动,10/20/30/60=目标总时长
 
+def _install_video_queue_hooks(t, P):
+    """任务线程内注册 Agnes 视频队列满排队进度/取消钩子,返回 reset 函数。"""
+    try:
+        from api_engines.agnes import (reset_video_queue_hooks,
+                                       set_video_queue_hooks)
+    except Exception:
+        return lambda: None
+    def _cb(info):
+        t["queue"] = info
+        t["stage"] = "video_queue"
+        P(t.get("progress", 10),
+          f"Agnes 视频队列满,排队等待中:第{info.get('retry')}次重试前等"
+          f"{info.get('remaining_sec')}秒(已排队{info.get('elapsed_sec')}秒/"
+          f"上限{info.get('max_wait_sec')}秒,可点取消)")
+    tokens = set_video_queue_hooks(_cb, t.get("_cancel_event"))
+    return lambda: reset_video_queue_hooks(tokens)
+
 def _resolve_video_character(name) -> str:
     name = str(name or "none").strip() or "none"
     if name == "none":
@@ -3141,6 +3160,8 @@ async def video(req: VideoRequest):
     if req.character != "none" and req.character == req.character2:
         raise HTTPException(400, "主角与第二人物不能是同一人物")
     tid = _new_task(VIDEO_TASKS, "video")
+    VIDEO_TASKS[tid]["_cancel_event"] = threading.Event()
+    VIDEO_TASKS[tid]["queue"] = None
     _task_log("video_accepted", task_id=tid,
               client_request_id=req.client_request_id,
               character=req.character, character2=req.character2,
@@ -3168,6 +3189,24 @@ def _video_out_dir(character: str) -> Path:
 @app.get("/api/video/task/{task_id}")
 def video_status(task_id: str):
     return _task_response(VIDEO_TASKS, task_id)
+
+@app.post("/api/video/task/{task_id}/cancel")
+def video_cancel(task_id: str):
+    t = VIDEO_TASKS.get(task_id)
+    if not t:
+        raise HTTPException(404, "task not found")
+    if t["status"] in ("done", "error"):
+        return {"ok": False, "status": t["status"],
+                "message": "任务已结束,无需取消", "build": BUILD_ID}
+    ev = t.get("_cancel_event")
+    if ev is None:
+        ev = threading.Event(); t["_cancel_event"] = ev
+    ev.set()
+    t["cancel_requested"] = True
+    t["message"] = "已请求取消,排队等待将立即停止…"
+    _task_log("video_cancel_requested", task_id=task_id)
+    return {"ok": True, "status": t["status"],
+            "message": t["message"], "build": BUILD_ID}
 
 @app.get("/api/video/file/{task_id}")
 def video_file(task_id: str):
@@ -3367,6 +3406,13 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
     warnings = []
 
     def _do():
+        _reset_queue_hooks = _install_video_queue_hooks(t, P)
+        try:
+            return _do_inner()
+        finally:
+            _reset_queue_hooks()
+
+    def _do_inner():
         import shutil as _sh
         from PIL import Image as PILImage
         if req.shots:
@@ -3538,6 +3584,8 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                 seg_files.append(str(dst))
                 shot["segment_path"] = str(dst)
             except Exception as e:
+                if "已取消" in str(e) or t.get("cancel_requested"):
+                    raise RuntimeError("已取消视频排队等待") from e
                 failed.append(i + 1)
                 warnings.append(f"镜头{i+1} 视频生成失败: {e}")
                 logger.warning(f"story 镜头{i+1} 失败: {e}")
@@ -3611,6 +3659,13 @@ async def _run_video(tid: str, req: VideoRequest):
         total_duration = segment_duration * segments
 
         def _do():
+            _reset_queue_hooks = _install_video_queue_hooks(t, P)
+            try:
+                return _do_inner()
+            finally:
+                _reset_queue_hooks()
+
+        def _do_inner():
             from PIL import Image as PILImage
             ref_imgs = [None, None]
             ref_source = ""
