@@ -21,8 +21,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 POSE_INSTRUCTION = (
     "严格按照第一张参考图的人物姿态、身体朝向、手臂和腿部动作生成,"
-    "姿态不要改变;面部严格按照第二张参考图中的同一个女人,保留她的面部特征。"
-    "两张参考图是同一个人,最终画面只能出现她一个人。"
+    "姿态不要改变;面部严格按照第二张参考图中的同一个人,保留其面部特征。"
+    "两张参考图是同一个人,最终画面只能出现一个人。"
+)
+POSE_INSTRUCTION_NONE = (
+    "严格按照参考图的人物姿态、身体朝向、手臂和腿部动作生成,姿态不要改变;"
+    "人物为通用成年人物,不锁定任何具体人物身份,最终画面只能出现一个人。"
 )
 
 
@@ -40,7 +44,20 @@ def main():
     ap.add_argument("--strength", type=float, default=0.55)
     ap.add_argument("--face-refs", type=int, choices=[1, 2], default=1,
                     help="脸部参考图张数,默认1;2需显式指定")
+    ap.add_argument("--character", default="heroine",
+                    help="人物: heroine(默认女主) / 人物包名如 linxiaoman / none(只锁姿态)")
+    ap.add_argument("--list-characters", action="store_true", help="列出可用人物后退出")
+    ap.add_argument("--dry-run", action="store_true", help="只打印 prompt/参考图,不生图")
     args = ap.parse_args()
+
+    from character_resolver import (format_character_list, resolve_character,
+                                    select_refs, build_solo_prompt)
+    if args.list_characters:
+        print(format_character_list()); return
+    try:
+        profile = resolve_character(args.character)
+    except ValueError as e:
+        ap.error(str(e))
 
     exts = (".png", ".jpg", ".jpeg", ".webp")
     tpl_base = ROOT / "assets" / "templates" / "style"
@@ -81,11 +98,16 @@ def main():
     import portrait_reference as pr
     from skills.image_generator.skill import ImageGenerator
 
-    out = ROOT / "output" / "heroine_pose" / f"{date.today():%Y%m%d}"
+    if profile.name == "heroine":
+        out = ROOT / "output" / "heroine_pose" / f"{date.today():%Y%m%d}"
+    elif profile.is_none:
+        out = ROOT / "output" / "generic_pose" / f"{date.today():%Y%m%d}"
+    else:
+        out = ROOT / "output" / "characters" / profile.name / "pose" / f"{date.today():%Y%m%d}"
     out.mkdir(parents=True, exist_ok=True)
-    gen = ImageGenerator({"output_dir": str(out)})
+    gen = None if args.dry_run else ImageGenerator({"output_dir": str(out)})
     rng = random.Random()
-    face_refs = pr.refs(count=args.face_refs)
+    face_refs = select_refs(profile, count=args.face_refs)
 
     for i in range(args.count):
         pose_img = rng.choice(poses)
@@ -94,9 +116,15 @@ def main():
             cat, scene, outfit = hp.pick_painting(rng)
         else:
             cat, scene, outfit = hd.pick(rng, args.category)
-        prompt = pr.build_prompt(f"{POSE_INSTRUCTION}{scene}", outfit)
-        r = gen.generate_from_image(prompt, [str(pose_img)] + face_refs,
-                                    strength=args.strength)
+        instruction = POSE_INSTRUCTION_NONE if profile.is_none else POSE_INSTRUCTION
+        prompt = build_solo_prompt(profile, scene=f"{instruction}{scene}",
+                                   outfit=outfit)
+        all_refs = [str(pose_img)] + [str(x) for x in face_refs]
+        if args.dry_run:
+            print(f"[{cat}] character={profile.name} refs={all_refs}")
+            print(f"prompt: {prompt}")
+            continue
+        r = gen.generate_from_image(prompt, all_refs, strength=args.strength)
         path = r.get("result", {}).get("image_path") or r.get("error")
         print(f"[{cat}] 姿态={pose_img.name} {outfit} -> {path}")
 

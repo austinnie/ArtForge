@@ -270,7 +270,7 @@ def choose_theme(prev, requested="", rng=None):
     return (rng or random).choice(pool)
 
 
-def fallback_panels(theme, prev, pages):
+def fallback_panels(theme, prev, pages, solo=False, lead_name="女主"):
     """编剧失败时的完整一话:与主题/钩子一致的 4 个不同分镜。"""
     hook = _extract_hook([prev.get("last_scene", ""), prev.get("summary", ""),
                           prev.get("previous", ""), prev.get("last_dialogue", "")])
@@ -294,7 +294,20 @@ def fallback_panels(theme, prev, pages):
              camera="中近景收尾镜头", outfit="浅色针织衫配长裙", time="黄昏",
              narration="", dialogue="下一话，我们按这个线索继续走。"),
     ]
-    return [dict(beats[i % len(beats)]) for i in range(pages)]
+    panels = [dict(beats[i % len(beats)]) for i in range(pages)]
+    if solo:
+        for panel in panels:
+            for key in ("scene", "action", "camera"):
+                text = panel.get(key, "")
+                text = re.sub(r"[，,]?男主[^，。；]*", "", text)
+                text = text.replace("两人", lead_name).replace("女主", lead_name)
+                text = text.replace("双人镜头", "单人镜头").replace("双人互动", "单人近景")
+                panel[key] = text
+    elif lead_name != "女主":
+        for panel in panels:
+            for key in ("scene", "action"):
+                panel[key] = panel.get(key, "").replace("女主", lead_name)
+    return panels
 
 def _dialogue_text(value):
     if isinstance(value, str):
@@ -306,7 +319,7 @@ def _dialogue_text(value):
     return ""
 
 
-def parse_script_result(result, theme, prev, pages):
+def parse_script_result(result, theme, prev, pages, solo=False, lead_name="女主"):
     """解析编剧返回;多【场景】长段重拆为正好 pages 个单场景分镜。"""
     script = {}
     raw_panels = []
@@ -377,7 +390,7 @@ def parse_script_result(result, theme, prev, pages):
               f"script 键: {list(script.keys()) if isinstance(script, dict) else type(script).__name__}),"
               f"用主题一致的完整兜底分镜补齐")
         seen = {(p["scene"], p["dialogue"]) for p in panels}
-        for panel in fallback_panels(theme, prev, pages):
+        for panel in fallback_panels(theme, prev, pages, solo=solo, lead_name=lead_name):
             if len(panels) >= pages:
                 break
             key = (panel["scene"], panel["dialogue"])
@@ -389,34 +402,36 @@ def parse_script_result(result, theme, prev, pages):
     episode_title = script.get("episode_title") if isinstance(script, dict) else ""
     return panels, title or "", episode_title or ""
 
-def build_page_prompt(panel, theme, episode, index, build_prompt):
-    """只用本页核心画面生图;对白/旁白绝不进 prompt,raw 必须无字单场景。"""
-    camera = panel.get("camera") or "中景双人镜头"
-    action = panel.get("action") or f"两人在{theme}中查看眼前景物并交谈"
-    outfit = panel.get("outfit") or "浅色针织衫配长裙"
+def build_page_prompt(panel, theme, episode, index, character=None,
+                      character2=None):
+    """只用本页核心画面生图;对白/旁白绝不进 prompt,raw 必须无字单场景。
+
+    character/character2 为 CharacterProfile;character2=None 时单人漫画,
+    两者都为 none 时通用双人。人数约束随组合切换。
+    """
+    from character_resolver import build_duo_prompt, resolve_character
+    if character is None:
+        character = resolve_character("heroine")
+    camera = panel.get("camera") or ("中景双人镜头" if character2 else "中景单人镜头")
+    action = panel.get("action") or f"在{theme}中查看眼前景物"
+    outfit = panel.get("outfit") or character.default_outfit
     when = panel.get("time") or "白天"
     scene = _cap_complete(_strip_quotes(panel.get("scene") or theme), 90)
     background = _cap_complete(_strip_quotes(panel.get("background") or theme), 40)
     action = _cap_complete(_strip_quotes(action), 48)
-    prompt = build_prompt(
-        f"单幅完整场景,第{episode}话第{index + 1}页,{theme},{scene},背景:{background},"
-        f"动作严格按本页:{action},镜头:{camera},时间:{when},{STYLE},"
-        f"exactly two people, one woman and one man, no clones, no twins, "
-        f"no duplicate person, no third person, no group photo, no collage. "
-        f"画面中恰好只有女主和男主两个人,各一人,禁止克隆和重复人物,"
-        f"女主不戴眼镜,男主戴细框眼镜,不要第三人,"
-        f"不要瑜伽姿势,不要运动姿势,不要多格拼图,{NO_TEXT}",
-        f"{outfit},男主休闲衬衫")
-    try:
-        from portrait_reference import SOLO_CONSTRAINT
-        prompt = prompt.replace(SOLO_CONSTRAINT, "")
-    except Exception:
-        pass
-    return (prompt.replace("单人照片", "双人漫画")
-                  .replace("不要出现第二个人。", "")
-                  .replace("不要出现第二个人", "")
-                  .replace("、第二个人", "")
-                  .replace("真实照片质感", "漫画插画质感"))
+    if character2 is None and not character.is_none:
+        # 单人:去掉动作/场景里残留的第二人物描述
+        action = re.sub(r"[，,]?男主[^，。；]*", "", action)
+        scene = re.sub(r"[，,]?男主[^，。；]*", "", scene)
+        camera = camera.replace("双人", "单人")
+    extra = (f"单幅完整场景,第{episode}话第{index + 1}页,{theme},{scene},"
+             f"背景:{background},动作严格按本页:{action},镜头:{camera},"
+             f"时间:{when},不要瑜伽姿势,不要运动姿势,不要多格拼图,{NO_TEXT}")
+    outfit2 = character2.default_outfit if character2 else ""
+    prompt = build_duo_prompt(character, character2, scene=theme,
+                              outfit=outfit, outfit2=outfit2,
+                              extra=extra, style=STYLE)
+    return prompt.replace("真实照片质感", "漫画插画质感")
 
 def main():
     ap = argparse.ArgumentParser()
@@ -427,8 +442,40 @@ def main():
     ap.add_argument("--script", default="")
     ap.add_argument("--style", default="")
     ap.add_argument("--theme", default="")
-    ap.add_argument("--character2", default="assets/portrait_male/view_back.png")
+    ap.add_argument("--character", default="heroine",
+                    help="主角: heroine(默认女主) / 人物包名如 linxiaoman / none")
+    ap.add_argument("--character2", default="assets/portrait_male/view_back.png",
+                    help="第二人物: 图片路径(旧计划任务) / 人物包名 / male / none(单人漫画)")
+    ap.add_argument("--list-characters", action="store_true", help="列出可用人物后退出")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="只打印人物/参考图/prompt 示例,不写故事、不生图、不推进话数")
     args = ap.parse_args()
+
+    from character_resolver import (build_duo_prompt, format_character_list,
+                                    resolve_character, resolve_character2,
+                                    select_refs)
+    if args.list_characters:
+        print(format_character_list()); return
+    try:
+        character = resolve_character(args.character)
+        character2 = resolve_character2(args.character2)
+    except ValueError as e:
+        ap.error(str(e))
+    solo = character2 is None
+    lead_name = character.label if not character.is_none else "主角"
+    if args.dry_run:
+        sample = {"scene": "咖啡馆窗边查看线索", "background": "咖啡馆",
+                  "action": f"{lead_name}指向窗外标志", "camera": "中景镜头",
+                  "outfit": character.default_outfit, "time": "上午"}
+        refs = select_refs(character, scene=sample["scene"]) + \
+            (select_refs(character2, scene=sample["scene"]) if character2 else [])
+        print(f"character={character.name} character2="
+              f"{character2.name if character2 else 'none'} solo={solo}")
+        print("references:", [str(x) for x in refs])
+        print("prompt:", build_page_prompt(sample, "咖啡馆", 1, 0,
+                                           character, character2))
+        print("[dry-run] 未写故事、未生图、未推进话数")
+        return
 
     from markflow.cli.commands import execute_skill
     state_f = ROOT / "output" / "manga" / "story_state.json"
@@ -441,13 +488,14 @@ def main():
     try:
         result = execute_skill(
             "manga_script_writer", genre="日常", theme=theme, pages=args.pages,
-            characters="女主,男主", setting=theme, previous=previous,
+            characters=(lead_name if solo else f"{lead_name},{character2.label}"),
+            setting=theme, previous=previous,
             episode=episode, title=title_hint)
     except Exception as e:
         print(f"编剧调用异常: {type(e).__name__}: {e}")
         result = {"status": "error", "error": str(e)}
     panels, script_title, script_episode_title = parse_script_result(
-        result, theme, prev, args.pages)
+        result, theme, prev, args.pages, solo=solo, lead_name=lead_name)
     title = title_hint or script_title or f"日常{theme}故事"
     summary, hook, last_dialogue = _build_summary(episode, theme, panels)
     episode_title = script_episode_title or _episode_title(theme, panels, hook)
@@ -458,19 +506,25 @@ def main():
 
     # 出图: 云端参考图锁脸
     from skills.image_generator.skill import ImageGenerator
-    import portrait_reference as pr
     gen = ImageGenerator()
     out = ROOT / "output" / "manga" / date.today().strftime("%Y%m%d")
     out.mkdir(parents=True, exist_ok=True)
-    c2 = ROOT / args.character2
     # 不用随机漫画模板参考图(会带入多格/气泡/乱字),不用瑜伽脸型图(会带入瑜伽姿势);
-    # raw 只用女主脸部标准图 + 男主参考图锁脸。
+    # raw 每人只传1张参考图锁脸;character2=none 时单人,都 none 时文生图。
     rng = random.Random(f"{date.today().isoformat()}-{episode}-{theme}")
     page_files = []
     for i, panel in enumerate(panels, 1):
-        prompt = build_page_prompt(panel, theme, episode, i - 1, pr.build_prompt)
-        refs = [str(x) for x in pr.refs(count=1)] + ([str(c2)] if c2.exists() else [])  # 女主1张+男主1张
-        res = gen.generate_from_image(prompt, refs, strength=0.55)
+        prompt = build_page_prompt(panel, theme, episode, i - 1,
+                                   character, character2)
+        refs = [str(x) for x in select_refs(
+            character, scene=panel.get("scene", ""), outfit=panel.get("outfit", ""))]
+        if character2:
+            refs += [str(x) for x in select_refs(
+                character2, scene=panel.get("scene", ""))]
+        if refs:
+            res = gen.generate_from_image(prompt, refs, strength=0.55)
+        else:
+            res = gen.generate(prompt)
         raw = out / f"page_{i:02d}_raw.png"
         img = res.get("image") if isinstance(res, dict) else res
         path = None
@@ -551,6 +605,8 @@ def main():
         "summary": summary,
         "previous": summary,
         "last_scenes": [p["scene"] for p in panels],
+        "character": character.name,
+        "character2": character2.name if character2 else "none",
         "updated": date.today().isoformat(),
     }
     state_f.parent.mkdir(parents=True, exist_ok=True)
@@ -558,6 +614,8 @@ def main():
     (out / "script.json").write_text(json.dumps(
         {"title": title, "episode": episode, "episode_title": episode_title,
          "theme": theme, "summary": summary, "hook": hook,
+         "character": character.name,
+         "character2": character2.name if character2 else "none",
          "last_dialogue": last_dialogue, "scenes": panels},
         ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"流水线完成: {sheet}")

@@ -90,12 +90,30 @@ def main():
     ap.add_argument("--strength", type=float, default=0.55)
     ap.add_argument("--school", default="", help="指定流派关键词,如 印象派/浮世绘")
     ap.add_argument("--era", default="", help="指定年代地区关键词,如 唐代/法国")
+    ap.add_argument("--character", default="heroine",
+                    help="人物: heroine(默认女主) / 人物包名如 linxiaoman / none(不锁人物)")
+    ap.add_argument("--list-characters", action="store_true", help="列出可用人物后退出")
+    ap.add_argument("--dry-run", action="store_true", help="只打印 prompt/参考图,不生图")
     args = ap.parse_args()
 
+    from character_resolver import (format_character_list, resolve_character,
+                                    select_refs, build_solo_prompt)
+    if args.list_characters:
+        print(format_character_list()); return
+    try:
+        profile = resolve_character(args.character)
+    except ValueError as e:
+        ap.error(str(e))
+
     from skills.image_generator.skill import ImageGenerator
-    out = ROOT / "output" / "heroine_painting" / f"{date.today():%Y%m%d}"
+    if profile.name == "heroine":
+        out = ROOT / "output" / "heroine_painting" / f"{date.today():%Y%m%d}"
+    elif profile.is_none:
+        out = ROOT / "output" / "generic_painting" / f"{date.today():%Y%m%d}"
+    else:
+        out = ROOT / "output" / "characters" / profile.name / "painting" / f"{date.today():%Y%m%d}"
     out.mkdir(parents=True, exist_ok=True)
-    gen = ImageGenerator({"output_dir": str(out)})
+    gen = None if args.dry_run else ImageGenerator({"output_dir": str(out)})
     rng = random.Random()
 
     picks, seen = [], set()
@@ -105,7 +123,20 @@ def main():
             seen.add(item[0])
             picks.append(item)
     for name, scene, costume in picks:
-        r = gen.generate_portrait(scene, costume, strength=args.strength)
+        if profile.is_none:
+            scene = scene.replace("画中人物是参考图中的同一个女人,保留她的面部特征",
+                                  "画中人物为通用成年女性,不锁定具体人物身份")
+        elif profile.name != "heroine":
+            scene = scene.replace("画中人物是参考图中的同一个女人,保留她的面部特征",
+                                  "画中人物是参考图中的同一个人,保留其面部特征")
+        if args.dry_run:
+            prompt = build_solo_prompt(profile, scene=scene, outfit=costume)
+            ref_list = select_refs(profile, scene=scene, outfit=costume)
+            print(f"[{name}] character={profile.name} refs={[str(x) for x in ref_list]}")
+            print(f"prompt: {prompt}")
+            continue
+        r = gen.generate_portrait(scene, costume, strength=args.strength,
+                                  character=args.character)
         path = r.get("result", {}).get("image_path") or r.get("error")
         print(f"[{name}] {costume} -> {path}")
 

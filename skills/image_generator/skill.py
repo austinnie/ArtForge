@@ -398,9 +398,11 @@ class ImageGenerator:
 
     def generate_portrait(self, scene: str, outfit: str = "", angle: str = "",
                           strength: float = 0.6, refs_count: int = 1,
+                          character: str = "heroine",
                           **kwargs) -> Dict[str, Any]:
-        """女主单人出图:默认只传1张参考图,避免模型生成克隆人物。
+        """单人出图: character 可选(默认 heroine),默认只传1张参考图。
 
+        character="none" 时不锁人物、0 张参考图,走文生图。
         refs_count=2 需调用方显式指定,最多2张。
         """
         import sys
@@ -408,9 +410,13 @@ class ImageGenerator:
         if str(root / "scripts") not in sys.path:
             sys.path.insert(0, str(root / "scripts"))
         from portrait_reference import refs, build_prompt
-        prompt = build_prompt(scene, outfit, angle)
+        prompt = build_prompt(scene, outfit, angle=angle, character=character)
+        ref_list = refs(angle, count=refs_count, character=character,
+                        scene=scene, outfit=outfit)
+        if not ref_list:  # none: 不锁人物,文生图
+            return self.generate(prompt, **kwargs)
         return self.generate_from_image(
-            prompt, refs(angle, count=refs_count), strength=strength, **kwargs)
+            prompt, ref_list, strength=strength, **kwargs)
 
     def _save_image(self, image: Image.Image, prompt: str, prefix: str = "img") -> str:
         """保存图片。

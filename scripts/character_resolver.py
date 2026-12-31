@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""统一人物解析层: heroine / assets/characters/<name> / none 可切换。
+
+所有人物生图入口共用这里,避免每个脚本写死女主:
+    --character heroine      默认,旧 assets/portrait/portrait.json
+    --character linxiaoman   assets/characters/linxiaoman/character.json
+    --character none         不锁人物,0 张参考图,文生图通用人物/场景
+
+单人默认只传 1 张参考图;双人各 1 张。一次传多张同一人物参考图时,
+Agnes 容易把它们理解成多人,生成克隆人物。
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CHARACTERS_DIR = ROOT / "assets" / "characters"
+HEROINE_CONFIG = ROOT / "assets" / "portrait" / "portrait.json"
+MALE_DIR = ROOT / "assets" / "portrait_male"
+
+SOLO_CONSTRAINT = (
+    "exactly one person, solo portrait, only one person in the frame, "
+    "no clones, no twins, no duplicate person, no second person, "
+    "no group photo, no collage, no split screen. "
+    "画面中只能有一个人，单人肖像，禁止克隆、双胞胎、重复人物、合影和拼图。"
+)
+DUO_CONSTRAINT = (
+    "exactly two people, two distinct people, no clones, no twins, "
+    "no duplicate person, no third person, no group photo, no collage, "
+    "no split screen. 画面中恰好只有两个人，各一人，禁止克隆、"
+    "双胞胎、重复人物、第三人和拼图。"
+)
+NONE_CONSTRAINT = (
+    "exactly one generic adult person, solo portrait, no specific identity, "
+    "no clones, no twins, no duplicate person, no second person, "
+    "no group photo, no collage, no split screen. "
+    "画面中只能有一位通用成年人物，不锁定任何具体人物身份，禁止克隆和重复人物。"
+)
+
+_ALIASES = {"female": "heroine", "hero": "male", "man": "male"}
+_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+# heroine 旧资产: angle -> 最匹配的单张参考图键名
+_HEROINE_ANGLE_REF = {
+    "bench": "angle_bench_turn", "side": "angle_bench_turn",
+    "turn": "angle_bench_turn", "office": "angle_office",
+    "kimono": "face_kimono", "yoga": "face_yoga",
+}
+# 通用选图关键词: pose/scene/outfit 文本命中 caption/文件名时加分
+_MATCH_WORDS = [
+    "正面", "侧身", "转头", "回头", "侧脸", "全身", "半身", "坐姿", "站立",
+    "咖啡馆", "图书馆", "海边", "办公室", "落地窗", "长椅", "书架",
+    "针织", "风衣", "衬衫", "长裙", "连衣裙", "和服", "汉服", "瑜伽",
+    "front", "side", "turn", "office", "bench", "kimono", "yoga",
+]
+
+
+@dataclass
+class CharacterProfile:
+    name: str
+    display_name: str = ""
+    trigger: str = ""
+    identity: str = ""
+    body: str = ""
+    negative: str = ""
+    default_outfit: str = "日常合体服装"
+    default_scene: str = "自然光日常场景"
+    default_view: str = "单人照片，近距离陪伴视角，转头看向镜头"
+    glasses: str = "as_reference"  # never / always / as_reference
+    references: list[Path] = field(default_factory=list)
+    reference_labels: dict[str, str] = field(default_factory=dict)
+    source: str = ""
+    is_none: bool = False
+    gender_zh: str = ""  # 女性 / 男性 / ""(不预设)
+
+    @property
+    def label(self) -> str:
+        return self.display_name or self.name
+
+
+def _read_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _first(cfg: dict, *keys: str, default: str = "") -> str:
+    for key in keys:
+        value = cfg.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return default
+
+
+def available_characters(root: Path = ROOT) -> list[str]:
+    """可用人物名: heroine + male + assets/characters 下人物包 + none。"""
+    names = ["heroine"]
+    if (root / "assets" / "portrait_male").is_dir():
+        names.append("male")
+    chars = root / "assets" / "characters"
+    if chars.is_dir():
+        for child in sorted(chars.iterdir()):
+            if child.is_dir() and (child / "character.json").exists():
+                if child.name not in names:
+                    names.append(child.name)
+    names.append("none")
+    return names
+
+
+def format_character_list(root: Path = ROOT) -> str:
+    lines = ["可用人物 (--character):"]
+    for name in available_characters(root):
+        if name == "heroine":
+            desc = "默认女主, assets/portrait/portrait.json"
+        elif name == "male":
+            desc = "男主, assets/portrait_male/"
+        elif name == "none":
+            desc = "不锁人物, 0 张参考图, 通用人物/场景文生图"
+        else:
+            desc = f"assets/characters/{name}/character.json"
+        lines.append(f"  {name:<16} {desc}")
+    return "\n".join(lines)
+
+
+def _unknown(name: str, root: Path) -> ValueError:
+    return ValueError(
+        f"未知人物: {name!r}。可用人物: {', '.join(available_characters(root))}")
+
+
+def _heroine_profile(root: Path) -> CharacterProfile:
+    cfg_path = root / "assets" / "portrait" / "portrait.json"
+    cfg = _read_json(cfg_path)
+    refs_cfg = cfg.get("references") or {}
+    labels: dict[str, str] = {}
+    refs: list[Path] = []
+    if isinstance(refs_cfg, dict):
+        for key, rel in refs_cfg.items():
+            path = root / rel
+            refs.append(path)
+            labels[str(path)] = key
+    elif isinstance(refs_cfg, list):
+        refs = [root / rel for rel in refs_cfg]
+    return CharacterProfile(
+        name="heroine", display_name="女主", trigger="heroine",
+        identity=_first(cfg, "identity_zh", "identity"),
+        body=_first(cfg, "body_zh", "body"),
+        negative=_first(cfg, "negative_zh", "negative"),
+        default_outfit=_first(cfg, "default_outfit_zh", "default_outfit",
+                              default="日常合体服装"),
+        default_scene=_first(cfg, "default_scene_zh", "default_scene",
+                             default="自然光日常场景"),
+        default_view=_first(cfg, "default_view_zh", "default_view",
+                            default="单人照片，近距离陪伴视角，转头看向镜头"),
+        glasses=_first(cfg, "glasses", default="never"),
+        references=refs, reference_labels=labels,
+        source=str(cfg_path), gender_zh="女性",
+    )
+
+
+def _male_profile(root: Path) -> CharacterProfile:
+    male_dir = root / "assets" / "portrait_male"
+    preferred = ["view_back.png", "view_front.png", "view_side.png"]
+    refs = [male_dir / name for name in preferred if (male_dir / name).exists()]
+    if not refs and male_dir.is_dir():
+        refs = sorted(p for p in male_dir.iterdir()
+                      if p.suffix.lower() in _IMAGE_EXTS)
+    labels = {str(p): p.stem for p in refs}
+    return CharacterProfile(
+        name="male", display_name="男主", trigger="male",
+        identity="严格保留参考图中同一个男人的真实样貌，不要美化、不要改变脸型",
+        body="身材匀称，姿态自然",
+        negative="不要改变脸型、不要美化过度",
+        default_outfit="休闲衬衫配长裤",
+        glasses="always", references=refs, reference_labels=labels,
+        source=str(male_dir), gender_zh="男性",
+    )
+
+
+def _package_profile(name: str, root: Path) -> CharacterProfile:
+    pkg = root / "assets" / "characters" / name
+    cfg_path = pkg / "character.json"
+    cfg = _read_json(cfg_path)
+    refs: list[Path] = []
+    labels: dict[str, str] = {}
+    for rel in cfg.get("references") or []:
+        path = Path(rel)
+        if not path.is_absolute():
+            # character.json 里通常是 references/xxx.png(相对人物包)
+            candidate = pkg / path
+            path = candidate if candidate.exists() or not (root / path).exists() \
+                else root / path
+        refs.append(path)
+    if not refs:
+        ref_dir = pkg / "references"
+        if ref_dir.is_dir():
+            refs = sorted(p for p in ref_dir.iterdir()
+                          if p.suffix.lower() in _IMAGE_EXTS)
+    # caption 映射(quality_report.json): 选图时按 pose/scene/outfit 匹配
+    report = pkg / "quality_report.json"
+    if report.exists():
+        try:
+            for item in _read_json(report).get("kept") or []:
+                stem = item.get("as") or ""
+                caption = item.get("caption") or ""
+                for path in refs:
+                    if path.stem == stem:
+                        labels[str(path)] = caption
+        except Exception:
+            pass
+    for path in refs:
+        labels.setdefault(str(path), path.stem)
+    return CharacterProfile(
+        name=name,
+        display_name=_first(cfg, "display_name", "display_name_zh", default=name),
+        trigger=_first(cfg, "trigger", default=name),
+        identity=_first(cfg, "identity_zh", "identity",
+                        default="严格保留参考图中同一个人的真实样貌，不要美化、不要改变脸型"),
+        body=_first(cfg, "body_zh", "body"),
+        negative=_first(cfg, "negative_zh", "negative",
+                        default="不要改变脸型、不要美化过度"),
+        default_outfit=_first(cfg, "default_outfit_zh", "default_outfit",
+                              default="日常合体服装"),
+        default_scene=_first(cfg, "default_scene_zh", "default_scene",
+                             default="自然光日常场景"),
+        default_view=_first(cfg, "default_view_zh", "default_view",
+                            default="单人照片，近距离陪伴视角，转头看向镜头"),
+        glasses=_first(cfg, "glasses", default="as_reference"),
+        references=refs, reference_labels=labels,
+        source=str(cfg_path),
+        gender_zh=_first(cfg, "gender_zh", "gender"),
+    )
+
+
+def resolve_character(name: str | None = "heroine",
+                      root: Path = ROOT) -> CharacterProfile:
+    """解析人物名。None/空 = 默认 heroine;'none' = 不锁人物。"""
+    key = (name or "heroine").strip()
+    key = _ALIASES.get(key.lower(), key)
+    if key.lower() == "none":
+        return CharacterProfile(
+            name="none", display_name="通用人物", is_none=True,
+            default_outfit="日常合体服装", default_scene="自然光日常场景",
+            source="none")
+    if key == "heroine":
+        return _heroine_profile(root)
+    if key == "male":
+        return _male_profile(root)
+    if (root / "assets" / "characters" / key / "character.json").exists():
+        return _package_profile(key, root)
+    raise _unknown(name or "", root)
+
+
+def resolve_character2(value: str | None,
+                       root: Path = ROOT) -> CharacterProfile | None:
+    """漫画第二人物: none -> None; 人物名 -> 人物包; 图片路径 -> 该图锁脸。
+
+    兼容旧计划任务: --character2 assets/portrait_male/view_back.png
+    """
+    raw = (value or "").strip()
+    if not raw or raw.lower() == "none":
+        return None
+    path = Path(raw)
+    candidate = path if path.is_absolute() else root / path
+    if path.suffix.lower() in _IMAGE_EXTS or "/" in raw or "\\" in raw:
+        if not candidate.exists():
+            raise ValueError(f"第二人物参考图不存在: {candidate}")
+        is_male = "portrait_male" in raw.replace("\\", "/")
+        return CharacterProfile(
+            name="male" if is_male else candidate.stem,
+            display_name="男主" if is_male else "第二人物",
+            trigger="male" if is_male else candidate.stem,
+            identity=("严格保留第二张参考图中同一个男人的真实样貌，不要美化、不要改变脸型"
+                      if is_male else
+                      "严格保留第二张参考图中同一个人的真实样貌，不要美化、不要改变脸型"),
+            body="身材匀称，姿态自然" if is_male else "",
+            negative="不要改变脸型、不要美化过度",
+            default_outfit="休闲衬衫配长裤" if is_male else "日常合体服装",
+            glasses="always" if is_male else "as_reference",
+            references=[candidate],
+            reference_labels={str(candidate): candidate.stem},
+            source=str(candidate), gender_zh="男性" if is_male else "")
+    return resolve_character(raw, root=root)
+
+
+def select_refs(profile: CharacterProfile, angle: str = "", scene: str = "",
+                outfit: str = "", pose: str = "",
+                count: int = 1) -> list[Path]:
+    """选参考图: 默认 1 张最匹配;count=2 显式指定,最多 2;none 返回 []。"""
+    if profile.is_none:
+        return []
+    if count not in (1, 2):
+        raise ValueError("参考图 count 只能是 1 或 2")
+    existing = [p for p in profile.references if p.exists()]
+    if not existing:
+        raise ValueError(
+            f"人物 {profile.name} 没有可用参考图(配置: {profile.source})")
+    query = " ".join([angle or "", scene or "", outfit or "", pose or ""])
+    query_low = query.lower()
+
+    def score(path: Path) -> int:
+        label = profile.reference_labels.get(str(path), path.stem)
+        text = f"{label} {path.stem}".lower()
+        value = 0
+        # heroine 旧角度映射优先
+        if profile.name == "heroine":
+            wanted = _HEROINE_ANGLE_REF.get((angle or "").strip().lower())
+            if wanted and label == wanted:
+                value += 100
+            if label == "face_standard":
+                value += 10
+        for word in _MATCH_WORDS:
+            if word in query_low and word in text:
+                value += 5
+        return value
+
+    ranked = sorted(existing, key=score, reverse=True)
+    return ranked[:count]
+
+
+def _glasses_text(profile: CharacterProfile) -> str:
+    if profile.glasses == "never":
+        return "不戴眼镜"
+    if profile.glasses == "always":
+        return "戴细框眼镜" if profile.name == "male" else "戴眼镜"
+    return "眼镜与参考图一致"
+
+
+def build_solo_prompt(profile: CharacterProfile, scene: str = "",
+                      outfit: str = "", view: str = "",
+                      extra: str = "") -> str:
+    """单人 prompt。none 时不写任何具体人物身份。"""
+    scene = scene or profile.default_scene
+    outfit = outfit or profile.default_outfit
+    if profile.is_none:
+        return (f"一位通用成年人物，{NONE_CONSTRAINT}"
+                f"穿{outfit}，{scene}。{extra}真实照片质感。").replace("。。", "。")
+    view = view or profile.default_view
+    parts = [view, SOLO_CONSTRAINT, profile.identity, profile.body,
+             _glasses_text(profile), f"穿{outfit}", scene, extra,
+             "真实照片质感", profile.negative]
+    return "。".join(p.strip("。 ") for p in parts if p and p.strip()) + "。"
+
+
+def _duo_negative(text: str) -> str:
+    return (text.replace("、第二个人", "").replace("不要第二个人、", "")
+            .replace("不要第二个人", "").strip("、 "))
+
+
+def build_duo_prompt(first: CharacterProfile | None,
+                     second: CharacterProfile | None,
+                     scene: str = "", outfit: str = "",
+                     outfit2: str = "", extra: str = "",
+                     style: str = "") -> str:
+    """双人/单人漫画 prompt,人数约束随人物组合切换。
+
+    两人都有: exactly two;只有一人: exactly one;都 none: 通用双人。
+    """
+    people = [p for p in (first, second) if p is not None and not p.is_none]
+    scene = scene or "日常场景"
+    if len(people) == 2:
+        a, b = people
+        outfit = outfit or a.default_outfit
+        outfit2 = outfit2 or b.default_outfit
+        parts = [
+            f"{a.label}与{b.label}同框", DUO_CONSTRAINT,
+            f"第一位是{a.label}:{a.identity}，{_glasses_text(a)}，穿{outfit}",
+            f"第二位是{b.label}:{b.identity}，{_glasses_text(b)}，穿{outfit2}",
+            scene, extra, style, _duo_negative(a.negative),
+            _duo_negative(b.negative),
+        ]
+    elif len(people) == 1:
+        only = people[0]
+        outfit = outfit or only.default_outfit
+        parts = [
+            f"{only.label}单人出场", SOLO_CONSTRAINT, only.identity,
+            only.body, _glasses_text(only), f"穿{outfit}", scene, extra,
+            style, only.negative,
+        ]
+    else:
+        parts = [
+            "两位通用成年人物同框", DUO_CONSTRAINT,
+            "不锁定任何具体人物身份",
+            f"穿{outfit or '日常合体服装'}与{outfit2 or '日常休闲服装'}",
+            scene, extra, style,
+        ]
+    return "。".join(p.strip("。 ") for p in parts if p and p.strip()) + "。"
+
+
+def add_character_args(parser, default: str = "heroine") -> None:
+    """给入口脚本统一加 --character / --list-characters。"""
+    parser.add_argument(
+        "--character", default=default,
+        help="人物: heroine(默认女主) / assets/characters 下人物包名 / none(不锁人物)")
+    parser.add_argument(
+        "--list-characters", action="store_true", help="列出可用人物后退出")

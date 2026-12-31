@@ -18,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 # 类别 -> (场景库, 服装库, 姿势库)
 LIFE = {
@@ -185,12 +186,30 @@ def main():
     ap.add_argument("--source", default="mix", choices=["life", "preset", "mix"], help="life=生活场景 preset=预设 mix=混合")
     ap.add_argument("--outfit-group", default="", choices=["", "睡衣", "泳衣", "居家", "礼服"], help="服饰特征组")
     ap.add_argument("--seed", type=int, default=0, help="0=按日期")
+    ap.add_argument("--character", default="heroine",
+                    help="人物: heroine(默认女主) / 人物包名如 linxiaoman / none(不锁人物)")
+    ap.add_argument("--list-characters", action="store_true", help="列出可用人物后退出")
+    ap.add_argument("--dry-run", action="store_true", help="只打印 prompt/参考图,不生图")
     args = ap.parse_args()
 
+    from character_resolver import (format_character_list, resolve_character,
+                                    select_refs, build_solo_prompt)
+    if args.list_characters:
+        print(format_character_list()); return
+    try:
+        profile = resolve_character(args.character)
+    except ValueError as e:
+        ap.error(str(e))
+
     from skills.image_generator.skill import ImageGenerator
-    out = ROOT / "output" / "heroine" / f"{date.today():%Y%m%d}"
+    if profile.name == "heroine":
+        out = ROOT / "output" / "heroine" / f"{date.today():%Y%m%d}"
+    elif profile.is_none:
+        out = ROOT / "output" / "generic" / f"{date.today():%Y%m%d}"
+    else:
+        out = ROOT / "output" / "characters" / profile.name / f"{date.today():%Y%m%d}"
     out.mkdir(parents=True, exist_ok=True)
-    gen = ImageGenerator({"output_dir": str(out)})
+    gen = None if args.dry_run else ImageGenerator({"output_dir": str(out)})
     rng = random.Random(args.seed or date.today().toordinal())
 
     if args.outfit_group:
@@ -218,7 +237,15 @@ def main():
                 picks.append(item)
 
     for cat, scene, outfit in picks:
-        r = gen.generate_portrait(scene, outfit or "与场景搭配的服装", strength=args.strength)
+        outfit = outfit or "与场景搭配的服装"
+        if args.dry_run:
+            prompt = build_solo_prompt(profile, scene=scene, outfit=outfit)
+            ref_list = select_refs(profile, scene=scene, outfit=outfit)
+            print(f"[{cat}] character={profile.name} refs={[str(x) for x in ref_list]}")
+            print(f"prompt: {prompt}")
+            continue
+        r = gen.generate_portrait(scene, outfit, strength=args.strength,
+                                  character=args.character)
         path = r.get("result", {}).get("image_path") or r.get("error")
         print(f"[{cat}] {outfit} / {scene} -> {path}")
 
