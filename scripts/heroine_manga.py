@@ -497,10 +497,10 @@ def main():
     theme = _theme_from_hook(prev, args.theme)
     previous = _previous_brief(prev)
     title_hint = args.title or prev.get("title") or ""
-    print(f"续写第{episode}话,本话主题: {theme},上一话: {previous or '(无)'}")
+    print(f"[manga-stage] script:start 续写第{episode}话,本话主题: {theme},上一话: {previous or '(无)'}", flush=True)
     try:
         result = execute_skill(
-            "manga_script_writer", genre="日常", theme=theme, pages=args.pages,
+            "manga_script_writer", timeout=75, genre="日常", theme=theme, pages=args.pages,
             characters=(lead_name if solo else f"{lead_name},{character2.label}"),
             setting=theme, previous=previous,
             episode=episode, title=title_hint)
@@ -512,7 +512,7 @@ def main():
     title = title_hint or script_title or f"日常{theme}故事"
     summary, hook, last_dialogue = _build_summary(episode, theme, panels)
     episode_title = script_episode_title or _episode_title(theme, panels, hook)
-    print(f"故事: 《{title}》第{episode}话《{episode_title}》 / 主题={theme}")
+    print(f"[manga-stage] script:done 故事: 《{title}》第{episode}话《{episode_title}》 / 主题={theme}", flush=True)
     print("raw 生图要求: 无字单场景;对白只由本地 bubble_adder 后期添加")
     for i, p in enumerate(panels, 1):
         print(f"  第{i}页: {p['scene']} | 对白: {p.get('dialogue', '')}")
@@ -528,6 +528,7 @@ def main():
     rng = random.Random(f"{date.today().isoformat()}-{episode}-{theme}")
     page_files = []
     for i, panel in enumerate(panels, 1):
+        print(f"[manga-stage] page:{i}/{len(panels)} 第{i}页出图中: {panel.get('scene','')[:60]}", flush=True)
         prompt = build_page_prompt(panel, theme, episode, i - 1,
                                    character, character2)
         refs = [str(x) for x in select_refs(
@@ -558,7 +559,8 @@ def main():
             try:
                 # 文字只在这里添加,严格等于 script 该页 dialogue;旁白保留在
                 # script.json 的 narration 字段,不塞进对白框。
-                br = execute_skill("manga_bubble_adder", image_path=str(raw),
+                print(f"[manga-stage] bubble:{i}/{len(panels)} 第{i}页加对白气泡", flush=True)
+                br = execute_skill("manga_bubble_adder", timeout=60, image_path=str(raw),
                                    dialogues=[dialogue], text=dialogue,
                                    narration="", output_path=str(page))
                 if not page.exists() and isinstance(br, dict) and br.get("output_path"):
@@ -576,13 +578,14 @@ def main():
             raw.replace(page); done = True
         if done:
             page_files.append(page)
-        print(f"第{i}格完成: {page}")
+        print(f"[manga-stage] page-done:{i}/{len(panels)} 第{i}格完成: {page}", flush=True)
 
     # 排版: manga_layout_editor skill,失败本地拼图
     safe_episode_title = re.sub(r'[\\/:*?"<>|]', "_", episode_title)
     sheet = out / f"{title}_第{episode:02d}话_{safe_episode_title}.png"
     try:
-        lr = execute_skill("manga_layout_editor",
+        print("[manga-stage] layout:start 排版拼图中", flush=True)
+        lr = execute_skill("manga_layout_editor", timeout=60,
                            image_paths=[str(p) for p in page_files],
                            images=[str(p) for p in page_files],
                            title=f"{title} 第{episode}话 {episode_title}",
@@ -643,7 +646,7 @@ def main():
                      f"sheet={sheet}\n")
     except Exception as e:
         print(f"daily.log 写入失败(不影响出图): {e}")
-    print(f"流水线完成: {sheet}")
+    print(f"[manga-stage] done 流水线完成: {sheet}", flush=True)
 
 
 def draw_bubble(src, text, dst, narration=""):

@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit8"
+BUILD_ID = "20261231-submit9"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -272,10 +272,14 @@ def _task_response(store: dict, tid: str):
         t["_terminal_logged"] = True
         _task_log("task_terminal", task_id=tid, kind=t.get("kind"),
                   status=t["status"], error=t.get("error"))
+    started = t.get("_started_ts")
+    elapsed = int(time.time() - started) if started else None
     return {"status": t["status"], "progress": t["progress"],
             "message": t["message"], "error": t.get("error"),
             "result": t["result"], "task_id": tid, "build": BUILD_ID,
-            "created_at": t.get("created_at")}
+            "created_at": t.get("created_at"),
+            "stage": t.get("stage"), "elapsed_sec": elapsed,
+            "log_tail": t.get("log_tail") or []}
 
 
 # ============================================================
@@ -2865,13 +2869,31 @@ def manga_file(task_id: str, idx: int):
 async def _run_manga(tid: str, req: MangaRequest):
     """子进程跑 heroine_manga.py:编剧->锁脸出图->气泡->排版,stdout 映射进度。"""
     t = MANGA_TASKS[tid]
-    def P(p, msg=""):
+    t["_started_ts"] = time.time()
+    t["stage"] = "准备"; t["log_tail"] = []
+    def _elapsed():
+        return int(time.time() - t["_started_ts"])
+    def P(p, msg="", stage=None):
         if p > t.get("progress", 0):
             t["progress"] = p
+        if stage:
+            t["stage"] = stage
         if msg:
-            t["message"] = msg
+            t["message"] = f"{msg}（已用时 {_elapsed()}s）"
+    async def _heartbeat():
+        # 编剧/出图单步较久时也推进已用时与日志尾,不再假死在"准备中"
+        while t.get("status") == "running":
+            await asyncio.sleep(5)
+            if t.get("status") != "running":
+                break
+            tail = (t.get("log_tail") or [""])[-1]
+            base = f"漫画{t.get('stage') or '生成'}中…"
+            t["message"] = (f"{base}（已用时 {_elapsed()}s）"
+                            + (f" · {tail[:70]}" if tail else ""))
+    hb = None
     try:
-        t["status"] = "running"; P(3, "漫画准备中…")
+        t["status"] = "running"; P(3, "漫画准备中…", stage="准备")
+        hb = asyncio.create_task(_heartbeat())
         cr = _resolver()
         profile = cr.resolve_character(req.character, root=PROJECT_ROOT)
         out = cr.output_dir(profile, "manga", root=PROJECT_ROOT)
@@ -2886,7 +2908,7 @@ async def _run_manga(tid: str, req: MangaRequest):
                         pass
             return snap
         before = _snap()
-        cmd = [sys.executable, str(PROJECT_ROOT / "scripts" / "heroine_manga.py"),
+        cmd = [sys.executable, "-u", str(PROJECT_ROOT / "scripts" / "heroine_manga.py"),
                "--pages", str(int(req.pages)),
                "--character", req.character,
                "--character2", req.character2]
@@ -2897,6 +2919,7 @@ async def _run_manga(tid: str, req: MangaRequest):
         logger.info("[manga] task %s cmd=%s", tid[:8], " ".join(cmd))
         proc = await asyncio.create_subprocess_exec(
             *cmd, cwd=str(PROJECT_ROOT),
+            env={**os.environ, "PYTHONUNBUFFERED": "1"},
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         lines = []
         async def _read():
@@ -2906,24 +2929,51 @@ async def _run_manga(tid: str, req: MangaRequest):
                 if not line:
                     continue
                 lines.append(line)
+                t["log_tail"] = lines[-8:]
                 logger.info("[manga %s] %s", tid[:8], line)
-                if "续写第" in line:
-                    P(10, line[:80])
-                elif line.startswith("故事:"):
-                    P(20, line[:80])
+                clean = re.sub(r"^\[manga-stage\]\s*\S+\s*", "", line)
+                if "script:start" in line or "续写第" in line:
+                    P(8, "编剧分镜中… " + clean[:60], stage="编剧")
+                elif "script:llm" in line:
+                    P(12, "编剧分镜中… " + clean[:60], stage="编剧")
+                elif "script:fallback" in line or "script:llm-empty" in line \
+                        or "script:llm-timeout" in line or "script:llm-error" in line:
+                    P(14, "编剧回退本地分镜… " + clean[:60], stage="编剧回退")
+                elif "script:done" in line or line.startswith("故事:"):
+                    P(20, "分镜完成,开始出图… " + clean[:60], stage="出图")
+                elif "page:" in line and "出图中" in line:
+                    m = re.search(r"第(\d+)页出图", line)
+                    n = int(m.group(1)) if m else 1
+                    P(20 + int(60 * (n - 1) / max(1, int(req.pages))),
+                      f"第{n}/{req.pages}页出图中…", stage=f"第{n}页出图")
+                elif "bubble:" in line:
+                    m = re.search(r"第(\d+)页加对白", line)
+                    n = int(m.group(1)) if m else 1
+                    P(20 + int(65 * n / max(1, int(req.pages))),
+                      f"第{n}/{req.pages}页加对白气泡…", stage=f"第{n}页气泡")
                 elif "格完成" in line:
                     m = re.search(r"第(\d+)格完成", line)
                     n = int(m.group(1)) if m else 1
                     P(20 + int(65 * n / max(1, int(req.pages))),
-                      f"第{n}/{req.pages}页完成")
+                      f"第{n}/{req.pages}页完成", stage=f"第{n}页完成")
+                elif "layout:start" in line:
+                    P(90, "排版拼图中…", stage="排版")
                 elif "流水线完成" in line:
-                    P(95, "排版完成,整理结果…")
+                    P(95, "排版完成,整理结果…", stage="整理结果")
         try:
-            await asyncio.wait_for(_read(), timeout=30 * 60)
+            _timeout = float(os.getenv("MANGA_TASK_TIMEOUT", "1200"))
+        except ValueError:
+            _timeout = 1200.0
+        _timeout = min(1800.0, max(300.0, _timeout))
+        try:
+            await asyncio.wait_for(_read(), timeout=_timeout)
             rc = await asyncio.wait_for(proc.wait(), timeout=60)
         except asyncio.TimeoutError:
             proc.kill()
-            raise RuntimeError("漫画生成超过30分钟已终止,请查看输出目录/日志")
+            tail = "\n".join(lines[-12:])
+            raise RuntimeError(
+                f"漫画生成超时({int(_timeout)}秒,阶段={t.get('stage')},"
+                f"已用时{_elapsed()}s)已终止。日志尾:\n{tail}")
         if rc != 0:
             tail = "\n".join(lines[-12:])
             raise RuntimeError(f"heroine_manga.py 退出码 {rc}: {tail}")
@@ -2974,10 +3024,14 @@ async def _run_manga(tid: str, req: MangaRequest):
             "output_dir": str(out), "output_rel": _output_rel(out),
             "images": images, "log_tail": lines[-20:],
         }
-        t["status"] = "done"; t["progress"] = 100; t["message"] = "完成"
+        if hb: hb.cancel()
+        t["status"] = "done"; t["progress"] = 100
+        t["stage"] = "完成"; t["message"] = f"完成（已用时 {_elapsed()}s）"
     except Exception as e:
+        if hb: hb.cancel()
         logger.error(f"manga 失败: {e}\n{traceback.format_exc()}")
-        t["status"] = "error"; t["error"] = str(e); t["message"] = "失败"
+        t["status"] = "error"; t["error"] = str(e)
+        t["message"] = f"失败（阶段={t.get('stage')},已用时 {_elapsed()}s）"
         t["result"] = {"character": req.character, "character2": req.character2,
                        "images": [], "error": str(e)}
 

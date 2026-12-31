@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit8">
+<meta name="artforge-build" content="20261231-submit9">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit8</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit9</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit8</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit9</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -813,7 +813,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit8';
+const BUILD_ID = '20261231-submit9';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -1133,8 +1133,11 @@ async function pollTask(urlBase, taskId, barId, msgId, onDone, onError) {
       const s=await readJsonOrThrow(r,'任务状态查询');
       fails=0;
       const suffix=(s.total!=null)?` [${s.done||0}/${s.total}]`:'';
-      if (s.progress>lastP){lastP=s.progress;setProgress(barId,msgId,s.progress,(s.message||'')+suffix);}
-      else if(s.message){const m=$('#'+msgId); if(m)m.textContent=s.message+suffix;}
+      const stageInfo=[s.stage?('阶段:'+s.stage):'',(s.elapsed_sec!=null?('已用时'+s.elapsed_sec+'s'):'')].filter(Boolean).join(' · ');
+      const tail=(s.log_tail&&s.log_tail.length)?('\n'+s.log_tail.slice(-3).join('\n')):'';
+      const fullMsg=(s.message||'')+suffix+(stageInfo?(' · '+stageInfo):'')+tail;
+      if (s.progress>lastP){lastP=s.progress;setProgress(barId,msgId,s.progress,fullMsg);}
+      else if(s.message){const m=$('#'+msgId); if(m){m.textContent=fullMsg;m.style.whiteSpace='pre-wrap';m.style.wordBreak='break-all';}}
       if(s.status==='done'){finished=true;clearInterval(timer);try{localStorage.removeItem('artforge_task')}catch(e){}
         try{await onDone(taskId,s.result);}catch(err){onError('任务完成但结果显示失败: '+err.message);}}
       else if(s.status==='error'){finished=true;clearInterval(timer);try{localStorage.removeItem('artforge_task')}catch(e){} onError(s.error||'未知错误');}

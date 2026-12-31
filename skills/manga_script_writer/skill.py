@@ -74,15 +74,28 @@ class MangaScriptWriter:
             if not story_text and use_latest_novel:
                 story_text = self._find_latest_novel()
             
-            # ========== 方法3: 调用 novel_writer 生成（仅当没有现有小说时） ==========
+            # ========== 方法3: 直接分镜编剧（默认，不生成整章小说） ==========
+            # 漫画只需要 pages 格分镜。旧逻辑无小说文件时调用 novel_writer
+            # 用本地 ollama 生成整章，Agnes 返回空后长时间卡在小说生成，
+            # 页面进度不推进。默认改走 Agnes text 短超时直出分镜，
+            # 空/超时/失败立即本地模板分镜；只有显式 use_novel_writer
+            # 才走旧小说路线。
             if not story_text:
-                logger.info("未找到现有小说，调用 novel_writer 生成...")
-                story_text = self._generate_with_novel_writer(genre, theme, characters, setting, plot, chapter_count, previous, episode, pages, title)
-            
-            # ========== 如果仍然失败，用模板生成 ==========
+                print("[manga-stage] script:start 直接分镜编剧", flush=True)
+                if bool(kwargs.get('use_novel_writer', False)):
+                    logger.info("显式要求 novel_writer 生成...")
+                    story_text = self._generate_with_novel_writer(genre, theme, characters, setting, plot, chapter_count, previous, episode, pages, title)
+                else:
+                    story_text = self._generate_storyboard_direct(
+                        genre, theme, characters, setting, plot,
+                        previous, episode, pages, title)
+
+            # ========== 如果仍然失败，用本地模板分镜（快速回退） ==========
             if not story_text or len(story_text) < 50:
-                logger.warning("无法获取小说内容，使用模板生成")
+                print("[manga-stage] script:fallback 本地模板分镜", flush=True)
+                logger.warning("分镜编剧无可用返回，使用本地模板分镜")
                 story_text = self._generate_with_template(genre, theme, characters, setting, pages, previous, episode)
+            print("[manga-stage] script:done 分镜文本就绪", flush=True)
             
             # ========== 分镜 ==========
             script = self._create_script(story_text, pages, characters, setting, genre, theme, previous, episode, title)
@@ -201,6 +214,70 @@ class MangaScriptWriter:
     # 原有方法（保留作为备选）
     # ============================================================
     
+    def _generate_storyboard_direct(self, genre, theme, characters, setting,
+                                    plot='', previous='', episode=1, pages=4,
+                                    title=''):
+        """Agnes text 直接写 pages 格分镜；空/超时/失败返回 '' 触发本地回退。
+
+        不调用 novel_writer、不生成整章小说。外层线程超时截断，
+        Agnes 内部多路由重试拖再久也不阻塞漫画流水线。
+        """
+        import os, queue, threading
+        try:
+            timeout = float(os.getenv("MANGA_SCRIPT_LLM_TIMEOUT", "25"))
+        except ValueError:
+            timeout = 25.0
+        timeout = min(60.0, max(5.0, timeout))
+        prompt = f"""请为连载漫画《{title or genre + theme + '故事'}》第{episode}话直接写 {pages} 格分镜，不要写小说章节。
+【主题】{theme}
+【地点/设定】{setting}
+【角色】{characters}
+【上一话结尾/摘要】{previous or '这是第一话，从两人相约出发开始'}
+{f'【剧情梗概】{plot}' if plot else ''}
+要求：
+1. 承接上一话钩子，第一格回应钩子的时间、地点和约定；标题按原文理解，不扩写露骨内容，画面优雅得体、美而不色情。
+2. 正好 {pages} 段，每段严格格式：【场景】画面：一个具体地点和一个核心动作。旁白：一句完整旁白。“一句短对白”
+3. 每段一个地点、一个核心画面，60-110字；各段地点、动作、镜头不同，时间自然推进。
+4. 对白用中文引号“”，角色轮流说话且与画面对应；最后一格留下一话钩子，写成完整对白。
+5. 只输出 {pages} 段分镜正文，不要标题、编号、解释。"""
+        print(f"[manga-stage] script:llm Agnes分镜 timeout={timeout:.0f}s", flush=True)
+        q = queue.Queue(maxsize=1)
+        def _work():
+            try:
+                api_key = os.getenv("AGNES_API_KEY", "").strip()
+                if not api_key:
+                    raise RuntimeError("未设置 AGNES_API_KEY")
+                from api_engines.agnes import AgnesEngine
+                model = (os.getenv("MANGA_SCRIPT_LLM_MODEL", "").strip()
+                         or os.getenv("CUSTOM_LLM_SCENE_MODEL", "").strip()
+                         or "agnes-2.5-flash")
+                client = AgnesEngine(api_key=api_key, text_model=model)
+                text = client.chat(
+                    [{"role": "system", "content": "你是漫画分镜编剧，只输出分镜正文。"},
+                     {"role": "user", "content": prompt}],
+                    model=model, temperature=0.85, max_tokens=1600)
+                q.put(("ok", text if isinstance(text, str) else str(text or "")))
+            except Exception as e:
+                q.put(("err", e))
+        threading.Thread(target=_work, daemon=True, name="manga-script-llm").start()
+        try:
+            kind, value = q.get(timeout=timeout)
+        except queue.Empty:
+            print(f"[manga-stage] script:llm-timeout {timeout:.0f}s无返回,快速回退本地分镜", flush=True)
+            logger.warning("Agnes 分镜超时 %.0fs，回退本地模板", timeout)
+            return ""
+        if kind == "err":
+            print(f"[manga-stage] script:llm-error {value},快速回退本地分镜", flush=True)
+            logger.warning(f"Agnes 分镜失败，回退本地模板: {value}")
+            return ""
+        text = (value or "").strip()
+        if len(text) < 50 or "【场景】" not in text:
+            print("[manga-stage] script:llm-empty Agnes返回空/无分镜标记,快速回退本地分镜", flush=True)
+            logger.warning("Agnes 分镜返回空或无【场景】标记，回退本地模板")
+            return ""
+        print(f"[manga-stage] script:llm-ok {len(text)}字", flush=True)
+        return text
+
     def _generate_with_novel_writer(self, genre, theme, characters, setting, plot, chapter_count, previous='', episode=1, pages=4, title=''):
         """使用 novel_writer 生成故事"""
         outline = f"""请生成连载漫画《{title or genre + theme + '故事'}》第{episode}话的短篇故事。
