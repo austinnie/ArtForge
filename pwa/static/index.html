@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit12">
+<meta name="artforge-build" content="20261231-submit13">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit12</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit13</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit12</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit13</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -692,6 +692,13 @@
     <select id="vCharacter"><option value="none">无（纯文生/图生视频）</option></select></div>
   <div class="field"><label>第二人物（可选,选了即双人）</label>
     <select id="vCharacter2"><option value="none">无（单人视频）</option></select></div>
+  <div class="field"><label>视频引擎</label>
+    <select id="vEngine">
+      <option value="auto">自动（Agnes 优先，队列超时/失败切 ffmpeg 免费兜底）</option>
+      <option value="agnes">只用 Agnes（失败不兜底）</option>
+      <option value="ffmpeg">只用 ffmpeg 免费动态图片视频（Ken Burns 推拉摇移）</option>
+    </select></div>
+  <div class="field"><label><input type="checkbox" id="vBgm" checked> ffmpeg 兜底时加 BGM（assets/music 随机一首）</label></div>
   <div class="field"><label>模式</label>
     <select id="vMode" onchange="toggleVideoMode()">
       <option value="manual">手动（提示词/时长/段数）</option>
@@ -823,7 +830,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit12';
+const BUILD_ID = '20261231-submit13';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -2306,6 +2313,8 @@ async function cancelVideoTask() {
   }
 }
 async function submitVideoBody(body) {
+  body.engine = ($('#vEngine')||{}).value || 'auto';
+  body.bgm = !!(($('#vBgm')||{}).checked);
   body.ref_strength = parseFloat(($('#vRefStrength')||{}).value) || 0.35;
   body.keep_pose = !!(($('#vKeepPose')||{}).checked);
   const msg = $('#vMsg'), box = $('#vResult'), btn = $('#vBtn');
@@ -2333,7 +2342,7 @@ async function submitVideoBody(body) {
     _videoTaskId = submit.task_id;
     const cancelBtn = $('#vCancelBtn');
     if (cancelBtn) { cancelBtn.style.display = 'block'; cancelBtn.disabled = false; cancelBtn.textContent = '取消排队等待'; }
-    setProgress('vBar','vMsg',3,'✅ 服务端已收到，任务 ' + submit.task_id.slice(0,8) + ' 生成中（Agnes 视频较慢,队列满会自动排队重试）…');
+    setProgress('vBar','vMsg',3,'✅ 服务端已收到，任务 ' + submit.task_id.slice(0,8) + ' 生成中（引擎:' + body.engine + '，Agnes 队列满会自动排队，超时切 ffmpeg 兜底）…');
     pollTask('/api/video', submit.task_id, 'vBar', 'vMsg', async (tid, result) => {
       const res = result || {};
       const url = res.video_url || ('/api/video/file/' + tid);
@@ -2344,7 +2353,7 @@ async function submitVideoBody(body) {
       vid.src = url;
       const cap = document.createElement('div');
       cap.style.cssText = 'font-size:13px;color:#888;word-break:break-all;margin-top:6px';
-      cap.textContent = [res.character && res.character!=='none' ? '主角:'+res.character : '',
+      cap.textContent = [res.engine ? '引擎:'+res.engine : '', res.fallback_reason ? '兜底原因:'+res.fallback_reason : '', res.bgm_name ? 'BGM:'+res.bgm_name : '', res.character && res.character!=='none' ? '主角:'+res.character : '',
         res.character2 && res.character2!=='none' ? '第二人物:'+res.character2 : '',
         res.duration ? res.duration+'秒' : '',
         res.segments ? res.segments+'段' : '',

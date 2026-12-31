@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit12"
+BUILD_ID = "20261231-submit13"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -280,6 +280,8 @@ def _task_response(store: dict, tid: str):
             "created_at": t.get("created_at"),
             "stage": t.get("stage"), "elapsed_sec": elapsed,
             "queue": t.get("queue"),
+            "engine": t.get("engine"),
+            "fallback_reason": t.get("fallback_reason"),
             "cancel_requested": bool(t.get("cancel_requested")),
             "log_tail": t.get("log_tail") or []}
 
@@ -3086,6 +3088,8 @@ class VideoRequest(BaseModel):
     segments: int = 1                # 段数 1-6,多段自动合并
     aspect: str = "9:16"
     mode: str = "manual"             # manual 手动 / story 故事自动分镜
+    engine: str = "auto"             # auto Agnes优先失败切ffmpeg / agnes / ffmpeg
+    bgm: bool = True                 # ffmpeg 兜底时加 BGM(assets/music 随机)
     story: str = ""                  # 故事文本(故事模式)
     shots: Optional[List[VideoShot]] = None  # 已编辑分镜表;空=任务内自动拆
     client_request_id: Optional[str] = None
@@ -3133,6 +3137,10 @@ async def video(req: VideoRequest):
     req.story = str(req.story or "").strip()[:3000]
     if req.mode not in ("manual", "story"):
         raise HTTPException(400, "mode 须为 manual/story")
+    req.engine = str(req.engine or "auto").strip().lower()
+    if req.engine not in ("auto", "agnes", "ffmpeg"):
+        raise HTTPException(400, "engine 须为 auto/agnes/ffmpeg")
+    req.bgm = bool(req.bgm)
     if req.mode == "story":
         if not req.story and not req.shots:
             raise HTTPException(400, "请填写故事,或先生成分镜表")
@@ -3162,6 +3170,8 @@ async def video(req: VideoRequest):
     tid = _new_task(VIDEO_TASKS, "video")
     VIDEO_TASKS[tid]["_cancel_event"] = threading.Event()
     VIDEO_TASKS[tid]["queue"] = None
+    VIDEO_TASKS[tid]["engine"] = req.engine
+    VIDEO_TASKS[tid]["fallback_reason"] = None
     _task_log("video_accepted", task_id=tid,
               client_request_id=req.client_request_id,
               character=req.character, character2=req.character2,
@@ -3169,7 +3179,8 @@ async def video(req: VideoRequest):
               segments=req.segments, aspect=req.aspect, mode=req.mode,
               has_reference=bool(req.reference_image),
               has_reference2=bool(req.reference_image2),
-              ref_strength=req.ref_strength, keep_pose=req.keep_pose)
+              ref_strength=req.ref_strength, keep_pose=req.keep_pose,
+              engine=req.engine, bgm=req.bgm)
     asyncio.create_task(_run_video(tid, req))
     out = _video_out_dir(req.character)
     return {"task_id": tid, "build": BUILD_ID, "status": "pending",
@@ -3367,6 +3378,65 @@ async def video_storyboard(req: StoryboardRequest):
             "warning": warning,
             "total_duration": sum(x["duration"] for x in shots)}
 
+
+def _pick_bgm():
+    """assets/music 随机一首 BGM;无则 None。"""
+    import random as _rnd
+    music = PROJECT_ROOT / "assets" / "music"
+    try:
+        files = [x for x in music.glob("*.mp3") if x.stat().st_size > 0]
+    except Exception:
+        files = []
+    return _rnd.choice(files) if files else None
+
+def _ffmpeg_ken_burns(images, durations, out_path, width, height,
+                      bgm_enabled=True):
+    """ffmpeg Ken Burns 动态图片视频:推拉摇移+xfade转场+BGM可选。
+    返回 (Path, bgm_name)。images 为图片路径列表。"""
+    from services.image_to_video import ImageToVideo
+    imgs = [Path(x) for x in images if x and Path(x).exists()]
+    if not imgs:
+        raise RuntimeError("ffmpeg 兜底没有可用图片(keyframe/参考图)")
+    bgm = _pick_bgm() if bgm_enabled else None
+    out_path = Path(out_path)
+    ImageToVideo().build(
+        imgs, out_path, per_image=float(durations[0]) if durations else 5.0,
+        size=f"{width}x{height}", bgm=bgm, fade=0.5,
+        durations=[float(x) for x in durations], ken_burns=True)
+    if not out_path.exists() or out_path.stat().st_size == 0:
+        raise RuntimeError("ffmpeg 合成未产出 MP4")
+    return out_path, (bgm.name if bgm else "")
+
+def _mux_bgm(video_path, bgm_enabled=True):
+    """给已合并 MP4 加 BGM(随机 assets/music);失败保留原片,返回 bgm 名。"""
+    if not bgm_enabled:
+        return ""
+    bgm = _pick_bgm()
+    if not bgm:
+        return ""
+    import subprocess
+    tmp = Path(video_path).with_suffix(".bgm.mp4")
+    r = subprocess.run(
+        ["ffmpeg", "-y", "-i", str(video_path),
+         "-stream_loop", "-1", "-i", str(bgm), "-shortest",
+         "-af", "volume=0.6,afade=t=in:st=0:d=1",
+         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", str(tmp)],
+        capture_output=True, timeout=300)
+    if r.returncode == 0 and tmp.exists() and tmp.stat().st_size > 0:
+        tmp.replace(video_path)
+        return bgm.name
+    try: tmp.unlink()
+    except Exception: pass
+    return ""
+
+def _video_fallback_worthy(e) -> bool:
+    """Agnes 队列满/超时/引擎不可用/503 等失败值得切 ffmpeg。"""
+    msg = str(e)
+    return any(k in msg for k in (
+        "video_queue_full", "队列满", "排队等待超过上限", "503",
+        "引擎不可用", "暂时失败", "暂时不可用", "超时", "timeout",
+        "全部镜头视频生成失败", "Agnes 视频生成失败"))
+
 def _merge_mp4_reencode(files, out_path) -> bool:
     """ffmpeg concat + 重编码合并(各段编码参数可能不同,copy 易失败)。"""
     import subprocess
@@ -3537,18 +3607,53 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
              "warnings": warnings}, ensure_ascii=False, indent=2),
             encoding="utf-8")
         # 逐段图生视频
+        # ffmpeg 手动引擎:直接用 keyframe 链做 Ken Burns,不碰 Agnes
+        if req.engine == "ffmpeg":
+            P(40, "ffmpeg Ken Burns 动态图片视频合成中(免费本地)…")
+            t["engine"] = "ffmpeg"
+            imgs, durs = [], []
+            for shot in shots:
+                pair = [x for x in (shot["start_keyframe_path"],
+                                    shot["end_keyframe_path"]) if x]
+                if not pair:
+                    pair = kf_paths[:1]
+                for x in pair:
+                    imgs.append(x); durs.append(shot["duration"] / len(pair))
+            final = out / f"story_{stamp}_{tid[:6]}.mp4"
+            final, bgm_name = _ffmpeg_ken_burns(
+                imgs, durs, final, width, height, req.bgm)
+            warnings.append("引擎:ffmpeg Ken Burns 动态图片视频(手动选择)"
+                            + (f",BGM:{bgm_name}" if bgm_name else ",无BGM"))
+            return shots, source, total, final, kf_paths, [], work
         from skills.video_generator.skill import VideoGenerator
         gen = VideoGenerator({"engine": "agnes", "output_dir": str(seg_dir),
                               "segment_duration": 10,
                               "video_width": width, "video_height": height})
+        t["engine"] = "agnes"
         if not getattr(gen, "_video_engine", None):
-            raise RuntimeError("Agnes 视频引擎不可用:"
-                               + (getattr(gen, "_video_engine_error", "")
-                                  or "未知初始化错误")
-                               + "。请检查 .env 的 AGNES_API_KEY"
-                               "（AGNES_VIDEO_MODEL 可省略,默认"
-                               " agnes-video-2.5-flash）后重启 PWA")
+            err = ("Agnes 视频引擎不可用:"
+                   + (getattr(gen, "_video_engine_error", "")
+                      or "未知初始化错误"))
+            if req.engine == "agnes" or not kf_paths:
+                raise RuntimeError(err + "。请检查 .env 的 AGNES_API_KEY"
+                                   "（AGNES_VIDEO_MODEL 可省略,默认"
+                                   " agnes-video-2.5-flash）后重启 PWA")
+            warnings.append(err + ";已自动切 ffmpeg 兜底")
+            t["engine"] = "ffmpeg"; t["fallback_reason"] = err
+            imgs, durs = [], []
+            for shot in shots:
+                pair = [x for x in (shot["start_keyframe_path"],
+                                    shot["end_keyframe_path"]) if x] or kf_paths[:1]
+                for x in pair:
+                    imgs.append(x); durs.append(shot["duration"] / len(pair))
+            final = out / f"story_{stamp}_{tid[:6]}.mp4"
+            final, bgm_name = _ffmpeg_ken_burns(
+                imgs, durs, final, width, height, req.bgm)
+            if bgm_name:
+                warnings.append(f"ffmpeg 兜底 BGM:{bgm_name}")
+            return shots, source, total, final, kf_paths, [], work
         seg_files, failed = [], []
+        agnes_dead = [False]  # 队列满/引擎失败后剩余镜头直接 ffmpeg,不再等
         for i, shot in enumerate(shots):
             P(32 + int(55 * i / len(shots)),
               f"生成视频 镜头{i+1}/{len(shots)}({shot['duration']}秒)…")
@@ -3564,6 +3669,8 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                 ref_img = PILImage.open(
                     shot["start_keyframe_path"]).convert("RGB")
             try:
+                if agnes_dead[0] and req.engine == "auto":
+                    raise RuntimeError("Agnes 已失败,本镜头直接 ffmpeg 兜底")
                 result = gen.generate(
                     prompt=prompt, duration=shot["duration"],
                     segment_duration=shot["duration"],
@@ -3586,9 +3693,32 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
             except Exception as e:
                 if "已取消" in str(e) or t.get("cancel_requested"):
                     raise RuntimeError("已取消视频排队等待") from e
+                logger.warning(f"story 镜头{i+1} 失败: {e}")
+                # auto:本镜头切 ffmpeg Ken Burns(keyframe 推拉摇移)
+                pair = [x for x in (shot["start_keyframe_path"],
+                                    shot["end_keyframe_path"]) if x]
+                if req.engine == "auto" and pair:
+                    if _video_fallback_worthy(e):
+                        agnes_dead[0] = True
+                        t["engine"] = "agnes+ffmpeg"
+                        t["fallback_reason"] = str(e)[:200]
+                    try:
+                        P(32 + int(55 * i / len(shots)),
+                          f"镜头{i+1} Agnes 失败,切 ffmpeg Ken Burns 兜底…")
+                        dst = seg_dir / f"segment_{i+1:02d}.mp4"
+                        _ffmpeg_ken_burns(
+                            pair, [shot["duration"] / len(pair)] * len(pair),
+                            dst, width, height, bgm_enabled=False)
+                        seg_files.append(str(dst))
+                        shot["segment_path"] = str(dst)
+                        shot["engine"] = "ffmpeg"
+                        warnings.append(
+                            f"镜头{i+1} Agnes 失败已切 ffmpeg 兜底: {e}")
+                        continue
+                    except Exception as fe:
+                        warnings.append(f"镜头{i+1} ffmpeg 兜底也失败: {fe}")
                 failed.append(i + 1)
                 warnings.append(f"镜头{i+1} 视频生成失败: {e}")
-                logger.warning(f"story 镜头{i+1} 失败: {e}")
             if i < len(shots) - 1:
                 import time as _t; _t.sleep(10)  # 段间冷却防限流
         if not seg_files:
@@ -3599,6 +3729,10 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         if not _merge_mp4_reencode(seg_files, final):
             warnings.append("合并失败,已交付第一段视频,各段在 segments 目录")
             _sh.copyfile(seg_files[0], final)
+        if "ffmpeg" in str(t.get("engine") or ""):
+            bgm_name = _mux_bgm(final, req.bgm)
+            if bgm_name:
+                warnings.append(f"ffmpeg 兜底 BGM:{bgm_name}")
         return shots, source, total, final, kf_paths, failed, work
 
     loop = asyncio.get_running_loop()
@@ -3613,7 +3747,10 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
     base = (f"story_{req.character}" if req.character != "none"
             else "story")
     t["result"] = {
-        "mode": "story", "ref_strength": req.ref_strength,
+        "mode": "story", "engine": t.get("engine") or req.engine,
+        "engine_requested": req.engine, "bgm": req.bgm,
+        "fallback_reason": t.get("fallback_reason"),
+        "ref_strength": req.ref_strength,
         "keep_pose": req.keep_pose, "character": req.character,
         "character2": req.character2, "story": req.story,
         "aspect": req.aspect, "width": width, "height": height,
@@ -3796,6 +3933,43 @@ async def _run_video(tid: str, req: VideoRequest):
             else:
                 ref_img = None
             prompt += "。画面连贯,镜头运动平稳,无文字无水印无字幕。"
+            # ffmpeg 手动引擎:参考图/keyframe 推拉摇移;无图先文生图一张
+            def _ffmpeg_manual(reason=""):
+                import tempfile
+                imgs = []
+                srcs = ref_list[:2] if ref_list else \
+                    ([ref_img] if ref_img is not None else [])
+                td = Path(tempfile.mkdtemp(prefix="af_vff_"))
+                for i, im in enumerate(srcs):
+                    pp = td / f"img{i+1}.jpg"
+                    im.save(pp, quality=92); imgs.append(str(pp))
+                if not imgs:
+                    from skills.image_generator.skill import ImageGenerator
+                    r = ImageGenerator({"output_dir": str(td)}).generate(prompt)
+                    kp = (r.get("result") or {}).get("image_path") \
+                        if isinstance(r, dict) else None
+                    if not kp or not Path(kp).exists():
+                        raise RuntimeError("ffmpeg 兜底无参考图且文生图失败: "
+                                           + str((r or {}).get("error") or r)[:200])
+                    imgs = [str(kp)]
+                # 段数>1 时图片轮换复用,每段一种运镜
+                seq = [imgs[i % len(imgs)] for i in range(max(segments, len(imgs)))]
+                durs = [total_duration / len(seq)] * len(seq)
+                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                final = out / f"video_ffmpeg_{stamp}_{tid[:6]}.mp4"
+                P(50, "ffmpeg Ken Burns 动态图片视频合成中(免费本地)…")
+                final, bgm_name = _ffmpeg_ken_burns(
+                    seq, durs, final, width, height, req.bgm)
+                t["engine"] = "ffmpeg"
+                if reason:
+                    t["fallback_reason"] = reason[:200]
+                return {"status": "success", "result": {
+                    "video_path": str(final), "duration": total_duration,
+                    "segments": len(seq), "engine": "ffmpeg",
+                    "fallback_reason": reason, "bgm": bgm_name}}
+            if req.engine == "ffmpeg":
+                return _ffmpeg_manual(), prompt, ref_source
+            t["engine"] = "agnes"
             P(8, "连接 Agnes 视频引擎…")
             from skills.video_generator.skill import VideoGenerator
             gen = VideoGenerator({
@@ -3804,11 +3978,13 @@ async def _run_video(tid: str, req: VideoRequest):
                 "video_width": width, "video_height": height,
             })
             if not getattr(gen, "_video_engine", None):
+                err = ("Agnes 视频引擎不可用:"
+                       + (getattr(gen, "_video_engine_error", "")
+                          or "未知初始化错误"))
+                if req.engine == "auto":
+                    return _ffmpeg_manual(err), prompt, ref_source
                 raise RuntimeError(
-                    "Agnes 视频引擎不可用:"
-                    + (getattr(gen, "_video_engine_error", "")
-                       or "未知初始化错误")
-                    + "。请检查 .env 的 AGNES_API_KEY"
+                    err + "。请检查 .env 的 AGNES_API_KEY"
                     "（AGNES_VIDEO_MODEL 可省略,默认"
                     " agnes-video-2.5-flash）后重启 PWA")
             # 捕获引擎日志映射段进度
@@ -3861,8 +4037,23 @@ async def _run_video(tid: str, req: VideoRequest):
                     prompt=prompt, duration=total_duration,
                     segment_duration=segment_duration,
                     width=width, height=height, reference_image=ref_img)
-            finally:
+            except Exception as e:
                 root_logger.removeHandler(handler)
+                if (req.engine == "auto" and not t.get("cancel_requested")
+                        and _video_fallback_worthy(e)):
+                    logger.warning(f"Agnes 失败切 ffmpeg 兜底: {e}")
+                    return _ffmpeg_manual(str(e)), prompt, ref_source
+                raise
+            finally:
+                if handler in root_logger.handlers:
+                    root_logger.removeHandler(handler)
+            if (req.engine == "auto" and isinstance(result, dict)
+                    and result.get("status") != "success"
+                    and not t.get("cancel_requested")):
+                err = str(result.get("error") or result)
+                if _video_fallback_worthy(err):
+                    logger.warning(f"Agnes 失败切 ffmpeg 兜底: {err}")
+                    return _ffmpeg_manual(err), prompt, ref_source
             return result, prompt, ref_source
 
         loop = asyncio.get_running_loop()
@@ -3876,6 +4067,7 @@ async def _run_video(tid: str, req: VideoRequest):
         if not isinstance(result, dict) or result.get("status") != "success":
             err = (result or {}).get("error") or result
             raise RuntimeError(f"Agnes 视频生成失败: {err}")
+        # (auto 兜底在 _do_inner 内处理 generate 异常/失败状态)
         data = result.get("result") or {}
         path = Path(data.get("video_path") or "")
         if not path.is_absolute():
@@ -3892,6 +4084,14 @@ async def _run_video(tid: str, req: VideoRequest):
             "duration": data.get("duration", total_duration),
             "segments": actual_segments, "segments_requested": segments,
             "partial": actual_segments < segments,
+            "engine": data.get("engine") or t.get("engine") or "agnes",
+            "engine_requested": req.engine, "bgm": req.bgm,
+            "bgm_name": data.get("bgm") or "",
+            "fallback_reason": data.get("fallback_reason")
+                               or t.get("fallback_reason"),
+            "warnings": ([f"Agnes 失败已切 ffmpeg Ken Burns 兜底: "
+                          f"{data.get('fallback_reason')}"]
+                         if data.get("fallback_reason") else []),
             "ref_source": ref_source, "ref_strength": req.ref_strength,
             "keep_pose": req.keep_pose,
             "video_path": str(path), "video_name": path.name,
