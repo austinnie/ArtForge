@@ -3,7 +3,8 @@
 
 REST: POST https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/@cf/black-forest-labs/flux-1-schnell
 Bearer CLOUDFLARE_API_TOKEN,Account ID 用 CLOUDFLARE_ACCOUNT_ID。
-免费档每天 10,000 neurons。敏感词日常化改写;内容过滤自动安全重试;
+免费档每天 10,000 neurons。敏感词经 core.safety 统一门日常化改写
+(开关生效时);内容过滤仅开关生效时自动安全重试,未生效原样抛错;
 错误完整保留但脱敏,绝不回显 Token/Account ID。
 """
 
@@ -16,7 +17,8 @@ import requests
 from PIL import Image
 
 from .base import BaseEngine
-from .bigmodel import sanitize_image_prompt, _is_content_filter
+from .bigmodel import (_gate_image_prompt, _is_content_filter,
+                       _safety_effective, sanitize_image_prompt)  # noqa: F401 保留共用入口
 
 DEFAULT_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 _GENERIC_SAFE_PROMPT = ("An adult person walking naturally in a bright public "
@@ -102,11 +104,12 @@ class CloudflareEngine(BaseEngine):
             n_steps = 4
         if n_steps <= 0 or n_steps > 8:
             n_steps = 4
-        safe_prompt = sanitize_image_prompt(prompt)
+        safe_prompt = _gate_image_prompt(prompt)
         try:
             return self._generate_once(safe_prompt, n_steps)
         except Exception as e:
-            if not _is_content_filter(e):
+            # 内容过滤自动改写重试仅过滤生效时做;未生效原样抛出显示
+            if not _is_content_filter(e) or not _safety_effective():
                 raise
             try:
                 return self._generate_once(_GENERIC_SAFE_PROMPT, n_steps)

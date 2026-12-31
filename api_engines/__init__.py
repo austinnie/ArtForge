@@ -10,9 +10,13 @@ Agnes 只用主路由 apihub.agnes-ai.com,海外与中国不是同一个 Key,
 不切中国路由。
 """
 
+import functools
 import importlib
+import logging
 import os
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 from .base import BaseEngine
 
@@ -125,8 +129,75 @@ def _load_cls(spec: Dict[str, Any]):
     return getattr(mod, spec["cls"])
 
 
+def _gate_engine(engine, provider: str):
+    """给引擎实例的生成入口套统一安全门(core.safety.gate_prompt)。
+
+    门放在 create_engine 这一层:所有经工厂拿到的引擎(包含 PWA 文生图
+    绕过 ImageGenerator 直接调 engine.generate_single 的一路)都过门;
+    image_to_image 带参考图按真人链路(real_person=True)过门。
+    与 ImageGenerator 层重复过门时 gate 幂等(替换后无命中词、后缀不叠加),
+    且只在 hit_count>0 或过滤未生效时打日志,命中数不重复计。
+    过滤模块不可用时 fail-closed:明确报错,不放行生成。
+    """
+    if getattr(engine, "_safety_gated", False):
+        return engine
+
+    def _wrap(method_name: str, real_person_default: bool):
+        original = getattr(engine, method_name, None)
+        if not callable(original):
+            return
+
+        @functools.wraps(original)
+        def _gated(*args, **kwargs):
+            # image_to_image 带参考图恒按真人链路,不接受调用方降级
+            real_person = (bool(kwargs.pop("real_person", False))
+                           or real_person_default)
+            if args:
+                prompt = args[0]
+            else:
+                prompt = kwargs.get("prompt", "")
+            try:
+                from core.safety import gate_prompt
+            except Exception as exc:
+                raise RuntimeError(
+                    "统一安全过滤(core.safety)不可用,已 fail-closed "
+                    f"拒绝生成: {exc}") from exc
+            gated, info = gate_prompt(
+                prompt,
+                style=str(kwargs.get("style", "") or ""),
+                subject=str(kwargs.get("subject", "") or ""),
+                real_person=real_person)
+            if info["hit_count"] or not info["effective"]:
+                logger.info(
+                    "[safety] %s.%s %s 命中替换 %d 处",
+                    provider, method_name, info["status"],
+                    info["hit_count"])
+            if args:
+                args = (gated,) + args[1:]
+            else:
+                kwargs["prompt"] = gated
+            return original(*args, **kwargs)
+
+        _gated._safety_gated = True
+        setattr(engine, method_name, _gated)
+
+    _wrap("generate_single", False)
+    _wrap("image_to_image", True)
+    engine._safety_gated = True
+    return engine
+
+
 def create_engine(provider: str, config: Optional[Dict[str, Any]] = None):
-    """创建 API 引擎实例(懒加载;无 Key 时明确报错,不静默)。"""
+    """创建 API 引擎实例(懒加载;无 Key 时明确报错,不静默)。
+
+    返回的实例 generate_single / image_to_image 已套统一安全门。
+    """
+    engine = _create_engine_ungated(provider, config)
+    return _gate_engine(engine, normalize_provider(provider))
+
+
+def _create_engine_ungated(provider: str,
+                           config: Optional[Dict[str, Any]] = None):
     config = config or {}
     p = normalize_provider(provider)
     if p in DISABLED_CHINA_PROVIDERS:

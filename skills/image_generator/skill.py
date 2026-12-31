@@ -149,6 +149,40 @@ class ImageGenerator:
             logger.warning(f"⚠️ 切换引擎失败: {e}")
             return False
 
+    # ==================== 统一安全门 ====================
+
+    def _safety_gate(self, prompt: str, real_person: bool = False,
+                     style: str = "", subject: str = ""):
+        """过 core.safety 统一门,返回 (处理后 prompt, info)。
+
+        effective(SAFE_MODE and ENABLE_SAFETY_CHECK)时替换+黑名单拦截;
+        任一开关关不做普通替换/拦截(结果 info.status 显示「过滤未生效」);
+        硬黑名单任何设置都拦截。命中抛 SafetyBlockedError,由调用方按
+        既有口径返回 {"status": "error", ...},不静默成功、不回退换引擎。
+        过滤模块不可用时 fail-closed 明确报错。
+        """
+        import sys
+        project_root = Path(__file__).resolve().parents[2]
+        if str(project_root) not in sys.path:
+            sys.path.insert(0, str(project_root))
+        try:
+            from core.safety import gate_prompt
+        except Exception as exc:
+            raise RuntimeError(
+                "统一安全过滤(core.safety)不可用,已 fail-closed "
+                f"拒绝生成: {exc}") from exc
+        gated, info = gate_prompt(prompt, style=style, subject=subject,
+                                  real_person=real_person)
+        if info["hit_count"] or not info["effective"]:
+            logger.info("[safety] %s 命中替换 %d 处",
+                        info["status"], info["hit_count"])
+        return gated, info
+
+    @staticmethod
+    def _safety_info(info) -> Dict[str, Any]:
+        return {"status": info["status"], "effective": info["effective"],
+                "hit_count": info["hit_count"], "hits": info["hits"]}
+
     # ==================== 文生图 ====================
 
     def generate(self, prompt: str, **kwargs) -> Dict[str, Any]:
@@ -185,6 +219,13 @@ class ImageGenerator:
         try:
             if not prompt:
                 return {"status": "error", "error": "prompt 不能为空"}
+
+            # 统一安全门(拦截抛错 -> 下方 except 返回 error,不换引擎回退)
+            prompt, safety_info = self._safety_gate(
+                prompt,
+                real_person=bool(kwargs.get("real_person")),
+                style=str(kwargs.get("style", "") or ""),
+                subject=str(kwargs.get("subject", "") or ""))
 
             width = kwargs.get("width", self.config["image_width"])
             height = kwargs.get("height", self.config["image_height"])
@@ -238,6 +279,7 @@ class ImageGenerator:
                     "engine_requested": engine_name,
                     "seed": seed,
                     "prompt": prompt,
+                    "safety": self._safety_info(safety_info),
                     "generated_at": datetime.now().isoformat(),
                     "elapsed": f"{time.time() - start_time:.2f}s",
                 },
@@ -290,6 +332,9 @@ class ImageGenerator:
                 )
                 return image
             except Exception as e:
+                # 安全拦截不回退换引擎重试,直接上抛明确报错
+                if type(e).__name__ == "SafetyBlockedError":
+                    raise
                 logger.warning(f"⚠️ 引擎 {engine_name} 生成失败: {e}")
                 continue
 
@@ -326,6 +371,12 @@ class ImageGenerator:
                 return {"status": "error", "error": "prompt 不能为空"}
             if image is None:
                 return {"status": "error", "error": "image 不能为空"}
+
+            # 统一安全门:带参考图/人物锁脸按真人链路,艺术豁免不适用
+            prompt, safety_info = self._safety_gate(
+                prompt, real_person=True,
+                style=str(kwargs.get("style", "") or ""),
+                subject=str(kwargs.get("subject", "") or ""))
 
             engine_name = self.normalize_engine(
                 kwargs.get("engine") or self.config.get("engine"))
@@ -391,6 +442,7 @@ class ImageGenerator:
                     "strength": strength,
                     "seed": seed,
                     "prompt": prompt,
+                    "safety": self._safety_info(safety_info),
                     "generated_at": datetime.now().isoformat(),
                     "elapsed": f"{time.time() - start_time:.2f}s",
                 },
@@ -426,6 +478,14 @@ class ImageGenerator:
         prompt = build_prompt(scene, outfit, angle=angle, character=character)
         ref_list = refs(angle, count=refs_count, character=character,
                         scene=scene, outfit=outfit)
+        # 统一安全门:有参考图锁脸按真人链路;none 不锁人物按普通文生图。
+        # 下游 generate/generate_from_image 还会过门,gate 幂等不叠加后缀。
+        try:
+            prompt, _safety_info = self._safety_gate(
+                prompt, real_person=bool(ref_list))
+        except Exception as e:
+            logger.error(f"安全过滤拦截: {e}")
+            return {"status": "error", "error": str(e), "skill": self.name}
         if not ref_list:  # none: 不锁人物,文生图
             return self.generate(prompt, **kwargs)
         return self.generate_from_image(

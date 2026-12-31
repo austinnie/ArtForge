@@ -24,6 +24,23 @@ import requests
 from PIL import Image
 
 
+def _pollinations_safe() -> bool:
+    """是否给 Pollinations 传 safe 参数:由 core.safety 统一开关决定。
+
+    effective(SAFE_MODE and ENABLE_SAFETY_CHECK)时传 safe,未生效不传
+    (调用方 safe 参数不再单独决定,以统一开关为准)。
+    prompt 本身已在 api_engines.create_engine 包装层过统一门,这里不重复。
+    过滤模块不可用时 fail-closed:明确报错,不放行生成。
+    """
+    try:
+        from core.safety import safety_effective
+    except Exception as exc:
+        raise RuntimeError(
+            "统一安全过滤(core.safety)不可用,已 fail-closed "
+            f"拒绝生成: {exc}") from exc
+    return bool(safety_effective())
+
+
 class PollinationsMode(Enum):
     """Pollinations 支持的模式"""
     TEXT_TO_IMAGE = "text-to-image"
@@ -538,7 +555,7 @@ class PollinationsEngine:
             enhance: 是否启用 Prompt 增强
             nologo: 是否移除 Logo
             private: 是否私有（不进入公开 feed）
-            safe: 安全过滤
+            safe: 安全过滤(已由 core.safety 统一开关接管,见 _pollinations_safe)
             transparent: 透明背景（部分模型支持）
 
         Returns:
@@ -591,7 +608,7 @@ class PollinationsEngine:
             params["nologo"] = "true"
         if private:
             params["private"] = "true"
-        if safe:
+        if _pollinations_safe():
             params["safe"] = "true"
         if transparent:
             params["transparent"] = "true"
@@ -694,7 +711,7 @@ class PollinationsEngine:
 
         if nologo:
             data["nologo"] = True
-        if safe:
+        if _pollinations_safe():
             data["safe"] = True
         if strength and 0 < strength < 1:
             data["strength"] = strength
