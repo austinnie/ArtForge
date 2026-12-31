@@ -1,0 +1,48 @@
+{
+  "name": "linxiaoman",
+  "trigger": "linxiaoman",
+  "input": "input\\synthetic_lin_xiaoman",
+  "kept": [
+    {
+      "file": "04_office_window_45.webp",
+      "as": "linxiaoman_01",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 1061.3,
+      "caption": "linxiaoman, portrait photo, 白衬衫配长裙, 办公室落地窗, 45度侧脸半身"
+    },
+    {
+      "file": "01_cafe_front.webp",
+      "as": "linxiaoman_02",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 825.7,
+      "caption": "linxiaoman, portrait photo, 浅色针织衫, 咖啡馆, 正面半身看镜头"
+    },
+    {
+      "file": "03_seaside_bench_full.webp",
+      "as": "linxiaoman_03",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 589.5,
+      "caption": "linxiaoman, portrait photo, 风衣配长裙, 海边长椅, 全身坐姿"
+    },
+    {
+      "file": "02_library_turn.webp",
+      "as": "linxiaoman_04",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 468.1,
+      "caption": "linxiaoman, portrait photo, 酒红针织连衣裙, 图书馆, 侧身转头看镜头"
+    }
+  ],
+  "rejected": []
+}
