@@ -97,7 +97,7 @@ def _install_conn_reset_handler():
             loop.default_exception_handler(context)
     loop.set_exception_handler(_handler)
 
-BUILD_ID = "20261231-submit23"
+BUILD_ID = "20261231-submit24"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -3578,9 +3578,11 @@ def _mux_bgm(video_path, bgm_enabled=True):
         return ""
     import subprocess
     tmp = Path(video_path).with_suffix(".bgm.mp4")
+    _dur = _probe_duration(video_path)
     r = subprocess.run(
         ["ffmpeg", "-y", "-i", str(video_path),
-         "-stream_loop", "-1", "-i", str(bgm), "-shortest",
+         "-stream_loop", "-1", "-i", str(bgm),
+         *(["-t", f"{_dur:.3f}"] if _dur else []), "-shortest",
          "-af", "volume=0.6,afade=t=in:st=0:d=1",
          "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", str(tmp)],
         capture_output=True, timeout=300)
@@ -3599,9 +3601,63 @@ def _video_fallback_worthy(e) -> bool:
         "引擎不可用", "暂时失败", "暂时不可用", "超时", "timeout",
         "全部镜头视频生成失败", "Agnes 视频生成失败"))
 
-def _merge_mp4_reencode(files, out_path) -> bool:
+
+def _probe_duration(path):
+    """ffprobe 读 MP4 时长(秒);失败返回 None,不静默假装正常。"""
+    import subprocess, json as _json
+    try:
+        r = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries",
+             "format=duration:stream=duration", "-of", "json", str(path)],
+            capture_output=True, timeout=30)
+        data = _json.loads(r.stdout.decode("utf-8", "ignore") or "{}")
+        vals = []
+        fmt = (data.get("format") or {}).get("duration")
+        if fmt: vals.append(float(fmt))
+        for st in data.get("streams") or []:
+            if st.get("duration"): vals.append(float(st["duration"]))
+        return max(vals) if vals else None
+    except Exception as e:
+        logger.warning(f"ffprobe 时长校验失败 {path}: {e}")
+        return None
+
+def _enforce_segment_duration(path, target):
+    """每段下载/补段后校验时长,超目标自动裁剪到目标秒数。"""
+    import subprocess
+    path = Path(path); target = float(target or 0)
+    if target <= 0 or not path.exists():
+        return path
+    actual = _probe_duration(path)
+    if actual is None:
+        logger.warning(f"段时长未知,保留原文件 {path} 目标{target}s")
+        return path
+    if actual <= target + 0.35:
+        return path
+    logger.warning(f"段时长异常 {path.name}: {actual:.1f}s > 目标{target}s,"
+                   "自动裁剪")
+    tmp = path.with_suffix(".trim.mp4")
+    r = subprocess.run(
+        ["ffmpeg", "-y", "-i", str(path), "-t", f"{target:.3f}",
+         "-map", "0:v:0", "-map", "0:a?",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30",
+         "-c:a", "aac", "-shortest", str(tmp)],
+        capture_output=True, timeout=300)
+    if r.returncode == 0 and tmp.exists() and tmp.stat().st_size > 0:
+        tmp.replace(path)
+        logger.info(f"段已裁剪 {path.name} -> {_probe_duration(path)}s")
+    else:
+        logger.warning("段裁剪失败,保留原文件: "
+                       + r.stderr.decode("utf-8", "ignore")[-300:])
+        try: tmp.unlink()
+        except Exception: pass
+    return path
+
+def _merge_mp4_reencode(files, out_path, targets=None) -> bool:
     """ffmpeg concat + 重编码合并(各段编码参数可能不同,copy 易失败)。"""
     import subprocess
+    if targets:  # 合并前统一每段时长
+        files = [str(_enforce_segment_duration(f, t))
+                 for f, t in zip(files, targets)]
     if len(files) == 1:
         import shutil as _sh
         _sh.copyfile(files[0], out_path)
@@ -3826,7 +3882,7 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         gen = VideoGenerator({"engine": "agnes", "output_dir": str(seg_dir),
                               "segment_duration": 10,
                               "video_width": width, "video_height": height})
-        seg_files, failed = [], []
+        seg_files, seg_targets, failed = [], [], []
         engines_used = []
         for i, shot in enumerate(shots):
             P(32 + int(55 * i / len(shots)),
@@ -3894,7 +3950,9 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
             try:
                 pid, seg_path = agent.attempt(
                     callbacks, label=f"镜头{i+1}")
-                seg_files.append(seg_path)
+                seg_path = str(_enforce_segment_duration(
+                    seg_path, shot["duration"]))
+                seg_files.append(seg_path); seg_targets.append(shot["duration"])
                 _task_log("video_segment_completed", task_id=tid,
                           segment=i + 1, provider=pid,
                           path=str(seg_path))
@@ -3914,8 +3972,9 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                 # 已有段+补段一起合并交付。补段也失败才记 failed,
                 # 后面仍用已有段合并部分成功。
                 try:
-                    seg_path = _ffmpeg_shot()
-                    seg_files.append(seg_path)
+                    seg_path = str(_enforce_segment_duration(
+                        _ffmpeg_shot(), shot["duration"]))
+                    seg_files.append(seg_path); seg_targets.append(shot["duration"])
                     shot["segment_path"] = seg_path
                     shot["engine"] = "ffmpeg"
                     if "ffmpeg" not in engines_used:
@@ -3952,7 +4011,7 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         P(90, "合并视频片段…" if not failed else
           f"部分成功合并已有{len(seg_files)}段…")
         final = out / f"story_{stamp}_{tid[:6]}.mp4"
-        if not _merge_mp4_reencode(seg_files, final):
+        if not _merge_mp4_reencode(seg_files, final, seg_targets):
             warnings.append("合并失败,已交付第一段视频,各段在 segments 目录")
             _sh.copyfile(seg_files[0], final)
         if "ffmpeg" in str(t.get("engine") or ""):
@@ -4292,10 +4351,11 @@ async def _run_video(tid: str, req: VideoRequest):
                         None, dst,
                         progress=lambda m: P(t.get("progress", 10), m),
                         width=width, height=height)
+                    _enforce_segment_duration(dst, segment_duration)
                     seg_files.append(str(dst))
                 stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                 final = out / f"video_{provider}_{stamp}_{tid[:6]}.mp4"
-                if not _merge_mp4_reencode(seg_files, final):
+                if not _merge_mp4_reencode(seg_files, final, [segment_duration]*len(seg_files)):
                     import shutil as _sh2
                     _sh2.copyfile(seg_files[0], final)
                 t["engine"] = provider

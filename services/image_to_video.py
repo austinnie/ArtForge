@@ -84,10 +84,14 @@ class ImageToVideo:
                         f"fade=t=out:st={max(0.0, dur-fade)}:d={fade},"
                         f"format=yuv420p"
                     )
+                # zoompan d=frames 已把单帧展开为 frames 帧;若再 -loop 1 -t dur
+                # 喂入 dur*30 帧,每帧都被展开,时长膨胀约 frames 倍(实测
+                # 5 秒补段变 159.5 秒)。Ken Burns 只喂单帧。
+                input_args = (["-i", str(img)] if ken_burns else
+                              ["-loop", "1", "-t", str(dur), "-i", str(img)])
                 subprocess.run([
                     self.ffmpeg, "-y",
-                    "-loop", "1", "-t", str(dur),
-                    "-i", str(img),
+                    *input_args,
                     "-vf", vf,
                     "-r", "30",
                     "-c:v", "libx264", "-preset", "medium",
@@ -135,13 +139,16 @@ class ImageToVideo:
                     "-c", "copy", str(merged),
                 ], capture_output=True, check=True)
 
-            # 加 BGM
+            # 加 BGM:显式 -t 目标时长,不靠 -shortest(音频流可能拉长)
             if bgm and Path(bgm).exists():
+                total_dur = sum(float(x) for x in durs[:len(images)])
+                if len(segs) > 1:
+                    total_dur -= min(float(fade), 0.5) * (len(segs) - 1)
                 subprocess.run([
                     self.ffmpeg, "-y",
                     "-i", str(merged),
                     "-stream_loop", "-1", "-i", str(bgm),
-                    "-shortest",
+                    "-t", f"{max(0.1, total_dur):.3f}", "-shortest",
                     "-af", "volume=0.6,afade=t=in:st=0:d=1",
                     "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                     str(output),
