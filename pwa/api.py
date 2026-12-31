@@ -1553,8 +1553,20 @@ async def _run_heroine(tid: str, req: HeroineRequest):
             history = load_history(history_path)
             new_keys = []
             count = max(1, min(req.count, 12))
-            if req.scene:
-                picks = [("自定义", req.scene, req.outfit or "日常修身服装")]
+            custom_scene = (req.scene or "").strip()
+            custom_outfit = (req.outfit or "").strip()
+            is_custom = bool(custom_scene or custom_outfit)
+            if custom_scene:
+                # 自定义按 count 生成:场景/服装不变,仅角度构图微变化
+                variants = ["正面中景,自然看向镜头", "侧前方视角,回眸微笑",
+                            "全身构图,动作自然舒展", "半身近景,浅景深",
+                            "低角度全身,线条修长", "侧面动态抓拍",
+                            "三分之二侧脸,环境完整入镜", "远景全身,场景氛围突出",
+                            "近距离陪伴视角,如同站在她身旁", "背面回眸,脸部清晰",
+                            "坐姿休息瞬间,姿态放松", "行进中抓拍,发丝微动"]
+                picks = [("自定义", f"{custom_scene},{variants[i % len(variants)]}",
+                          custom_outfit or "日常修身服装")
+                         for i in range(count)]
             elif mode == "painting":
                 import heroine_painting as hp
                 avoid_schools = {k.split("|")[1] for k in history
@@ -1595,9 +1607,12 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                         continue
                     seen.add(item); used_cats.add(cat)
                     picks.append(item); new_keys.append(key)
+            if custom_outfit and not custom_scene:
+                picks = [(cat, scene, custom_outfit) for cat, scene, _ in picks]
             # 姿态/风格模板:无放回抽取,近期用过的排最后(与 heroine_pose 同步)
+            # 自定义时禁用模板图:模板场景/服装会覆盖用户指定内容
             tpl_queue = []
-            if req.template and mode in ("daily", "pose"):
+            if req.template and mode in ("daily", "pose") and not is_custom:
                 base = PROJECT_ROOT / "assets" / "templates" / "style"
                 pool = sorted(base.rglob("*.png")) if base.exists() else []
                 if req.template != "auto":
@@ -1628,7 +1643,30 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                 if mode == "pose" and tpl is None:
                     raise RuntimeError("mode=pose 需要模板姿态图,"
                                        "assets/templates/style 为空或 template 为空")
-                if tpl:
+                if is_custom:
+                    # 指定场景/服装最高优先级:prompt 首尾重复,只传1张脸参考图
+                    solo = ("exactly one person in the frame, solo portrait, "
+                            "no second person, no clone, no twin, "
+                            "no duplicate person. 画面中只能有一个人。")
+                    outfit_text = outfit
+                    if any(w in outfit_text for w in ("性感", "紧身")):
+                        outfit_text += ",合体修身、优雅得体、美而不色情"
+                    priority = (f"最高优先级指定内容,必须原样呈现:"
+                                f"场景是「{custom_scene or scene}」,"
+                                f"服装是「{outfit_text}」。"
+                                f"不要改成其他场景或服装,不要泳池泳装。")
+                    prompt = (solo + priority
+                              + build_solo_prompt(profile, scene=scene,
+                                                  outfit=outfit_text)
+                              + priority + solo)
+                    if profile.is_none:
+                        r = gen.generate(prompt)
+                    else:
+                        images_in = [str(x) for x in select_refs(
+                            profile, scene=scene, outfit=outfit, count=1)]
+                        r = gen.generate_from_image(
+                            prompt, images_in, strength=req.strength)
+                elif tpl:
                     # 单人只传1张图:模板图里已有人,再加脸参考图会被模型
                     # 拼成两个人(克隆)。女主模板本身就是女主,只传模板;
                     # 其他人物只传1张脸参考,模板仅取姿态文字描述。
