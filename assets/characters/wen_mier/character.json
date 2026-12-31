@@ -15,7 +15,7 @@
     "城市街道，米色风衣配连衣裙，自然抓拍"
   ],
   "trigger": "wen_mier",
-  "status": "template",
+  "status": "ready",
   "origin": "fictional",
   "gender_zh": "女性",
   "glasses": "never",
@@ -25,11 +25,13 @@
   "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
   "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
   "references": [
-    "references/wen_mier_01.png"
+    "references/wen_mier_01.png",
+    "references/wen_mier_02.png",
+    "references/wen_mier_03.png",
+    "references/wen_mier_04.png"
   ],
   "dataset": "dataset/10_wen_mier",
   "lora_path": "",
-  "note": "只有 1 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
   "authorized": true,
   "lora_weight": 0.8
 }

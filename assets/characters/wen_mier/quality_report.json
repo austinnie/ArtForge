@@ -4,8 +4,104 @@
   "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\wen_mier\\input",
   "kept": [
     {
-      "file": "01.webp",
+      "file": "02.webp",
       "as": "wen_mier_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 432.3,
+      "caption": "wen_mier, vertical portrait photo, wen_mier, 正面半身近景, 米白高领针织上衣, 明亮现代客厅",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "03.webp",
+      "as": "wen_mier_02",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 417.6,
+      "caption": "wen_mier, vertical portrait photo, wen_mier, 45度侧身半身, 米白高领针织上衣配灰色及膝裙, 明亮现代客厅",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "wen_mier_03",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 570.1,
+      "caption": "wen_mier, vertical portrait photo, wen_mier, 微笑特写头肩近景, 米白高领针织上衣, 明亮现代室内",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "wen_mier_04",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 642.9,
+      "caption": "wen_mier, vertical portrait photo, wen_mier, 正面全身, 浅蓝长袖衬衫配深蓝直筒长裤白色运动鞋, 明亮现代客厅",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "wen_mier_05",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 796.5,
+      "caption": "wen_mier, vertical portrait photo, wen_mier, 正面全身, 米白高领针织上衣配灰色及膝裙, 现代书店咖啡馆",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "wen_mier_06",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 665.8,
+      "caption": "wen_mier, vertical portrait photo, wen_mier, 沙发坐姿全身, 米白高领针织上衣配灰色及膝裙, 明亮现代客厅",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "07.webp",
+      "as": "wen_mier_07",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 595.9,
+      "caption": "wen_mier, vertical portrait photo, wen_mier, 向镜头行走全身, 米白高领针织上衣配灰色及膝裙, 明亮现代客厅",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "05.webp",
+      "as": "wen_mier_08",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 534.1,
+      "caption": "wen_mier, vertical portrait photo, wen_mier, 回眸全身, 米白高领针织上衣配灰色及膝裙, 明亮现代客厅",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "wen_mier_09",
       "size": [
         1008,
         2240
@@ -14,25 +110,75 @@
       "caption": "wen_mier, vertical portrait photo, 正面，单独站立，明亮现代客厅，米白高领针织上衣配灰色及膝包臀裙，全身",
       "caption_source": "existing",
       "reference_protected": false
+    },
+    {
+      "file": "04.webp",
+      "as": "wen_mier_10",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 470.9,
+      "caption": "wen_mier, vertical portrait photo, wen_mier, 侧身全身站立, 米白高领针织上衣配灰色及膝裙, 明亮现代客厅",
+      "caption_source": "existing",
+      "reference_protected": false
     }
   ],
   "rejected": [],
   "max_images": 30,
   "references_protected": [],
   "caption_sources": {
-    "01.webp": "existing"
+    "09.webp": "existing",
+    "06.webp": "existing",
+    "08.webp": "existing",
+    "07.webp": "existing",
+    "10.webp": "existing",
+    "05.webp": "existing",
+    "01.webp": "existing",
+    "04.webp": "existing",
+    "02.webp": "existing",
+    "03.webp": "existing"
   },
   "references_selection": [
     {
-      "file": "01.webp",
-      "score": 22.0,
+      "file": "02.webp",
+      "score": 57.2,
+      "reasons": [
+        "脸部/半身近景(正面,半身,近景)",
+        "清晰度百分位11",
+        "补角度:正面"
+      ]
+    },
+    {
+      "file": "03.webp",
+      "score": 29.0,
+      "reasons": [
+        "脸部/半身近景(半身)",
+        "清晰度百分位0",
+        "补角度:45度"
+      ]
+    },
+    {
+      "file": "10.webp",
+      "score": 27.1,
+      "reasons": [
+        "脸部/半身近景(特写,近景)",
+        "清晰度百分位55"
+      ]
+    },
+    {
+      "file": "08.webp",
+      "score": 12.6,
       "reasons": [
         "脸部/半身近景(正面)",
-        "清晰度百分位0",
-        "全身构图降权",
-        "补角度:正面"
+        "清晰度百分位77",
+        "全身构图降权"
       ]
     }
   ],
-  "cleaned_stale": []
+  "cleaned_stale": [
+    "dataset/10_wen_mier/wen_mier_01.jpg",
+    "dataset/10_wen_mier/wen_mier_01.txt",
+    "references/wen_mier_01.png"
+  ]
 }
