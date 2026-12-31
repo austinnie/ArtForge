@@ -15,6 +15,7 @@
   "display_name": "女主",
   "trigger": "heroine",
   "status": "ready",
+  "origin": "real",
   "gender_zh": "女性",
   "glasses": "never",
   "references": [
