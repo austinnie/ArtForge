@@ -64,8 +64,56 @@
       "reference_protected": false
     },
     {
-      "file": "09.webp",
+      "file": "11.webp",
       "as": "su_qinghe_06",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1978.8,
+      "caption": "su_qinghe, vertical portrait photo, su_qinghe, 青瓷绿交领汉服长裙花卉刺绣绣花布鞋, 荷塘采莲小舟柳树, 全身坐姿手持莲花",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "15.webp",
+      "as": "su_qinghe_07",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1865.3,
+      "caption": "su_qinghe, vertical portrait photo, su_qinghe, 青瓷绿交领汉服长裙花卉刺绣绣花布鞋, 瀑布边松树水潭岩石, 全身坐姿抚琴",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "12.webp",
+      "as": "su_qinghe_08",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1832.0,
+      "caption": "su_qinghe, vertical portrait photo, su_qinghe, 青瓷绿交领汉服花卉刺绣浅色冬披风, 冬雪庭院凉亭梅花烹茶, 全身坐姿",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "14.webp",
+      "as": "su_qinghe_09",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1574.3,
+      "caption": "su_qinghe, vertical portrait photo, su_qinghe, 青瓷绿交领汉服长裙花卉刺绣绣花布鞋, 田间青苗水田村舍青山, 全身站立手提竹篮",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "su_qinghe_10",
       "size": [
         976,
         2192
@@ -77,7 +125,7 @@
     },
     {
       "file": "06.webp",
-      "as": "su_qinghe_07",
+      "as": "su_qinghe_11",
       "size": [
         976,
         2192
@@ -88,8 +136,32 @@
       "reference_protected": false
     },
     {
+      "file": "16.webp",
+      "as": "su_qinghe_12",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1017.2,
+      "caption": "su_qinghe, vertical portrait photo, su_qinghe, 青瓷绿交领汉服长裙花卉刺绣绣花布鞋, 古代庙会寺庙庭院红灯笼摊位, 全身舞扇",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "13.webp",
+      "as": "su_qinghe_13",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 656.9,
+      "caption": "su_qinghe, vertical portrait photo, su_qinghe, 青瓷绿交领汉服长裙花卉刺绣绣花布鞋, 古代夜市灯笼石板街, 全身站立手提灯笼",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
       "file": "01.webp",
-      "as": "su_qinghe_08",
+      "as": "su_qinghe_14",
       "size": [
         1008,
         2240
@@ -114,9 +186,15 @@
   "references_protected": [],
   "caption_sources": {
     "08.webp": "existing",
+    "11.webp": "existing",
+    "15.webp": "existing",
+    "12.webp": "existing",
+    "14.webp": "existing",
     "09.webp": "existing",
     "06.webp": "existing",
     "05.webp": "existing",
+    "16.webp": "existing",
+    "13.webp": "existing",
     "03.webp": "existing",
     "01.webp": "existing",
     "10.webp": "existing",
@@ -125,10 +203,10 @@
   "references_selection": [
     {
       "file": "03.webp",
-      "score": 70.6,
+      "score": 66.6,
       "reasons": [
         "脸部/半身近景(半身)",
-        "清晰度百分位42",
+        "清晰度百分位23",
         "补角度:45度,侧脸"
       ]
     },
@@ -143,24 +221,41 @@
     },
     {
       "file": "05.webp",
-      "score": 28.4,
+      "score": 26.2,
       "reasons": [
-        "清晰度百分位57",
+        "清晰度百分位46",
         "补角度:回眸"
       ]
     },
     {
       "file": "10.webp",
-      "score": 6.9,
+      "score": 5.5,
       "reasons": [
         "脸部/半身近景(特写)",
-        "清晰度百分位14"
+        "清晰度百分位7"
       ]
     }
   ],
   "cleaned_stale": [
     "dataset/10_su_qinghe/su_qinghe_01.jpg",
     "dataset/10_su_qinghe/su_qinghe_01.txt",
-    "references/su_qinghe_01.png"
+    "dataset/10_su_qinghe/su_qinghe_02.jpg",
+    "dataset/10_su_qinghe/su_qinghe_02.txt",
+    "dataset/10_su_qinghe/su_qinghe_03.jpg",
+    "dataset/10_su_qinghe/su_qinghe_03.txt",
+    "dataset/10_su_qinghe/su_qinghe_04.jpg",
+    "dataset/10_su_qinghe/su_qinghe_04.txt",
+    "dataset/10_su_qinghe/su_qinghe_05.jpg",
+    "dataset/10_su_qinghe/su_qinghe_05.txt",
+    "dataset/10_su_qinghe/su_qinghe_06.jpg",
+    "dataset/10_su_qinghe/su_qinghe_06.txt",
+    "dataset/10_su_qinghe/su_qinghe_07.jpg",
+    "dataset/10_su_qinghe/su_qinghe_07.txt",
+    "dataset/10_su_qinghe/su_qinghe_08.jpg",
+    "dataset/10_su_qinghe/su_qinghe_08.txt",
+    "references/su_qinghe_01.png",
+    "references/su_qinghe_02.png",
+    "references/su_qinghe_03.png",
+    "references/su_qinghe_04.png"
   ]
 }
