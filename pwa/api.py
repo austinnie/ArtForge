@@ -1071,96 +1071,7 @@ def get_config():
     return {"config": sorted_cfg}
 
 
-# ============================================================
-# ---------- 作品库（历史记录） ----------
-# ============================================================
-
-@app.get("/api/gallery")
-def gallery_list(category: str = "", limit: int = 200):
-    """
-    列出 output/ 下所有图片
-    参数：
-      category: 筛选分类（如 yokai / cat / flower），空 = 全部
-      limit: 最多返回几张
-    """
-    out = PROJECT_ROOT / "output"
-    if not out.exists():
-        return {"items": [], "total": 0, "categories": []}
-
-    exts = {".png", ".jpg", ".jpeg", ".webp"}
-    items = []
-    categories_set = set()
-
-    # 遍历 output/*/ 和 output/*/*/
-    for cat_dir in sorted(out.iterdir()):
-        if not cat_dir.is_dir():
-            continue
-        cat_name = cat_dir.name
-
-        # 跳过 articles / wechat / daily / tmp 等非作品目录
-        if cat_name in ("articles", "wechat", "daily", "tmp", "seals", "videos"):
-            continue
-
-        # 只扫一层（不过度递归）
-        for p in cat_dir.iterdir():
-            if not p.is_file():
-                continue
-            if p.suffix.lower() not in exts:
-                continue
-
-            if category and cat_name != category:
-                continue
-
-            categories_set.add(cat_name)
-            stat = p.stat()
-            items.append({
-                "name": p.name,
-                "category": cat_name,
-                "size": stat.st_size,
-                "mtime": stat.st_mtime,
-                "created": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M"),
-            })
-
-    # 按修改时间倒序
-    items.sort(key=lambda x: x["mtime"], reverse=True)
-    items = items[:limit]
-
-    # 加索引（用于 /api/gallery/file）
-    for i, it in enumerate(items):
-        it["id"] = i
-
-    # 全局缓存（简单粗暴，用列表存一下）
-    global _GALLERY_CACHE
-    _GALLERY_CACHE = items
-
-    return {
-        "items": items,
-        "total": len(items),
-        "categories": sorted(categories_set),
-    }
-
-
-# 全局缓存（用于 /api/gallery/file?idx=N）
-_GALLERY_CACHE: list = []
-
-
-@app.get("/api/gallery/file/{idx}")
-def gallery_file(idx: int):
-    """按索引返回图片（索引来自 /api/gallery 返回的 items[].id）"""
-    if idx < 0 or idx >= len(_GALLERY_CACHE):
-        raise HTTPException(404, "index out of range")
-    it = _GALLERY_CACHE[idx]
-    path = PROJECT_ROOT / "output" / it["category"] / it["name"]
-    if not path.exists():
-        raise HTTPException(404, "file missing")
-    return FileResponse(path, media_type="image/png", filename=it["name"])
-
-
-@app.get("/api/gallery/download/{idx}")
-def gallery_download(idx: int):
-    """下载（和 file 一样，只是 filename 明确）"""
-    return gallery_file(idx)
-
+# 作品库 gallery 路由见下方递归版(旧一层版已删,避免遮蔽嵌套图)
 
 
 # ============================================================
@@ -1525,7 +1436,38 @@ async def _run_skill(tid, req):
         t["status"] = "error"; t["result"] = str(e); t["message"] = "失败"
 
 
+# Web 支持的生成 mode(manga 走 scripts/heroine_manga.py 子进程/计划任务,
+# 不在此静默回退到 daily)
+HEROINE_MODES = ("daily", "painting", "pose", "portrait")
+
+def _resolver():
+    sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+    import character_resolver as cr
+    return cr
+
+@app.get("/api/characters")
+def list_characters():
+    """可用人物:name/label/status + 各 mode 今日输出目录(相对路径)。"""
+    cr = _resolver()
+    items = []
+    for name in cr.available_characters(PROJECT_ROOT):
+        try:
+            profile = cr.resolve_character(name, root=PROJECT_ROOT)
+        except Exception as e:
+            items.append({"name": name, "label": name, "status": "error",
+                          "error": str(e), "output_dirs": {}})
+            continue
+        output_dirs = {}
+        for mode in cr.OUTPUT_MODES:
+            d = cr.output_dir(profile, mode, root=PROJECT_ROOT)
+            output_dirs[mode] = str(d.relative_to(PROJECT_ROOT)).replace("\\", "/")
+        items.append({"name": profile.name, "label": profile.label,
+                      "status": profile.status, "output_dirs": output_dirs})
+    return {"characters": items, "modes": list(HEROINE_MODES)}
+
 class HeroineRequest(BaseModel):
+    character: str = "heroine"  # 人物名(/api/characters),none=不锁人物
+    mode: str = "daily"         # daily / painting / pose / portrait
     category: str = ""          # 空=随机类别
     source: str = "mix"         # life / preset / mix
     count: int = 4
@@ -1536,9 +1478,25 @@ class HeroineRequest(BaseModel):
 
 @app.post("/api/heroine")
 async def heroine(req: HeroineRequest):
+    cr = _resolver()
+    if req.mode == "manga":
+        raise HTTPException(400, "mode=manga 不走 Web 生成,请用 "
+                            "python scripts/heroine_manga.py --character "
+                            f"{req.character or 'heroine'} --character2 male")
+    if req.mode not in HEROINE_MODES:
+        raise HTTPException(400, f"未知 mode: {req.mode!r},"
+                            f"可用: {', '.join(HEROINE_MODES)}")
+    try:
+        profile = cr.resolve_character(req.character or "heroine",
+                                       root=PROJECT_ROOT)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    req.character = profile.name
     tid = _new_task(HEROINE_TASKS, "heroine")
     asyncio.create_task(_run_heroine(tid, req))
-    return {"task_id": tid}
+    out = cr.output_dir(profile, req.mode, root=PROJECT_ROOT)
+    return {"task_id": tid, "character": profile.name, "mode": req.mode,
+            "output_dir": str(out)}
 
 @app.get("/api/heroine/task/{task_id}")
 def heroine_status(task_id: str):
@@ -1569,17 +1527,32 @@ async def _run_heroine(tid: str, req: HeroineRequest):
             import random
             sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
             import heroine_daily as hd
+            from character_resolver import (build_solo_prompt, output_dir,
+                                            resolve_character, select_refs)
             from skills.image_generator.skill import ImageGenerator
-            out = PROJECT_ROOT / "output" / "heroine" / f"{datetime.now():%Y%m%d}"
+            profile = resolve_character(req.character or "heroine",
+                                        root=PROJECT_ROOT)
+            if req.mode not in HEROINE_MODES:
+                raise ValueError(f"未知 mode: {req.mode!r}")
+            mode = req.mode
+            out = output_dir(profile, mode, root=PROJECT_ROOT)
             out.mkdir(parents=True, exist_ok=True)
             gen = ImageGenerator({"output_dir": str(out)})
             rng = random.Random()
-            presets = hd.load_presets() if req.source != "life" else []
+            count = max(1, min(req.count, 12))
             if req.scene:
                 picks = [("自定义", req.scene, req.outfit or "日常修身服装")]
-            else:
+            elif mode == "painting":
+                import heroine_painting as hp
                 picks, seen = [], set()
-                while len(picks) < max(1, min(req.count, 12)):
+                while len(picks) < count:
+                    item = hp.pick_painting(rng)
+                    if item[0] not in seen:
+                        seen.add(item[0]); picks.append(item)
+            else:
+                presets = hd.load_presets() if req.source != "life" else []
+                picks, seen = [], set()
+                while len(picks) < count:
                     if presets and (req.source == "preset" or rng.random() < 0.5):
                         item = hd.pick_preset(rng, presets)
                     else:
@@ -1588,34 +1561,43 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                         seen.add(item); picks.append(item)
             images = []
             for i, (cat, scene, outfit) in enumerate(picks):
-                P(int(5 + 90 * i / len(picks)), f"生成 {i+1}/{len(picks)} [{cat}]")
+                P(int(5 + 90 * i / len(picks)),
+                  f"生成 {i+1}/{len(picks)} [{profile.name}/{mode} {cat}]")
+                outfit = outfit or "与场景搭配的服装"
                 tpl = None
-                if req.template:
+                if req.template and mode in ("daily", "pose"):
                     base = PROJECT_ROOT / "assets" / "templates" / "style"
                     pool = [f for f in base.rglob("*.png")] if base.exists() else []
                     if req.template != "auto":
                         pool = [f for f in pool if req.template in str(f)] or pool
                     if pool:
                         tpl = rng.choice(pool)
+                if mode == "pose" and tpl is None:
+                    raise RuntimeError("mode=pose 需要模板姿态图,"
+                                       "assets/templates/style 为空或 template 为空")
                 if tpl:
-                    import portrait_reference as pr
-                    prompt = ("第一张图锁定姿态构图,后面图片锁定同一女人脸型五官。"
-                              + pr.build_prompt(scene, outfit or "与场景搭配的服装"))
-                    r = gen.generate_from_image(prompt, [str(tpl)] + pr.refs(),
-                                                strength=req.strength)
+                    # 第一张锁姿态构图,第二张锁人物脸(none 时只锁姿态)
+                    face_refs = [str(x) for x in select_refs(
+                        profile, scene=scene, outfit=outfit)]
+                    prompt = ("第一张图锁定姿态构图,后面图片锁定同一人物脸型五官。"
+                              + build_solo_prompt(profile, scene=scene,
+                                                  outfit=outfit))
+                    r = gen.generate_from_image(
+                        prompt, [str(tpl)] + face_refs, strength=req.strength)
                     cat = f"{cat}·模板:{tpl.stem}"
                 else:
-                    r = gen.generate_portrait(scene, outfit or "与场景搭配的服装",
-                                              strength=req.strength)
-                path = r.get("result", {}).get("image_path")
+                    r = gen.generate_portrait(scene, outfit,
+                                              strength=req.strength,
+                                              character=profile.name)
+                path = r.get("result", {}).get("image_path") if isinstance(r, dict) else None
                 if path:
                     images.append({"path": path, "category": cat,
                                    "scene": scene, "outfit": outfit})
-            return images
-        images = await asyncio.to_thread(_do)
-        t["result"] = {"images": images}
+            return {"images": images, "output_dir": str(out),
+                    "character": profile.name, "mode": mode}
+        t["result"] = await asyncio.to_thread(_do)
         t["status"] = "done"
-        P(100, f"完成 {len(images)} 张")
+        P(100, f"完成 {len(t['result']['images'])} 张")
     except Exception as e:
         logger.error(f"heroine 失败: {e}\n{traceback.format_exc()}")
         t["status"] = "error"

@@ -556,6 +556,19 @@
   <pre id="skillResult" style="white-space:pre-wrap"></pre>
 </div>
 <div class="page" id="page-heroine">
+  <div class="field"><label>人物</label>
+    <select id="hCharacter" onchange="updateHeroineOutDir()">
+      <option value="heroine">女主 (heroine)</option>
+    </select></div>
+  <div class="field"><label>模式 mode</label>
+    <select id="hMode" onchange="updateHeroineOutDir()">
+      <option value="daily">daily 生活日常</option>
+      <option value="painting">painting 绘画</option>
+      <option value="pose">pose 姿态锁定</option>
+      <option value="portrait">portrait 肖像</option>
+    </select></div>
+  <div class="field"><label>输出目录</label>
+    <div id="hOutDir" style="color:#888;font-size:13px;word-break:break-all">output/characters/heroine/daily/</div></div>
   <div class="field"><label>生活类别</label>
     <select id="hCategory">
       <option value="">随机</option><option>办公室</option><option>运动</option>
@@ -1620,6 +1633,30 @@ if (origTabHandler) {
 // ============================================================
 // 女主生成
 // ============================================================
+let HEROINE_CHARACTERS = [];
+async function loadCharacters() {
+  try {
+    const r = await authFetch('/api/characters');
+    if (!r.ok) return;
+    const d = await r.json();
+    HEROINE_CHARACTERS = d.characters || [];
+    const sel = $('#hCharacter');
+    const cur = sel.value || 'heroine';
+    sel.innerHTML = HEROINE_CHARACTERS.map(c =>
+      '<option value="' + c.name + '">' + c.label + ' (' + c.name + ')'
+      + (c.status === 'template' ? ' ·模板' : '') + '</option>').join('');
+    if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+    updateHeroineOutDir();
+  } catch (e) { /* 人物列表加载失败时保留默认 heroine */ }
+}
+function updateHeroineOutDir() {
+  const name = $('#hCharacter').value, mode = $('#hMode').value;
+  const c = HEROINE_CHARACTERS.find(x => x.name === name);
+  const dir = c && c.output_dirs && c.output_dirs[mode];
+  $('#hOutDir').textContent = dir
+    || ('output/characters/' + name + '/' + mode + '/');
+}
+loadCharacters();
 async function runHeroine() {
   const msg = $('#hMsg'), gal = $('#hGallery');
   gal.innerHTML = ''; msg.textContent = '提交中…';
@@ -1627,12 +1664,16 @@ async function runHeroine() {
     const r = await authFetch('/api/heroine', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
+        character: $('#hCharacter').value, mode: $('#hMode').value,
         category: $('#hCategory').value, source: $('#hSource').value,
         count: parseInt($('#hCount').value) || 4, template: $('#hTemplate').value,
         strength: parseFloat($('#hStrength').value) || 0.6,
         scene: [$('#hScene').value,$('#hView').value].filter(Boolean).join(','), outfit: $('#hOutfit').value || ({睡衣:'真丝吊带睡裙,居家卧室氛围',泳衣:'黑色连体泳衣,海边泳池场景,全身构图',居家:'针织家居服,温馨客厅',礼服:'黑色晚礼服,优雅晚宴场景'}[$('#hOutfitGroup').value]||''),
       })});
-    const {task_id} = await r.json();
+    const submit = await r.json();
+    if (!r.ok) { msg.textContent = '失败: ' + (submit.detail || r.status); return; }
+    const {task_id} = submit;
+    if (submit.output_dir) $('#hOutDir').textContent = submit.output_dir;
     while (true) {
       await new Promise(res => setTimeout(res, 2000));
       const s = await (await authFetch('/api/heroine/task/' + task_id)).json();
@@ -1648,7 +1689,9 @@ async function runHeroine() {
           img.title = im.category + ' ' + im.outfit + ' ' + im.scene;
           gal.appendChild(img);
         }
-        msg.textContent = '完成 ' + s.result.images.length + ' 张';
+        msg.textContent = '完成 ' + s.result.images.length + ' 张'
+          + ' · ' + (s.result.character || '') + '/' + (s.result.mode || '');
+        if (s.result.output_dir) $('#hOutDir').textContent = s.result.output_dir;
         break;
       }
       if (s.status === 'error') { msg.textContent = '失败: ' + s.error; break; }
@@ -1707,7 +1750,7 @@ async function gameGenerate(){
   try{
     const r=await authFetch('/api/heroine',{method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({category:scene,source:'mix',count:1,strength:0.6,template:document.getElementById('gTemplate').value,
+      body:JSON.stringify({character:'heroine',mode:'daily',category:scene,source:'mix',count:1,strength:0.6,template:document.getElementById('gTemplate').value,
         scene:[known.includes(sceneSel)?'':sceneSel,pose].filter(Boolean).join(','),outfit:outfit?({睡衣:'真丝吊带睡裙,居家卧室氛围',泳衣:'黑色连体泳衣,海边泳池场景,全身构图',居家:'针织家居服,温馨客厅',礼服:'黑色晚礼服,优雅晚宴场景'}[outfit]||outfit):''})});
     const {task_id}=await r.json();
     while(true){
@@ -1715,6 +1758,7 @@ async function gameGenerate(){
       const t=await (await authFetch('/api/heroine/task/'+task_id)).json();
       gLog(t.message||t.status);
       if(t.status==='done'){
+        if(t.result&&t.result.output_dir)gLog('输出目录:'+t.result.output_dir);
         G.pic='/api/heroine/file/'+task_id+'/0';
         G.album.push(G.pic);
         await gShowPic(G.pic);
