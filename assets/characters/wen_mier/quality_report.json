@@ -1,0 +1,38 @@
+{
+  "name": "wen_mier",
+  "trigger": "wen_mier",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\wen_mier\\input",
+  "kept": [
+    {
+      "file": "01.webp",
+      "as": "wen_mier_01",
+      "size": [
+        1008,
+        2240
+      ],
+      "sharpness": 498.2,
+      "caption": "wen_mier, vertical portrait photo, 正面，单独站立，明亮现代客厅，米白高领针织上衣配灰色及膝包臀裙，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "01.webp": "existing"
+  },
+  "references_selection": [
+    {
+      "file": "01.webp",
+      "score": 22.0,
+      "reasons": [
+        "脸部/半身近景(正面)",
+        "清晰度百分位0",
+        "全身构图降权",
+        "补角度:正面"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}

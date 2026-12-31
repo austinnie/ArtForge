@@ -1,0 +1,35 @@
+{
+  "id": "wen_mier",
+  "name": "温蜜儿",
+  "display_name": "温蜜儿",
+  "age": 27,
+  "nationality": "中国",
+  "role": "现代日常生成人物",
+  "appearance": "AI生成虚构成年女性，鹅蛋脸，眉眼温柔，长黑发，小巧耳环，身材匀称，笑容亲切",
+  "personality": "温柔亲切、开朗体贴，带生活气息",
+  "outfit": "米白高领针织上衣配灰色及膝包臀裙",
+  "scene": "明亮现代客厅",
+  "scenes": [
+    "明亮现代客厅，米白高领针织上衣配灰色及膝包臀裙，柔和日光",
+    "咖啡馆窗边，浅色针织衫配长裙，微笑",
+    "城市街道，米色风衣配连衣裙，自然抓拍"
+  ],
+  "trigger": "wen_mier",
+  "status": "template",
+  "origin": "fictional",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；AI生成虚构成年女性，鹅蛋脸，眉眼温柔，长黑发，小巧耳环，身材匀称，笑容亲切",
+  "default_outfit_zh": "米白高领针织上衣配灰色及膝包臀裙",
+  "default_scene_zh": "明亮现代客厅",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/wen_mier_01.png"
+  ],
+  "dataset": "dataset/10_wen_mier",
+  "lora_path": "",
+  "note": "只有 1 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
+  "authorized": true,
+  "lora_weight": 0.8
+}
