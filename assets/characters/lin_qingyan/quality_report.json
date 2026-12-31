@@ -1,0 +1,257 @@
+{
+  "name": "lin_qingyan",
+  "trigger": "lin_qingyan",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\lin_qingyan\\input",
+  "kept": [
+    {
+      "file": "05.webp",
+      "as": "lin_qingyan_01",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 2519.2,
+      "caption": "lin_qingyan, vertical portrait photo, 45度侧身，站立扶栏，中式园林池塘凉亭边，墨绿刺绣旗袍，看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "lin_qingyan_02",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 801.5,
+      "caption": "lin_qingyan, vertical portrait photo, 正面，坐姿，高层办公室办公桌前，深藏青西装配白衬衫，微笑看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "04.webp",
+      "as": "lin_qingyan_03",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1739.7,
+      "caption": "lin_qingyan, vertical portrait photo, 侧身行走回头，城市街景人行道，卡其色长风衣配白上衣深色长裤，看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "03.webp",
+      "as": "lin_qingyan_04",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 710.6,
+      "caption": "lin_qingyan, vertical portrait photo, 正面，坐姿双手捧咖啡，咖啡馆窗边，米色针织上衣配深色长裙，微笑看镜头，半身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "16.webp",
+      "as": "lin_qingyan_05",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 2707.8,
+      "caption": "lin_qingyan, vertical portrait photo, 正面，站立双手捧热饮杯，雪景松林小径，米白长款羽绒服配酒红围巾深色手套长裤棕色冬靴，微笑看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "lin_qingyan_06",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 2061.1,
+      "caption": "lin_qingyan, vertical portrait photo, 正面，站立手提野餐篮，公园草坪大树下，白色长裙配浅绿针织开衫白运动鞋，微笑看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "14.webp",
+      "as": "lin_qingyan_07",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1372.4,
+      "caption": "lin_qingyan, vertical portrait photo, 正面微侧，坐姿双手捧茶杯，中式茶室木桌旁，米白刺绣新中式长裙，微笑看镜头，近全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "lin_qingyan_08",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1320.9,
+      "caption": "lin_qingyan, vertical portrait photo, 正面微侧，站立手持打开的书，书店木质书架旁，浅蓝衬衫配藏青半身长裙，微笑看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "lin_qingyan_09",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1243.1,
+      "caption": "lin_qingyan, vertical portrait photo, 正面，马尾站立手持水杯，健身房哑铃架旁，浅灰运动上衣配深蓝长训练裤白运动鞋，微笑看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "12.webp",
+      "as": "lin_qingyan_10",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1099.2,
+      "caption": "lin_qingyan, vertical portrait photo, 正面微侧，站立手捧马克杯，居家客厅落地窗旁，浅灰针织家居套装配拖鞋，微笑看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "lin_qingyan_11",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 1086.5,
+      "caption": "lin_qingyan, vertical portrait photo, 正面微侧，站立手扶拉杆箱手持护照夹，机场航站楼落地窗前，米色风衣配白上衣深蓝牛仔裤白鞋，看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "02.webp",
+      "as": "lin_qingyan_12",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 979.1,
+      "caption": "lin_qingyan, vertical portrait photo, 45度侧身，站立汇报手持文件夹，会议室，黑色西装配浅灰上衣，看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "15.webp",
+      "as": "lin_qingyan_13",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 962.0,
+      "caption": "lin_qingyan, vertical portrait photo, 正面微侧，站立手扶木栏，海边栈道灯塔海景前，浅蓝长裙配白色针织开衫凉鞋，微笑看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "07.webp",
+      "as": "lin_qingyan_14",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 928.7,
+      "caption": "lin_qingyan, vertical portrait photo, 正面微侧，站立手提小包，夜景城市街头路灯橱窗前，深灰长大衣配米色针织上衣黑长裤，看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "13.webp",
+      "as": "lin_qingyan_15",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 806.4,
+      "caption": "lin_qingyan, vertical portrait photo, 正面微侧，站立手持文件夹，黄昏高层办公室落地窗前，酒红西装套装配象牙白上衣黑高跟鞋，看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "11.webp",
+      "as": "lin_qingyan_16",
+      "size": [
+        1152,
+        2048
+      ],
+      "sharpness": 754.2,
+      "caption": "lin_qingyan, vertical portrait photo, 45度侧身，站立手持展览册，画廊白色展墙画作前，黑色高领上衣配米白阔腿裤，看镜头，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "16.webp": "existing",
+    "05.webp": "existing",
+    "10.webp": "existing",
+    "04.webp": "existing",
+    "14.webp": "existing",
+    "09.webp": "existing",
+    "06.webp": "existing",
+    "12.webp": "existing",
+    "08.webp": "existing",
+    "02.webp": "existing",
+    "15.webp": "existing",
+    "07.webp": "existing",
+    "13.webp": "existing",
+    "01.webp": "existing",
+    "11.webp": "existing",
+    "03.webp": "existing"
+  },
+  "references_selection": [
+    {
+      "file": "05.webp",
+      "score": 53.7,
+      "reasons": [
+        "清晰度百分位93",
+        "全身构图降权",
+        "补角度:正面,45度"
+      ]
+    },
+    {
+      "file": "01.webp",
+      "score": 26.7,
+      "reasons": [
+        "脸部/半身近景(正面,半身)",
+        "清晰度百分位13"
+      ]
+    },
+    {
+      "file": "04.webp",
+      "score": 26.0,
+      "reasons": [
+        "清晰度百分位80",
+        "全身构图降权",
+        "补角度:回眸"
+      ]
+    },
+    {
+      "file": "03.webp",
+      "score": 24.0,
+      "reasons": [
+        "脸部/半身近景(正面,半身)",
+        "清晰度百分位0"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}

@@ -13,8 +13,8 @@
     "高层办公室落地窗前，酒红西装套装",
     "会议室汇报，黑色西装"
   ],
-  "trigger": "linqingyan",
-  "status": "template",
+  "trigger": "lin_qingyan",
+  "status": "ready",
   "origin": "fictional",
   "gender_zh": "女性",
   "glasses": "never",
@@ -24,10 +24,13 @@
   "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
   "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
   "references": [
-    "references/reference.webp",
-    "references/scene2.webp"
+    "references/lin_qingyan_01.png",
+    "references/lin_qingyan_02.png",
+    "references/lin_qingyan_03.png",
+    "references/lin_qingyan_04.png"
   ],
   "dataset": "dataset/10_lin_qingyan",
   "lora_path": "",
-  "note": "每人2张参考图，扩到15-20张放入 input/ 后 prepare 转 ready"
+  "authorized": true,
+  "lora_weight": 0.8
 }
