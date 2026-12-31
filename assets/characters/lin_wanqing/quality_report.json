@@ -4,37 +4,40 @@
   "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\lin_wanqing\\input",
   "kept": [
     {
-      "file": "03.webp",
+      "file": "07.webp",
       "as": "lin_wanqing_01",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 1410.0,
+      "caption": "lin_wanqing, portrait photo, 正面捧雪球，雪景公园，奶白羽绒服红围巾，半身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "03.webp",
+      "as": "lin_wanqing_02",
       "size": [
         1408,
         1760
       ],
       "sharpness": 1622.5,
       "caption": "lin_wanqing, portrait photo, 45度侧脸，侧身翻书，图书馆，深蓝连衣裙，全身",
-      "caption_source": "existing"
+      "caption_source": "existing",
+      "reference_protected": false
     },
     {
       "file": "02.webp",
-      "as": "lin_wanqing_02",
+      "as": "lin_wanqing_03",
       "size": [
         1408,
         1760
       ],
       "sharpness": 787.6,
       "caption": "lin_wanqing, portrait photo, 正面，咖啡馆，米白针织衫，微笑，半身",
-      "caption_source": "existing"
-    },
-    {
-      "file": "05.webp",
-      "as": "lin_wanqing_03",
-      "size": [
-        1408,
-        1760
-      ],
-      "sharpness": 781.8,
-      "caption": "lin_wanqing, portrait photo, 侧面，画架前，画室，浅灰衬衫长裤，全身",
-      "caption_source": "existing"
+      "caption_source": "existing",
+      "reference_protected": false
     },
     {
       "file": "01.webp",
@@ -45,26 +48,225 @@
       ],
       "sharpness": 762.5,
       "caption": "lin_wanqing, portrait photo, 正面，站立，美术馆窗边，墨绿色修身长裙，半身",
-      "caption_source": "existing"
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "lin_wanqing_05",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 2831.4,
+      "caption": "lin_wanqing, portrait photo, 扶自行车站立，河边骑行道，鼠尾草绿运动外套深蓝长裤，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "lin_wanqing_06",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 2374.4,
+      "caption": "lin_wanqing, portrait photo, 正面站立持折扇，中式园林月洞门池边，深青色刺绣旗袍，近全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "16.webp",
+      "as": "lin_wanqing_07",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 2260.4,
+      "caption": "lin_wanqing, portrait photo, 正面坐姿持书，秋日公园长椅，驼色大衣米白高领深色长裤，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "13.webp",
+      "as": "lin_wanqing_08",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 2151.4,
+      "caption": "lin_wanqing, portrait photo, 正面持登山杖，山地徒步步道，鼠尾草绿徒步外套深灰长裤，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "12.webp",
+      "as": "lin_wanqing_09",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 1719.1,
+      "caption": "lin_wanqing, portrait photo, 行走，白天城市街道，驼色风衣深色长裤，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "14.webp",
+      "as": "lin_wanqing_10",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 1112.7,
+      "caption": "lin_wanqing, portrait photo, 正面持文件夹，办公室窗边，深灰西装白衬衫，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "05.webp",
+      "as": "lin_wanqing_11",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 781.8,
+      "caption": "lin_wanqing, portrait photo, 侧面，画架前，画室，浅灰衬衫长裤，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "11.webp",
+      "as": "lin_wanqing_12",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 779.5,
+      "caption": "lin_wanqing, portrait photo, 正面站立，宴会厅，酒红长袖晚礼服，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "15.webp",
+      "as": "lin_wanqing_13",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 720.8,
+      "caption": "lin_wanqing, portrait photo, 正面捧蔬菜碗，厨房，米白上衣浅米围裙深色长裤，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "lin_wanqing_14",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 642.8,
+      "caption": "lin_wanqing, portrait photo, 瑜伽树式，瑜伽教室，粉色长袖瑜伽服深灰瑜伽裤，全身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "lin_wanqing_15",
+      "size": [
+        1408,
+        1760
+      ],
+      "sharpness": 606.4,
+      "caption": "lin_wanqing, portrait photo, 行走回头，城市夜景街道，黑色长大衣酒红高领，全身",
+      "caption_source": "existing",
+      "reference_protected": false
     },
     {
       "file": "04.webp",
-      "as": "lin_wanqing_05",
+      "as": "lin_wanqing_16",
       "size": [
         1408,
         1760
       ],
       "sharpness": 443.1,
       "caption": "lin_wanqing, portrait photo, 回眸，海边黄昏，白长裙，全身",
-      "caption_source": "existing"
+      "caption_source": "existing",
+      "reference_protected": false
     }
   ],
   "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
   "caption_sources": {
+    "08.webp": "existing",
+    "10.webp": "existing",
+    "16.webp": "existing",
+    "13.webp": "existing",
+    "12.webp": "existing",
     "03.webp": "existing",
+    "07.webp": "existing",
+    "14.webp": "existing",
     "02.webp": "existing",
     "05.webp": "existing",
+    "11.webp": "existing",
     "01.webp": "existing",
+    "15.webp": "existing",
+    "09.webp": "existing",
+    "06.webp": "existing",
     "04.webp": "existing"
-  }
+  },
+  "references_selection": [
+    {
+      "file": "07.webp",
+      "score": 61.0,
+      "reasons": [
+        "脸部/半身近景(正面,半身)",
+        "清晰度百分位60",
+        "补角度:正面"
+      ]
+    },
+    {
+      "file": "03.webp",
+      "score": 48.3,
+      "reasons": [
+        "清晰度百分位66",
+        "全身构图降权",
+        "补角度:45度,侧脸"
+      ]
+    },
+    {
+      "file": "02.webp",
+      "score": 33.3,
+      "reasons": [
+        "脸部/半身近景(正面,半身)",
+        "清晰度百分位46"
+      ]
+    },
+    {
+      "file": "01.webp",
+      "score": 29.3,
+      "reasons": [
+        "脸部/半身近景(正面,半身)",
+        "清晰度百分位26"
+      ]
+    }
+  ],
+  "cleaned_stale": [
+    "dataset/10_lin_wanqing/lin_wanqing_01.jpg",
+    "dataset/10_lin_wanqing/lin_wanqing_01.txt",
+    "dataset/10_lin_wanqing/lin_wanqing_02.jpg",
+    "dataset/10_lin_wanqing/lin_wanqing_02.txt",
+    "dataset/10_lin_wanqing/lin_wanqing_03.jpg",
+    "dataset/10_lin_wanqing/lin_wanqing_03.txt",
+    "dataset/10_lin_wanqing/lin_wanqing_04.jpg",
+    "dataset/10_lin_wanqing/lin_wanqing_04.txt",
+    "dataset/10_lin_wanqing/lin_wanqing_05.jpg",
+    "dataset/10_lin_wanqing/lin_wanqing_05.txt",
+    "references/lin_wanqing_01.png",
+    "references/lin_wanqing_02.png",
+    "references/lin_wanqing_03.png",
+    "references/lin_wanqing_04.png"
+  ]
 }
