@@ -1,0 +1,35 @@
+{
+  "id": "su_qinghe",
+  "name": "苏青禾",
+  "display_name": "苏青禾",
+  "age": 24,
+  "nationality": "中国",
+  "role": "古风生成人物 / 日常生成人物",
+  "appearance": "AI生成虚构成年女性，清秀鹅蛋脸，杏眼，古妆腮红，深色长发挽古风发髻配白色小花簪与流苏，身材修长匀称，气质清雅",
+  "personality": "清雅温婉、带市集烟火气",
+  "outfit": "青瓷绿交领汉服长裙花卉刺绣",
+  "scene": "古代市集长街 / 江南古镇",
+  "scenes": [
+    "古代市集长街，青瓷绿交领汉服长裙，全身站立，晨光",
+    "江南雨巷，青色褙子撑油纸伞",
+    "竹林小径，浅青襦裙提竹篮"
+  ],
+  "trigger": "su_qinghe",
+  "status": "template",
+  "origin": "fictional",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；AI生成虚构成年女性，清秀鹅蛋脸，杏眼，古妆腮红，深色长发挽古风发髻配白色小花簪与流苏，身材修长匀称，气质清雅",
+  "default_outfit_zh": "青瓷绿交领汉服长裙花卉刺绣",
+  "default_scene_zh": "古代市集长街 / 江南古镇",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/su_qinghe_01.png"
+  ],
+  "dataset": "dataset/10_su_qinghe",
+  "lora_path": "",
+  "note": "只有 1 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
+  "authorized": true,
+  "lora_weight": 0.8
+}
