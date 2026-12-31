@@ -1,0 +1,14 @@
+{
+  "description": "ArtForge desktop shell (Tauri v2) loading the local PWA at http://127.0.0.1:8000",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  },
+  "name": "artforge-tauri",
+  "private": true,
+  "scripts": {
+    "build": "tauri build",
+    "dev": "tauri dev",
+    "tauri": "tauri"
+  },
+  "version": "0.1.0"
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "description": "Default capability for the main ArtForge window. The shell only displays the local PWA; no custom commands are exposed.",
+  "identifier": "default",
+  "permissions": [
+    "core:default"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:8000"
+    ]
+  },
+  "windows": [
+    "main"
+  ]
+}

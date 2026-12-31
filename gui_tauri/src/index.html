@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ArtForge</title>
+    <style>
+      body { font-family: system-ui, "Microsoft YaHei", sans-serif; margin: 3rem; line-height: 1.7; color: #222; }
+      code { background: #f0f0f0; padding: 0.1em 0.35em; border-radius: 4px; }
+      button { font-size: 1rem; padding: 0.45em 1.2em; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <h1>ArtForge</h1>
+    <p>这是 Tauri 壳的占位页。真正的界面是已有的本地 PWA：
+      <code>http://127.0.0.1:8000</code>，窗口配置（<code>tauri.conf.json</code>）
+      已直接加载该地址；若你看到本页，说明正在跳转，或 PWA 尚未启动。</p>
+    <p>请先在 ArtForge 根目录启动 PWA（<code>python pwa\start_pwa.py</code>
+      或双击 <code>pwa\start_pwa.bat</code>），确认浏览器能打开
+      <code>http://127.0.0.1:8000</code>，然后点下面的按钮重试。</p>
+    <p><button type="button" onclick="location.replace('http://127.0.0.1:8000/')">打开 ArtForge PWA</button></p>
+    <script>
+      // Placeholder only: hand over to the real PWA. If it is not running
+      // yet, the button above stays available for a manual retry after
+      // navigating back.
+      setTimeout(function () { location.replace("http://127.0.0.1:8000/"); }, 300);
+    </script>
+  </body>
+</html>
