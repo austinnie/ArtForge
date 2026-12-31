@@ -1,0 +1,36 @@
+{
+  "id": "camille_moreau",
+  "name": "卡米尔·莫罗",
+  "display_name": "卡米尔·莫罗",
+  "age": 31,
+  "nationality": "法国",
+  "role": "品牌设计师",
+  "appearance": "虚构成年女性，法国设计师气质，优雅时髦，艺术感强",
+  "personality": "审美敏锐、表达优雅、富有创造力，做事专注",
+  "outfit": "黑色连衣裙配丝巾",
+  "scene": "画廊 / 设计工作室",
+  "scenes": [
+    "画廊 / 设计工作室，黑色连衣裙配丝巾",
+    "巴黎咖啡馆露台，米色风衣黑裙"
+  ],
+  "trigger": "camille_moreau",
+  "status": "ready",
+  "origin": "fictional",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个人的真实样貌，不要美化、不要改变脸型；虚构成年女性，法国设计师气质，优雅时髦，艺术感强",
+  "default_outfit_zh": "黑色连衣裙配丝巾",
+  "default_scene_zh": "画廊 / 设计工作室",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/camille_moreau_01.png",
+    "references/camille_moreau_02.png",
+    "references/camille_moreau_03.png",
+    "references/camille_moreau_04.png"
+  ],
+  "dataset": "dataset/10_camille_moreau",
+  "lora_path": "",
+  "authorized": true,
+  "lora_weight": 0.8
+}
