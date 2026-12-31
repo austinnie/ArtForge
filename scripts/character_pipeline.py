@@ -17,7 +17,7 @@ scripts/portrait_reference.py)+ kohya 格式 LoRA 数据集
   # 2) 检查人物包
   python scripts/character_pipeline.py check --name alice
 
-  # 3) 生成专属画像(无 LoRA 时走参考图锁脸;--dry-run 只打印不生图)
+  # 3) 生成专属画像(无 LoRA 时走参考图锁脸)
   python scripts/character_pipeline.py generate --name alice \
       --scene "海边长椅,黄昏" --outfit "浅色针织衫配长裙" --pose "侧身转头看镜头"
 
@@ -33,9 +33,18 @@ scripts/portrait_reference.py)+ kohya 格式 LoRA 数据集
     training/                 kohya 配置 + Colab notebook + 数据集 zip(可选)
     lora/                     训练好的权重(可选)
   character.json 仅为旧脚本兼容副本,与 profile.json 同步写入。
+
+自动标注:prepare 默认逐图识别视角/姿态/场景/服装/表情/构图,
+补全 input/captions.json 缺失条目(已有条目不覆盖),并用于
+dataset caption 与参考图选择。优先 Agnes 视觉模型
+(agnes-2.5-flash,api_engines.agnes.image_to_text);无 key/失败时
+回退文件名+画面比例兜底并明确打印来源,不假装识别。
+可用 --no-auto-caption 关闭,环境变量 CHARACTER_CAPTION_PROVIDER
+可选 agnes|filename|none。
 """
 import argparse
 import hashlib
+import os
 import json
 import re
 import shutil
@@ -102,11 +111,171 @@ def framing_caption(w: int, h: int) -> str:
 
 
 def load_sidecar_captions(input_dir: Path) -> dict:
-    """可选 captions.json: {"文件名": "服装/场景/姿势描述"},由用户提供。"""
+    """captions.json: {"文件名": "视角/姿态/场景/服装/表情/构图描述"}。
+
+    用户手写条目优先;prepare 自动标注只补缺失条目,不覆盖已有。
+    值若为 dict(结构化标注),拼成中文描述串。"""
     p = input_dir / "captions.json"
-    if p.exists():
-        return json.loads(p.read_text(encoding="utf-8"))
-    return {}
+    if not p.exists():
+        return {}
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"警告:captions.json 解析失败({e}),按无标注处理,不覆盖原文件")
+        return {}
+    out = {}
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            if isinstance(v, dict):
+                v = "，".join(str(v[f]) for f in
+                               ("view", "pose", "scene", "outfit",
+                                "expression", "framing") if v.get(f))
+            if str(v).strip():
+                out[str(k)] = str(v).strip()
+    return out
+
+
+# ---------------------------------------------------------------- 自动标注
+CAPTION_FIELDS = ("view", "pose", "scene", "outfit", "expression", "framing")
+CAPTION_PROMPT = (
+    "你是人物照片标注员。只看图客观描述,不要猜测身份、姓名、年龄。"
+    "严格只输出一个 JSON 对象,不要解释、不要 markdown 代码块,字段:"
+    '{"view":"视角:正面/侧面/45度侧脸/背面回眸/背面 之一",'
+    '"pose":"姿态:如站立/坐姿/行走/骑行/倚靠/手持物品",'
+    '"scene":"场景:如咖啡馆/办公室/海边/街道/室内",'
+    '"outfit":"服装:颜色+款式,如浅色针织衫配长裙",'
+    '"expression":"表情:如微笑看镜头/平静/大笑",'
+    '"framing":"构图:特写/半身/全身 之一"}。'
+    "看不清的字段填空字符串。全部用简体中文,每字段不超过12字。"
+)
+
+_FILENAME_HINTS = [
+    (("front", "正面"), "正面"), (("side", "profile", "侧"), "侧面"),
+    (("back", "背面", "回眸"), "背面回眸"), (("office", "办公室"), "办公室"),
+    (("cafe", "coffee", "咖啡"), "咖啡馆"), (("beach", "sea", "海边"), "海边"),
+    (("bench", "长椅"), "长椅"), (("bike", "cycling", "骑"), "骑行"),
+    (("sit", "sitting", "坐"), "坐姿"), (("stand", "standing", "站"), "站立"),
+    (("walk", "walking", "走"), "行走"), (("full", "全身"), "全身"),
+    (("half", "半身"), "半身"), (("close", "特写"), "特写"),
+]
+
+
+def filename_caption(path: Path, w: int, h: int) -> str:
+    """兜底标注:只用文件名关键词+画面比例,不假装看图识别。"""
+    stem = path.stem.lower()
+    hits = []
+    for keys, label in _FILENAME_HINTS:
+        if any(k in stem for k in keys) and label not in hits:
+            hits.append(label)
+    ratio = w / h if h else 1
+    hits.append("竖幅肖像" if ratio < 0.75 else
+                "横幅场景照" if ratio > 1.33 else "肖像照")
+    return "，".join(hits)
+
+
+def _parse_caption_reply(text: str) -> str:
+    """解析视觉模型回复:优先 JSON 字段拼接,失败则清洗纯文本。"""
+    text = (text or "").strip()
+    m = re.search(r"\{.*\}", text, re.S)
+    if m:
+        try:
+            obj = json.loads(m.group(0))
+            parts = [str(obj[f]).strip() for f in CAPTION_FIELDS
+                     if str(obj.get(f) or "").strip()]
+            if parts:
+                return "，".join(parts)[:120]
+        except Exception:
+            pass
+    clean = re.sub(r"[`#*\n\r]+", " ", text).strip(" ，,。")
+    return clean[:120]
+
+
+class AgnesCaptionProvider:
+    """Agnes 视觉标注:agnes-2.5-flash image_to_text(多模态)。
+
+    key/base_url/model 全部走 config.settings(.env),不打印 key。"""
+    name = "agnes"
+
+    def __init__(self):
+        sys.path.insert(0, str(ROOT))
+        from config.settings import settings
+        if not settings.agnes_api_key:
+            raise RuntimeError("未配置 AGNES_API_KEY")
+        from api_engines.agnes import AgnesEngine
+        self.engine = AgnesEngine(
+            api_key=settings.agnes_api_key,
+            base_url=settings.agnes_base_url,
+            vision_model=settings.agnes_vision_model)
+        self.model = settings.agnes_vision_model
+
+    def caption(self, path: Path) -> str:
+        from PIL import Image
+        img = Image.open(path).convert("RGB")
+        img.thumbnail((1024, 1024))  # 缩小上传,识别视角/姿态足够
+        reply = self.engine.image_to_text(img, prompt=CAPTION_PROMPT)
+        result = _parse_caption_reply(reply)
+        if not result:
+            raise RuntimeError("视觉模型返回为空")
+        return result
+
+
+def make_caption_provider():
+    """可插拔 provider:环境变量 CHARACTER_CAPTION_PROVIDER。
+
+    agnes(默认)|filename(只兜底)|none(关闭)。返回 (provider|None, 说明)。"""
+    kind = os.environ.get("CHARACTER_CAPTION_PROVIDER", "agnes").strip().lower()
+    if kind in ("none", "off", "filename"):
+        return None, kind
+    try:
+        provider = AgnesCaptionProvider()
+        return provider, f"agnes/{provider.model}"
+    except Exception as e:
+        print(f"警告:Agnes 视觉标注不可用({e}),回退文件名兜底标注")
+        return None, "filename(agnes不可用)"
+
+
+def auto_caption_missing(input_dir: Path, kept: list, sidecar: dict,
+                         enabled: bool) -> dict:
+    """为 kept 中缺标注的图逐图自动标注,写回 input/captions.json。
+
+    已有条目不覆盖;单图失败跳过并警告(用文件名兜底),不中断建包。
+    返回 {文件名: 来源} 供质量报告记录。"""
+    sources = {c["path"].name: "existing" for c in kept
+               if sidecar.get(c["path"].name)}
+    missing = [c for c in kept if not sidecar.get(c["path"].name)]
+    if not missing:
+        return sources
+    if not enabled:
+        print(f"自动标注已关闭:{len(missing)} 张图无 caption"
+              "(dataset 只写构图比例描述)")
+        return sources
+    provider, label = make_caption_provider()
+    print(f"自动标注 {len(missing)} 张图(provider={label})...")
+    for c in missing:
+        name = c["path"].name
+        if provider is None:
+            sidecar[name] = filename_caption(c["path"], c["w"], c["h"])
+            sources[name] = "filename"
+            print(f"  {name}: {sidecar[name]}(文件名兜底,非视觉识别)")
+            continue
+        try:
+            sidecar[name] = provider.caption(c["path"])
+            sources[name] = label
+            print(f"  {name}: {sidecar[name]}")
+        except Exception as e:
+            sidecar[name] = filename_caption(c["path"], c["w"], c["h"])
+            sources[name] = "filename"
+            print(f"  警告:{name} 视觉识别失败({e}),"
+                  f"用文件名兜底: {sidecar[name]}")
+    try:
+        (input_dir / "captions.json").write_text(
+            json.dumps(sidecar, ensure_ascii=False, indent=2, sort_keys=True),
+            encoding="utf-8")
+        print(f"captions.json 已更新: {input_dir / 'captions.json'}"
+              f"({len(sidecar)} 条,已有条目未覆盖)")
+    except Exception as e:
+        print(f"警告:captions.json 写回失败({e}),标注仍用于本次 dataset")
+    return sources
 
 
 def image_files(directory: Path) -> list:
@@ -233,6 +402,10 @@ def cmd_prepare(args) -> int:
         print(f"警告:可用照片只有 {len(kept)} 张(建议 {MIN_IMAGES}-{MAX_IMAGES} 张,"
               "多角度/多服装/多场景)。仍继续建包,锁脸效果可能不稳。")
 
+    caption_sources = auto_caption_missing(
+        input_dir, kept, sidecar, getattr(args, "auto_caption", True))
+    report["caption_sources"] = caption_sources
+
     refs_dir = out / "references"
     dataset_dir = out / "dataset" / f"{args.repeat}_{name}"
     for d in (refs_dir, dataset_dir, out / "training", out / "lora"):
@@ -258,7 +431,8 @@ def cmd_prepare(args) -> int:
         (dataset_dir / f"{stem}.txt").write_text(caption, encoding="utf-8")
         report["kept"].append({"file": c["path"].name, "as": stem,
                                "size": [c["w"], c["h"]],
-                               "sharpness": c["sharpness"], "caption": caption})
+                               "sharpness": c["sharpness"], "caption": caption,
+                               "caption_source": caption_sources.get(c["path"].name, "")})
 
     # 合并已有模板 profile(名字/职业/外貌等)。照片足够才转 ready;
     # 少于 MIN_IMAGES(如模板只有 2 张)保持 template 并警告,
@@ -313,7 +487,7 @@ def cmd_prepare(args) -> int:
         if new_status == "template" else ""))
     print(f"  下一步: python scripts/character_pipeline.py check --name {name}")
     print(f"  生成:   python scripts/character_pipeline.py generate --name {name} "
-          f"--scene \"咖啡馆\" --dry-run")
+          f"--scene \"咖啡馆\"")
     return 0
 
 
@@ -588,6 +762,10 @@ def main() -> int:
                    default=None, help="省略=保留已有 profile 设置")
     p.add_argument("--references", type=int, default=4, help="锁脸参考图张数")
     p.add_argument("--repeat", type=int, default=DEFAULT_REPEAT, help="kohya 每图重复次数")
+    p.add_argument("--auto-caption", action=argparse.BooleanOptionalAction,
+                   default=True,
+                   help="自动识别视角/姿态/场景/服装/表情/构图补全 captions.json"
+                        "(默认开,--no-auto-caption 关闭;已有条目不覆盖)")
     p.add_argument("--force", action="store_true")
     p.add_argument("--i-have-authorization", action="store_true",
                    help="确认本人或已获书面授权")
