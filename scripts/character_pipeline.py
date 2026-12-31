@@ -261,7 +261,12 @@ def build_prompt(cfg: dict, scene: str, outfit: str, pose: str) -> str:
                 raise SystemExit(f"拒绝性化/人体艺术生成: 命中「{term}」")
     glasses = {"always": "戴细框眼镜", "never": "无眼镜",
                "as_reference": "眼镜与参考图一致"}.get(cfg["glasses"], "无眼镜")
-    parts = [cfg["default_view_zh"], cfg["identity_zh"], glasses,
+    # 多张参考图曾被 Agnes 理解成多人克隆:prompt 必须双语强约束单人
+    single = ("exactly one person, solo portrait, only one woman in the frame, "
+              "no clones, no twins, no duplicate person, no second person, "
+              "no group photo, no collage, no split screen. "
+              "画面中只能有一位女性,单人肖像,禁止克隆、双胞胎、重复人物、合影和拼图")
+    parts = [single, cfg["default_view_zh"], cfg["identity_zh"], glasses,
              f"穿{outfit or cfg['default_outfit_zh']}",
              scene or cfg["default_scene_zh"]]
     if pose:
@@ -271,10 +276,74 @@ def build_prompt(cfg: dict, scene: str, outfit: str, pose: str) -> str:
     return "。".join(p.strip("。") for p in parts if p) + "。"
 
 
+# pose 关键词 -> caption 中应命中的词(用于选最匹配的单张参考图)
+POSE_KEYWORDS = [
+    (("正面", "front"), ("正面", "看镜头")),
+    (("侧身", "转头", "回头", "side", "turn"), ("侧身", "转头", "回头", "侧脸")),
+    (("侧脸", "45度", "45 度", "profile"), ("侧脸", "45度", "侧身")),
+    (("全身", "full"), ("全身",)),
+    (("半身", "half"), ("半身",)),
+    (("坐", "长椅", "bench"), ("坐", "长椅")),
+]
+
+
+def reference_captions(out: Path, cfg: dict) -> dict:
+    """stem -> caption。优先 quality_report,其次 dataset 同名 txt。
+
+    注意 references 按清晰度排序命名,_01 不一定是正面图,
+    选图必须看 caption,不能按编号猜。"""
+    caps = {}
+    report = out / "quality_report.json"
+    if report.exists():
+        try:
+            for item in json.loads(report.read_text(encoding="utf-8")).get("kept", []):
+                if item.get("as") and item.get("caption"):
+                    caps[item["as"]] = item["caption"]
+        except Exception:
+            pass
+    ds = out / cfg.get("dataset", "")
+    if ds.is_dir():
+        for txt in ds.glob("*.txt"):
+            caps.setdefault(txt.stem, txt.read_text(encoding="utf-8", errors="ignore"))
+    return caps
+
+
+def select_references(out: Path, cfg: dict, pose: str, scene: str,
+                      outfit: str, count: int) -> list:
+    """generate 只传 1 张(最多 2 张)最匹配参考图。
+
+    实测:一次传 4 张 references,Agnes 会生成 3 个克隆人物并排,
+    违反单人要求。人物包里仍保存全部参考图,这里只做选图。"""
+    count = max(1, min(2, count))
+    refs = [out / rel for rel in cfg["references"]]
+    if len(refs) <= count:
+        return refs
+    caps = reference_captions(out, cfg)
+    query = f"{pose} {scene} {outfit}".lower()
+
+    def score(idx_ref) -> tuple:
+        idx, ref = idx_ref
+        cap = caps.get(ref.stem, "").lower()
+        s = 0
+        for triggers, hits in POSE_KEYWORDS:
+            if any(t in query for t in triggers):
+                s += 5 * sum(1 for h in hits if h in cap)
+        # 场景/服装词直接命中 caption 也加分
+        for text in (scene, outfit):
+            for token in re.split(r"[,，、\s]+", text or ""):
+                if len(token) >= 2 and token.lower() in cap:
+                    s += 2
+        return (s, -idx)  # 同分保持原顺序
+
+    ranked = sorted(enumerate(refs), key=score, reverse=True)
+    return [ref for _, ref in ranked[:count]]
+
+
 def cmd_generate(args) -> int:
     out, cfg = load_character(args.name)
     prompt = build_prompt(cfg, args.scene, args.outfit, args.pose)
-    refs = [out / rel for rel in cfg["references"]]
+    refs = select_references(out, cfg, args.pose, args.scene, args.outfit,
+                             getattr(args, "refs", 1))
     print("prompt:", prompt)
     print("references:", [str(p) for p in refs])
     print("strength:", args.strength,
@@ -404,6 +473,8 @@ def main() -> int:
     p.add_argument("--outfit", default="")
     p.add_argument("--pose", default="")
     p.add_argument("--strength", type=float, default=0.55)
+    p.add_argument("--refs", type=int, choices=[1, 2], default=1,
+                   help="传给生图模型的参考图张数,默认1,最多2;多张易生成克隆人物")
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_generate)
 
