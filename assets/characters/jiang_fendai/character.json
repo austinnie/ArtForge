@@ -1,0 +1,35 @@
+{
+  "id": "jiang_fendai",
+  "name": "姜粉黛",
+  "display_name": "姜粉黛",
+  "age": 25,
+  "nationality": "中国",
+  "role": "古风生成人物 / 日常生成人物",
+  "appearance": "AI生成虚构成年女性，柔美鹅蛋脸，眉眼温润，古妆腮红，深色长发半挽配粉色小花簪与垂顺长发，身材修长匀称，气质柔婉",
+  "personality": "柔婉端庄、温润亲和",
+  "outfit": "浅粉米白层叠汉服长裙花卉刺绣",
+  "scene": "古代长街店铺前 / 江南古镇",
+  "scenes": [
+    "古代长街，浅粉米白层叠汉服长裙，全身站立，暖日光",
+    "桃花树下，粉色襦裙，春日柔光",
+    "古镇河桥，藕粉马面裙提灯笼"
+  ],
+  "trigger": "jiang_fendai",
+  "status": "template",
+  "origin": "fictional",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；AI生成虚构成年女性，柔美鹅蛋脸，眉眼温润，古妆腮红，深色长发半挽配粉色小花簪与垂顺长发，身材修长匀称，气质柔婉",
+  "default_outfit_zh": "浅粉米白层叠汉服长裙花卉刺绣",
+  "default_scene_zh": "古代长街店铺前 / 江南古镇",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/jiang_fendai_01.png"
+  ],
+  "dataset": "dataset/10_jiang_fendai",
+  "lora_path": "",
+  "note": "只有 1 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
+  "authorized": true,
+  "lora_weight": 0.8
+}

@@ -1,0 +1,36 @@
+{
+  "name": "jiang_fendai",
+  "trigger": "jiang_fendai",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\jiang_fendai\\input",
+  "kept": [
+    {
+      "file": "01.webp",
+      "as": "jiang_fendai_01",
+      "size": [
+        1008,
+        2240
+      ],
+      "sharpness": 541.1,
+      "caption": "jiang_fendai, vertical portrait photo, jiang_fendai, 浅粉米白层叠汉服长裙花卉刺绣, 古代长街店铺前 / 江南古镇, 全身站立",
+      "caption_source": "existing",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "01.webp": "existing"
+  },
+  "references_selection": [
+    {
+      "file": "01.webp",
+      "score": -15.0,
+      "reasons": [
+        "清晰度百分位0",
+        "全身构图降权"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}
