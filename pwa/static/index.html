@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit29">
+<meta name="artforge-build" content="20261231-submit30">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit29</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit30</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit29</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit30</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -392,13 +392,14 @@
     </div>
   </div>
   
-  <div class="field"><label>引擎</label>
+  <div class="field"><label>文生图引擎</label>
 	<select id="engine">
 	  <option value="agnes">Agnes AI（推荐）</option>
 	  <option value="pollinations">Pollinations（免费但易限额）</option>
 	  <option value="bigmodel">BigModel 智谱 CogView 免费生图</option>
 	  <option value="cloudflare">Cloudflare Workers AI FLUX 免费生图</option>
 	</select>
+    <div id="engineHint" style="color:#888;font-size:12px">无参考图=文生图,可选 API;选了参考图=图生图,固定 Agnes。</div>
   </div>
   <div class="field"><label>画幅</label>
     <select id="composition">
@@ -441,6 +442,7 @@
 
 <!-- ============ 页 2：鉴赏 ============ -->
 <div class="page" id="page-curate">
+  <div style="color:#888;font-size:13px;margin-bottom:10px">鉴赏是视觉理解+文本生成,固定 Agnes,不选生图引擎。</div>
   <div class="field">
     <label>图片目录（相对项目根）</label>
     <select id="curateDir"></select>
@@ -489,13 +491,14 @@
 <div class="page" id="page-pipeline">
   <div class="field"><label>主题分类</label><select id="pipeCat"></select></div>
   <div class="field"><label>预设（留空则随机）</label><select id="pipePreset"><option value="">随机</option></select></div>
-  <div class="field"><label>引擎</label>
+  <div class="field"><label>出图引擎（文生图）</label>
 	<select id="pipeEngine">
 	  <option value="agnes">Agnes AI（推荐）</option>
-	  <option value="pollinations">Pollinations</option>
+	  <option value="pollinations">Pollinations（免费但易限额）</option>
 	  <option value="bigmodel">BigModel 智谱 CogView 免费生图</option>
 	  <option value="cloudflare">Cloudflare Workers AI FLUX 免费生图</option>
 	</select>
+    <div style="color:#888;font-size:12px">只控制文生图出图;流水线鉴赏步骤固定 Agnes(视觉+文本)。</div>
   </div>
   <div class="field"><label>画幅</label>
     <select id="pipeComp">
@@ -531,11 +534,11 @@
 <!-- ============ 页 5：浮世绘 ============ -->
 <div class="page" id="page-ukiyoe">
   <div class="field"><label>图片目录</label><select id="ukDir"></select></div>
-  <div class="field"><label>引擎</label>
-    <select id="ukEngine">
-      <option value="pollinations">Pollinations</option>
-      <option value="agnes">Agnes AI</option>
+  <div class="field"><label>引擎（图生图固定）</label>
+    <select id="ukEngine" disabled>
+      <option value="agnes" selected>Agnes AI（图生图固定）</option>
     </select>
+    <div style="color:#888;font-size:12px">浮世绘是图生图转换,固定 Agnes,不选其他 API。</div>
   </div>
   <div class="field"><label>强度（0-1，越大越浮世绘）</label>
     <input type="number" id="ukStrength" value="0.75" step="0.05" min="0.1" max="1">
@@ -597,6 +600,15 @@
   <label>character / mode(无原图时可选)</label>
   <div style="display:flex;gap:6px"><input type="text" id="skillCharacter" placeholder="character 如 heroine" style="flex:1"><input type="text" id="skillMode" placeholder="mode 如 daily" style="flex:1"></div>
   <div id="skillSourceHint" class="ref-hint"></div>
+  <div class="field"><label>文生图引擎</label>
+    <select id="skillEngine" style="width:100%">
+      <option value="agnes">Agnes AI（推荐）</option>
+      <option value="pollinations">Pollinations（免费但易限额）</option>
+      <option value="bigmodel">BigModel 智谱 CogView 免费生图</option>
+      <option value="cloudflare">Cloudflare Workers AI FLUX 免费生图</option>
+    </select>
+    <div id="skillEngineHint" style="color:#888;font-size:12px">云端技能无输入图=文生图可选 API;带输入图=图生图固定 Agnes;本地技能不走生图引擎。</div>
+  </div>
   <input id="skillPrompt" placeholder="提示词(可选,留空用技能默认)" style="width:100%">
   <textarea id="skillParams" rows="3" style="width:100%" placeholder='参数 JSON,如 {"strength":0.6}'></textarea>
   <button id="skillRunBtn" onclick="runSkill()" style="width:100%;padding:10px">🚀 运行</button>
@@ -610,6 +622,15 @@
     <select id="hCharacter" onchange="updateHeroineOutDir()">
       <option value="heroine">女主 (heroine)</option>
     </select></div>
+  <div class="field"><label>文生图引擎</label>
+    <select id="hEngine">
+      <option value="agnes">Agnes AI（推荐）</option>
+      <option value="pollinations">Pollinations（免费但易限额）</option>
+      <option value="bigmodel">BigModel 智谱 CogView 免费生图</option>
+      <option value="cloudflare">Cloudflare Workers AI FLUX 免费生图</option>
+    </select>
+    <div id="hEngineHint" style="color:#888;font-size:12px">有人物=参考图锁脸图生图,固定 Agnes;人物选 none 时才是文生图,可选 API。</div>
+  </div>
   <div class="field"><label>模式 mode</label>
     <select id="hMode" onchange="updateHeroineOutDir()">
       <option value="daily">daily 生活日常</option>
@@ -665,7 +686,7 @@
 <!-- ============ 页：漫画 ============ -->
 <div class="page" id="page-manga">
   <h3>📖 漫画生成</h3>
-  <div style="color:#888;font-size:13px;margin-bottom:10px">编剧续写 → 人物锁脸出图 → 本地对白气泡 → 排版拼图。主题留空则按上一话钩子续写。</div>
+  <div style="color:#888;font-size:13px;margin-bottom:10px">编剧续写 → 人物锁脸出图 → 本地对白气泡 → 排版拼图。主题留空则按上一话钩子续写。编剧与锁脸图生图固定 Agnes。</div>
   <div class="field"><label>主角人物</label>
     <select id="mCharacter"><option value="heroine">女主 (heroine)</option></select></div>
   <div class="field"><label>第二人物</label>
@@ -689,7 +710,7 @@
 <!-- ============ 页：视频 ============ -->
 <div class="page" id="page-video">
   <h3>🎬 视频生成</h3>
-  <div style="color:#888;font-size:13px;margin-bottom:10px">Agnes 文生视频 / 参考图图生视频。选主角+第二人物即双人视频（每人 1 张参考锁脸）;未上传参考图时用人物包参考图。多段自动合并。生成较慢,请保持页面打开看进度。</div>
+  <div style="color:#888;font-size:13px;margin-bottom:10px">视频段走 Agent 多方案路由。选主角+第二人物即双人视频（每人 1 张参考锁脸）;未上传参考图时用人物包参考图。分镜文本与身份关键帧固定 Agnes。多段自动合并。生成较慢,请保持页面打开看进度。</div>
   <div class="field"><label>主角（可选）</label>
     <select id="vCharacter"><option value="none">无（纯文生/图生视频）</option></select></div>
   <div class="field"><label>第二人物（可选,选了即双人）</label>
@@ -704,6 +725,15 @@
       <option value="replicate">只用 Replicate（付费,需 Key）</option>
       <option value="ffmpeg">只用 ffmpeg 免费动态图片视频（Ken Burns 推拉摇移）</option>
     </select></div>
+  <div class="field"><label>关键帧文生图引擎</label>
+    <select id="vKeyframeEngine">
+      <option value="agnes">Agnes AI（推荐）</option>
+      <option value="pollinations">Pollinations（免费但易限额）</option>
+      <option value="bigmodel">BigModel 智谱 CogView 免费生图</option>
+      <option value="cloudflare">Cloudflare Workers AI FLUX 免费生图</option>
+    </select>
+    <div id="vKeyframeEngineHint" style="color:#888;font-size:12px">无人物无参考图时关键帧是文生图,可选 API;有人物/参考图时身份关键帧是图生图,固定 Agnes。分镜文本固定 Agnes。</div>
+  </div>
   <div class="field"><label>Agent 路由策略</label>
     <select id="vStrategy">
       <option value="free_first">免费优先（BigModel 免费 → Agnes → Magic Hour → 付费 → ffmpeg）</option>
@@ -768,6 +798,7 @@
 
 <!-- ============ 页：女主养成游戏 ============ -->
 <div class="page" id="page-game">
+  <div style="color:#888;font-size:13px;margin-bottom:10px">养成生成是女主参考图锁脸图生图,固定 Agnes。</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
     <span>等级 <b id="gLv">1</b></span><span>经验 <b id="gExp">0</b></span>
     <span>好感❤️ <b id="gLove">0</b></span><span>魅力✨ <b id="gCharm">0</b></span>
@@ -830,6 +861,66 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 
+// 引擎规则:文生图可选 API,图生图固定 Agnes。锁定下拉时记住原选择,解锁恢复。
+function lockEngineSelect(sel, hintEl, locked, lockedText, unlockedText) {
+  if (!sel) return;
+  if (locked) {
+    if (!sel.disabled) sel.dataset.prevEngine = sel.value;
+    sel.value = 'agnes'; sel.disabled = true;
+    if (hintEl) hintEl.textContent = lockedText;
+  } else {
+    const was = sel.disabled;
+    sel.disabled = false;
+    if (was && sel.dataset.prevEngine) sel.value = sel.dataset.prevEngine;
+    if (hintEl) hintEl.textContent = unlockedText;
+  }
+}
+function updateGenerateEngineState() {
+  const batch = $('#batchMode') && $('#batchMode').checked;
+  const hasRef = !batch && !!(
+    (document.getElementById('refImage').files || [])[0] ||
+    document.getElementById('refSourceRel').value.trim() ||
+    document.getElementById('refSourcePath').value.trim());
+  lockEngineSelect($('#engine'), $('#engineHint'), hasRef,
+    '已选参考图=图生图,引擎固定 Agnes(参考图保留)。',
+    batch ? '批量模式是文生图,可选 API。'
+          : '无参考图=文生图,可选 API;选了参考图=图生图,固定 Agnes。');
+}
+function updateHeroineEngineState() {
+  const none = ($('#hCharacter') || {}).value === 'none';
+  lockEngineSelect($('#hEngine'), $('#hEngineHint'), !none,
+    '有人物=参考图锁脸图生图,引擎固定 Agnes。',
+    '人物 none=无参考文生图,可选 API。');
+}
+function updateVideoKeyframeEngineState() {
+  const hasRef = ($('#vCharacter') || {}).value !== 'none' ||
+    ($('#vCharacter2') || {}).value !== 'none' ||
+    !!((($('#vRefImage') || {}).files || [])[0]) ||
+    !!((($('#vRefImage2') || {}).files || [])[0]);
+  lockEngineSelect($('#vKeyframeEngine'), $('#vKeyframeEngineHint'), hasRef,
+    '有人物/参考图=身份关键帧图生图,固定 Agnes。分镜文本固定 Agnes。',
+    '无人物无参考图=文生关键帧,可选 API。分镜文本固定 Agnes。');
+}
+let ALL_CLOUD_SKILLS = [];
+function updateSkillEngineState() {
+  const sel = $('#skillEngine'), hint = $('#skillEngineHint');
+  if (!sel) return;
+  const skill = ($('#skillSelect') || {}).value || '';
+  const isCloud = ALL_CLOUD_SKILLS.includes(skill);
+  const hasInput = !!((($('#skillImage') || {}).files || [])[0]) ||
+    !!document.getElementById('skillSourceRel').value.trim() ||
+    !!document.getElementById('skillSourcePath').value.trim();
+  if (!isCloud) {
+    if (!sel.disabled) sel.dataset.prevEngine = sel.value;
+    sel.disabled = true;
+    if (hint) hint.textContent = '本地技能不走生图引擎,引擎选择不生效。';
+  } else {
+    lockEngineSelect(sel, hint, hasInput,
+      '已选输入图=图生图,引擎固定 Agnes。',
+      '云端技能无输入图=文生图,可选 API;带输入图固定 Agnes。');
+  }
+}
+
 
 // ============================================================
 // 移动端隐藏配置 Tab（避免误截图泄露）
@@ -846,7 +937,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit29';
+const BUILD_ID = '20261231-submit30';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -1291,6 +1382,7 @@ $('#batchMode').onchange = (e) => {
   $('#refStrengthField').style.display = on ? 'none' : '';
   $('#batchPresetMode').style.display = on ? '' : 'none';
 
+  updateGenerateEngineState();
   // 更新按钮文案
   const btn = $('#genBtn');
   if (on) {
@@ -1307,6 +1399,12 @@ $('#batchMode').onchange = (e) => {
 };
 
 $('#batchCategory').onchange = updateBatchPresetList;
+['refSourceRel','refSourcePath'].forEach(id =>
+  document.getElementById(id).addEventListener('input', updateGenerateEngineState));
+updateGenerateEngineState();
+updateHeroineEngineState();
+updateVideoKeyframeEngineState();
+updateSkillEngineState();
 
 $('#genBtn').onclick = async () => {
   // 批量模式分发
@@ -1405,6 +1503,7 @@ function showGenResult(tid, meta) {
       <div><b>主题</b>：${escapeHtml(meta.theme || '通用')}</div>
       <div><b>预设</b>：${escapeHtml(meta.preset)}</div>
       <div><b>尺寸</b>：${meta.width} × ${meta.height}</div>
+      ${meta.engine ? `<div><b>实际引擎</b>：${escapeHtml(meta.engine)}${meta.engine_requested && meta.engine_requested !== meta.engine ? '（所选 ' + escapeHtml(meta.engine_requested) + '）' : ''}</div>` : ''}
       ${meta.inscription ? `<div><b>题词</b>：${escapeHtml(meta.inscription)}</div>` : ''}
       ${meta.output_dir ? `<div class="result-path"><b>输出目录</b>：${escapeHtml(meta.output_dir)}</div>` : ''}
       ${meta.source_path ? `<div class="result-path"><b>原图</b>：${escapeHtml(meta.source_path)}</div>` : ''}
@@ -1629,6 +1728,8 @@ function showPipelineResult(tid, res) { res=res||{};
   $('#pipeResult').innerHTML = `
     <div class="card">
       <div><b>生成图片</b>：${res.count} 张</div>
+      ${res.engine ? `<div><b>出图引擎（文生图）</b>：${escapeHtml(res.engine)}${res.curate_engine ? ' · 鉴赏引擎：' + escapeHtml(res.curate_engine) : ''}</div>` : ''}
+      ${(res.warnings && res.warnings.length) ? `<div class="result-path">⚠️ ${escapeHtml(res.warnings.join('；'))}</div>` : ''}
       <div class="result-path"><b>图片目录</b>：${escapeHtml(res.image_dir)}</div>
     </div>
     <div class="download-group">${links.join('')}</div>`;
@@ -1697,6 +1798,8 @@ function showUkiyoeResult(tid, res) { res=res||{}; res.images=res.images||[];
   $('#ukResult').innerHTML = `
     <div class="card">
       <div><b>成功</b>：${res.count} / ${res.total} 张</div>
+      ${res.engine ? `<div><b>实际引擎</b>：${escapeHtml(res.engine)}（图生图固定）</div>` : ''}
+      ${(res.warnings && res.warnings.length) ? `<div class="result-path">⚠️ ${escapeHtml(res.warnings.join('；'))}</div>` : ''}
       <div class="result-path"><b>输出目录</b>：${escapeHtml(res.output_dir)}</div>
     </div>
     <div class="img-grid">${imgs}</div>`;
@@ -1849,6 +1952,7 @@ function showBatchResult(taskId, res) { res=res||{}; res.images=res.images||[];
   $('#genPreview').innerHTML = `
     <div class="card">
       <div><b>生成</b>：${res.count} / ${res.total} 张</div>
+      ${res.engine ? `<div><b>文生图引擎</b>：${escapeHtml(res.engine)}</div>` : ''}
       <div class="result-path"><b>目录</b>：${escapeHtml(res.output_dir)}</div>
       ${errs}
     </div>
@@ -2063,9 +2167,11 @@ async function loadCharacters() {
     const vSel2 = $('#vCharacter2');
     if (vSel2) { const v=vSel2.value||'none'; vSel2.innerHTML='<option value="none">无（单人视频）</option>'+opts; if ([...vSel2.options].some(o=>o.value===v)) vSel2.value=v; }
     updateHeroineOutDir(); updateMangaOutDir(); updateVideoOutDir();
+    updateVideoKeyframeEngineState();
   } catch (e) { if(!e.__auth_failed) $('#hMsg').textContent='人物列表加载失败(保留默认 heroine): '+e.message; }
 }
 function updateHeroineOutDir() {
+  updateHeroineEngineState();
   const name = $('#hCharacter').value, mode = $('#hMode').value;
   const c = HEROINE_CHARACTERS.find(x => x.name === name);
   const dir = c && c.output_dirs && c.output_dirs[mode];
@@ -2083,6 +2189,7 @@ async function runHeroine() {
         count: parseInt($('#hCount').value) || 4, template: $('#hTemplate').value,
         strength: parseFloat($('#hStrength').value) || 0.6,
         scene: [$('#hScene').value,$('#hView').value].filter(Boolean).join(','), outfit: $('#hOutfit').value || ({睡衣:'真丝吊带睡裙,居家卧室氛围',泳衣:'黑色连体泳衣,海边泳池场景,全身构图',居家:'针织家居服,温馨客厅',礼服:'黑色晚礼服,优雅晚宴场景'}[$('#hOutfitGroup').value]||''),
+        engine: ($('#hEngine') || {}).value || 'agnes',
       }, '提交女主任务');
     const task_id = submit.task_id;
     if (submit.output_dir) $('#hOutDir').textContent = submit.output_dir;
@@ -2114,6 +2221,8 @@ async function runHeroine() {
       }
       msg.textContent = '完成 ' + okCount + '/' + images.length + ' 张'
         + ' · ' + (res.character || '') + '/' + (res.mode || '')
+        + (res.engine ? ' · 实际引擎:' + res.engine : '')
+        + ((res.warnings && res.warnings.length) ? ' · ⚠️' + res.warnings.join('；') : '')
         + (res.output_dir ? ' · ' + res.output_dir : '');
       if (res.output_dir) $('#hOutDir').textContent = res.output_dir;
       btn.disabled = false;
@@ -2175,6 +2284,7 @@ async function runManga() {
       const head = [res.title ? '《'+res.title+'》' : '', res.episode ? '第'+res.episode+'话' : '',
                     res.episode_title || '', res.theme ? '主题:'+res.theme : ''].filter(Boolean).join(' ');
       msg.textContent = '完成 ' + okCount + '/' + images.length + ' 张 ' + head
+        + (res.engine ? ' · 实际引擎:' + res.engine + '（固定）' : '')
         + (res.hook ? ' · 钩子:' + res.hook : '')
         + (res.output_dir ? ' · ' + res.output_dir : '');
       if (res.output_dir) $('#mOutDir').textContent = res.output_dir;
@@ -2195,6 +2305,8 @@ function updateVideoOutDir() {
 }
 document.addEventListener('change', (e) => {
   if (!e.target) return;
+  if (['vCharacter','vCharacter2','vRefImage','vRefImage2'].includes(e.target.id))
+    updateVideoKeyframeEngineState();
   if (e.target.id === 'vCharacter') updateVideoOutDir();
   if (e.target.id === 'vRefImage' || e.target.id === 'vRefImage2') {
     const second = e.target.id === 'vRefImage2';
@@ -2375,6 +2487,7 @@ function renderAgentPlan(plan, decisions) {
 }
 async function submitVideoBody(body) {
   body.engine = ($('#vEngine')||{}).value || 'agent';
+  body.keyframe_engine = ($('#vKeyframeEngine')||{}).value || 'agnes';
   body.strategy = ($('#vStrategy')||{}).value || 'free_first';
   body.allow_paid = !!(($('#vAllowPaid')||{}).checked);
   body.bgm = !!(($('#vBgm')||{}).checked);
@@ -2419,7 +2532,7 @@ async function submitVideoBody(body) {
       vid.src = url;
       const cap = document.createElement('div');
       cap.style.cssText = 'font-size:13px;color:#888;word-break:break-all;margin-top:6px';
-      cap.textContent = [res.engine ? '引擎:'+res.engine : '', res.fallback_reason ? '兜底原因:'+res.fallback_reason : '', res.bgm_name ? 'BGM:'+res.bgm_name : '', res.audio_status ? '音频:'+res.audio_status : '', res.character && res.character!=='none' ? '主角:'+res.character : '',
+      cap.textContent = [res.engine ? '视频引擎:'+res.engine : '', res.keyframe_engine ? '关键帧引擎:'+res.keyframe_engine : '', res.fallback_reason ? '兜底原因:'+res.fallback_reason : '', res.bgm_name ? 'BGM:'+res.bgm_name : '', res.audio_status ? '音频:'+res.audio_status : '', res.character && res.character!=='none' ? '主角:'+res.character : '',
         res.character2 && res.character2!=='none' ? '第二人物:'+res.character2 : '',
         res.duration ? res.duration+'秒' : '',
         res.segments ? res.segments+'段' : '',
@@ -2521,7 +2634,7 @@ async function gameGenerate(){
   const known=['办公室','运动','瑜伽','骑行','日常','居家','出行','海边'];
   const scene=known.includes(sceneSel)?sceneSel:'';
   try{
-    const submit=await submitTask('/api/heroine',{character:'heroine',mode:'daily',category:scene,source:'mix',count:1,strength:0.6,template:document.getElementById('gTemplate').value,
+    const submit=await submitTask('/api/heroine',{character:'heroine',mode:'daily',category:scene,source:'mix',count:1,strength:0.6,engine:'agnes',template:document.getElementById('gTemplate').value,
         scene:[known.includes(sceneSel)?'':sceneSel,pose].filter(Boolean).join(','),outfit:outfit?({睡衣:'真丝吊带睡裙,居家卧室氛围',泳衣:'黑色连体泳衣,海边泳池场景,全身构图',居家:'针织家居服,温馨客厅',礼服:'黑色晚礼服,优雅晚宴场景'}[outfit]||outfit):''},'提交养成生成任务');
     const task_id=submit.task_id;
     gLog('✅ 服务端已收到，任务 '+task_id.slice(0,8)+' 生成中…约30秒');
@@ -2570,8 +2683,8 @@ if ('serviceWorker' in navigator) {
 }
 
 let ALL_SKILLS=[];
-async function loadSkills(){try{const r=await authFetch('/api/skills');const d=await readJsonOrThrow(r,'技能列表加载');ALL_SKILLS=d.skills||[];filterSkills();}catch(e){if(!e.__auth_failed){skillInfo.textContent='技能列表加载失败: '+e.message+'。请重新进入 Skills 页重试';skillStatus.textContent='❌ 技能列表加载失败: '+e.message;}}}
-function filterSkills(){const q=(skillSearch.value||'').toLowerCase();const list=ALL_SKILLS.filter(s=>s.includes(q));skillSelect.innerHTML=list.map(s=>`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');skillInfo.textContent='共 '+list.length+' 个技能,云端默认';}
+async function loadSkills(){try{const r=await authFetch('/api/skills');const d=await readJsonOrThrow(r,'技能列表加载');ALL_SKILLS=d.skills||[];ALL_CLOUD_SKILLS=d.cloud_skills||[];filterSkills();}catch(e){if(!e.__auth_failed){skillInfo.textContent='技能列表加载失败: '+e.message+'。请重新进入 Skills 页重试';skillStatus.textContent='❌ 技能列表加载失败: '+e.message;}}}
+function filterSkills(){const q=(skillSearch.value||'').toLowerCase();const list=ALL_SKILLS.filter(s=>s.includes(q));skillSelect.innerHTML=list.map(s=>`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');skillInfo.textContent='共 '+list.length+' 个技能,云端默认';updateSkillEngineState();}
 
 // 选 PC 文件:浏览器只给文件名,按文件名+大小在 output/assets 自动匹配原图
 function fmtFileSize(n){if(n==null)return '';if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB';}
@@ -2617,8 +2730,11 @@ async function matchSelectedFile(file, relEl, pathEl, hintEl, fileEl, opts){
     hintEl.textContent='原图匹配失败('+e.message+'),按手机上传处理：生成图落 '+uploadDestText(opts.charEl,opts.modeEl,opts.flow)+'；也可手填 source_rel/source_path。';
   }
 }
-skillImage.onchange=()=>{const f=skillImage.files[0];if(f){matchSelectedFile(f,skillSourceRel,skillSourcePath,skillSourceHint,skillImage,{preview:skillPreview,info:skillFileInfo,charEl:skillCharacter,modeEl:skillMode,flow:'skills'});}};
-document.getElementById('refImage').onchange=()=>{const f=document.getElementById('refImage').files[0];if(f){matchSelectedFile(f,document.getElementById('refSourceRel'),document.getElementById('refSourcePath'),document.getElementById('refSourceHint'),document.getElementById('refImage'),{preview:document.getElementById('refPreview'),info:document.getElementById('refFileInfo'),charEl:document.getElementById('refCharacter'),modeEl:document.getElementById('refMode'),flow:'generate'});}};
+skillImage.onchange=()=>{updateSkillEngineState();const f=skillImage.files[0];if(f){matchSelectedFile(f,skillSourceRel,skillSourcePath,skillSourceHint,skillImage,{preview:skillPreview,info:skillFileInfo,charEl:skillCharacter,modeEl:skillMode,flow:'skills'});}};
+skillSelect.addEventListener('change', updateSkillEngineState);
+['skillSourceRel','skillSourcePath'].forEach(id =>
+  document.getElementById(id).addEventListener('input', updateSkillEngineState));
+document.getElementById('refImage').onchange=()=>{updateGenerateEngineState();const f=document.getElementById('refImage').files[0];if(f){matchSelectedFile(f,document.getElementById('refSourceRel'),document.getElementById('refSourcePath'),document.getElementById('refSourceHint'),document.getElementById('refImage'),{preview:document.getElementById('refPreview'),info:document.getElementById('refFileInfo'),charEl:document.getElementById('refCharacter'),modeEl:document.getElementById('refMode'),flow:'generate'});}};
 async function runSkill(){
 const sourceRel=skillSourceRel.value.trim(),sourcePath=skillSourcePath.value.trim();
 const character=skillCharacter.value.trim(),mode=skillMode.value.trim();
@@ -2628,7 +2744,7 @@ try{if(f&&!sourceRel&&!sourcePath){skillStatus.textContent='正在压缩参考�
 let params=null;const ptxt=skillParams.value.trim();
 if(ptxt){try{params=JSON.parse(ptxt);}catch(e){alert('参数 JSON 无效: '+e.message);return;}}
 skillStatus.textContent='运行中…';skillResultImg.style.display='none';skillResultDl.style.display='none';
-const body={skill:skillSelect.value,image:img,prompt:skillPrompt.value,params:params};
+const body={skill:skillSelect.value,image:img,prompt:skillPrompt.value,params:params,engine:(document.getElementById('skillEngine')||{}).value||'agnes'};
 if(f){body.source_filename=f.name;body.source_size=f.size;}
 if(sourceRel)body.source_rel=sourceRel;
 if(sourcePath)body.source_path=sourcePath;
@@ -2640,7 +2756,7 @@ skillStatus.textContent='✅ 服务端已收到，任务 '+d.task_id.slice(0,8)+
 pollTask('/api/skills',d.task_id,'skillBar','skillStatus',async(tid,result)=>{
 skillResult.textContent=JSON.stringify({status:'done',result:result},null,2);
 const res=(result&&typeof result==='object')?result:{};
-skillStatus.textContent='完成'+(res.output_dir?' 输出目录: '+res.output_dir:'');
+skillStatus.textContent='完成'+(res.engine?' 实际引擎: '+res.engine:'')+((res.warnings&&res.warnings.length)?' ⚠️'+res.warnings.join('；'):'')+(res.output_dir?' 输出目录: '+res.output_dir:'');
 if(res.image_url){
   try{
     const ir=await authFetch(res.image_url,{timeoutMs:120000});

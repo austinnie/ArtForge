@@ -97,7 +97,38 @@ def _install_conn_reset_handler():
             loop.default_exception_handler(context)
     loop.set_exception_handler(_handler)
 
-BUILD_ID = "20261231-submit29"
+BUILD_ID = "20261231-submit30"
+
+# 引擎规则(2026-12-31 用户决定):文生图可选 API,图生图固定 Agnes。
+TEXT_ENGINES = ("agnes", "pollinations", "bigmodel", "cloudflare")
+_ENGINE_ALIASES = {"zhipu": "bigmodel", "glm": "bigmodel",
+                   "cogview": "bigmodel", "cf": "cloudflare",
+                   "workers_ai": "cloudflare", "flux": "cloudflare"}
+
+def _norm_engine(name, default="agnes"):
+    n = str(name or "").strip().lower()
+    return _ENGINE_ALIASES.get(n, n) or default
+
+def _validate_text_engine(name):
+    """文生图引擎白名单校验,返回规范名;非法抛 ValueError(端点转 400)。"""
+    n = _norm_engine(name)
+    if n not in TEXT_ENGINES:
+        raise ValueError(
+            f"文生图 engine 须为 {'/'.join(TEXT_ENGINES)},收到 {name!r}")
+    return n
+
+def _resolve_image_engine(requested, has_reference):
+    """按规则定实际引擎,返回 (actual, warning|None)。
+
+    有参考图/输入图=图生图,固定 Agnes:选了其他引擎不忽略参考图、
+    不静默换,而是改 Agnes 并给警告,结果回显实际引擎。
+    无参考图=文生图,四引擎可选,非法值抛 ValueError。
+    """
+    req = _validate_text_engine(requested)
+    if has_reference and req != "agnes":
+        return "agnes", (f"图生图固定 Agnes:已忽略所选 {req},"
+                         "实际引擎 agnes(参考图保留)")
+    return req, None
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -647,12 +678,18 @@ def list_presets():
 
 @app.get("/api/engines")
 def list_engines():
+    # 文生图四引擎可选;图生图按规则固定 Agnes
     return {"engines": [
-        {"id": "agnes", "name": "Agnes AI（推荐）"},
-        {"id": "bigmodel", "name": "BigModel 智谱 CogView 免费生图（需 Key）"},
-        {"id": "cloudflare", "name": "Cloudflare Workers AI FLUX 免费生图（需 Account ID/Token）"},
-        {"id": "pollinations", "name": "Pollinations（免费）"},
-    ]}
+        {"id": "agnes", "name": "Agnes AI（推荐）",
+         "text_to_image": True, "image_to_image": True},
+        {"id": "pollinations", "name": "Pollinations（免费但易限额）",
+         "text_to_image": True, "image_to_image": False},
+        {"id": "bigmodel", "name": "BigModel 智谱 CogView 免费生图（需 Key）",
+         "text_to_image": True, "image_to_image": False},
+        {"id": "cloudflare",
+         "name": "Cloudflare Workers AI FLUX 免费生图（需 Account ID/Token）",
+         "text_to_image": True, "image_to_image": False},
+    ], "image_to_image_engine": "agnes"}
 
 
 # ============================================================
@@ -687,6 +724,10 @@ class GenerateRequest(BaseModel):
 
 @app.post("/api/generate")
 async def generate(req: GenerateRequest):
+    try:
+        req.engine = _validate_text_engine(req.engine)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     if req.reference_image and len(req.reference_image) > 12_000_000:
         raise HTTPException(413, "参考图过大，请压缩后重试（前端应自动压缩到长边1280）")
     tid = _new_task(TASKS, "generate")
@@ -778,9 +819,7 @@ async def _run_generate(tid: str, req: GenerateRequest):
         P(8, "prompt 就绪")
 
         width, height = pick_size(detail)
-        P(15, f"调用 {req.engine} 出图…")
         loop = asyncio.get_event_loop()
-        engine = create_engine(req.engine, load_config())
 
         # 原图就地 / 输出目录统一解析:有原图生成图回原目录,无原图才 characters/generic
         source, out_dir, origin = _resolve_source_output(
@@ -792,19 +831,20 @@ async def _run_generate(tid: str, req: GenerateRequest):
             origin = "external_upload_" + origin
         print("参考图:", bool(source or req.reference_image),
               "source:", source, "out_dir:", out_dir, "origin:", origin)
-        # Cloudflare/BigModel 免费档仅文生图:带参考图时明确降级,不绕过所选引擎走图生图,更不 500。
+        # 规则:有参考图=图生图固定 Agnes(警告+回显),无参考图=文生图可选
         warnings = []
-        text_only_engine = (req.engine or "").lower() in (
-            "cloudflare", "cf", "workers_ai", "flux",
-            "bigmodel", "zhipu", "glm", "cogview")
-        use_reference = (source is not None or bool(req.reference_image)) \
-            and not text_only_engine
-        if text_only_engine and (source is not None or req.reference_image):
-            warn = (f"{req.engine} 仅支持文生图,已忽略参考图并按主题/预设文生图;"
-                    "要保留参考图人物/姿态请改选 Agnes。")
+        has_reference = source is not None or bool(req.reference_image)
+        actual_engine, warn = _resolve_image_engine(req.engine, has_reference)
+        if warn:
             warnings.append(warn)
             P(12, "⚠️ " + warn)
             logger.warning(f"[{tid[:8]}] {warn}")
+        t["engine"] = actual_engine
+        use_reference = has_reference
+        P(15, f"调用 {actual_engine} "
+              f"{'图生图' if use_reference else '文生图'}出图…")
+        engine = None if use_reference else create_engine(
+            actual_engine, load_config())
         if use_reference:
             def _ref_gen():
                 from PIL import Image as PILImage
@@ -821,11 +861,15 @@ async def _run_generate(tid: str, req: GenerateRequest):
                         ref.save(ref_path)
                     sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
                     from skills.image_generator.skill import ImageGenerator
-                    gen = ImageGenerator({"output_dir": td})
+                    gen = ImageGenerator({"output_dir": td,
+                                          "engine": "agnes",
+                                          "auto_fallback": False})
                     ref_prompt = ("严格保留参考图的人物、脸、姿态、服装和场景构图,"
                                   "只按以下风格重新渲染,不要改变场景不要添加无关物体: " + prompt)
-                    r = gen.generate_from_image(ref_prompt, [ref_path],
-                                                strength=max(0.1, min(0.9, req.ref_strength)))
+                    r = gen.generate_from_image(
+                        ref_prompt, [ref_path],
+                        strength=max(0.1, min(0.9, req.ref_strength)),
+                        engine="agnes")
                     path = r.get("result", {}).get("image_path")
                     if not path:
                         raise RuntimeError(r.get("error", "参考图生成失败"))
@@ -860,7 +904,7 @@ async def _run_generate(tid: str, req: GenerateRequest):
                     lang = None if req.language == "auto" else req.language
                     text, _ = ig.generate(
                         theme=theme, format="auto", return_meta=True,
-                        backend=req.engine if req.engine in ("agnes", "pollinations") else "auto",
+                        backend=actual_engine if actual_engine in ("agnes", "pollinations") else "auto",
                         category=req.category, language=lang)
                     return text
                 inscription_text = await loop.run_in_executor(None, _gen)
@@ -928,7 +972,8 @@ async def _run_generate(tid: str, req: GenerateRequest):
             "inscription": inscription_text,
             "seed": req.seed, "category": req.category,
             "preset": req.preset or "random",
-            "engine": req.engine, "composition": req.composition,
+            "engine": actual_engine, "engine_requested": req.engine,
+            "composition": req.composition,
             "warnings": warnings,
             "width": image.size[0], "height": image.size[1],
         }
@@ -1186,6 +1231,10 @@ class PipelineRequest(BaseModel):
 
 @app.post("/api/pipeline")
 async def pipeline(req: PipelineRequest):
+    try:
+        req.engine = _validate_text_engine(req.engine)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     tid = _new_task(PIPELINE_TASKS, "pipeline")
     asyncio.create_task(_run_pipeline(tid, req))
     return {"task_id": tid, "build": BUILD_ID, "status": "pending"}
@@ -1249,7 +1298,10 @@ async def _run_pipeline(tid: str, req: PipelineRequest):
         out_dir.mkdir(parents=True, exist_ok=True)
 
         builder = PromptBuilder()
-        engine = create_engine(req.engine, load_config())
+        # 流水线出图是文生图:四引擎可选;鉴赏步骤仍固定 Agnes
+        actual_engine = _validate_text_engine(req.engine)
+        t["engine"] = actual_engine
+        engine = create_engine(actual_engine, load_config())
 
         total = max(1, req.count)
         produced = []
@@ -1302,7 +1354,7 @@ async def _run_pipeline(tid: str, req: PipelineRequest):
                         ig = InscriptionGenerator(seed=req.seed)
                         text, _ = ig.generate(
                             theme=theme, format="auto", return_meta=True,
-                            backend=req.engine if req.engine in ("agnes", "pollinations") else "auto",
+                            backend=actual_engine if actual_engine in ("agnes", "pollinations") else "auto",
                             category=req.category, language=None)
                         return text
                     inscription_text = await loop.run_in_executor(None, _gen)
@@ -1347,6 +1399,11 @@ async def _run_pipeline(tid: str, req: PipelineRequest):
             "image_dir": str(out_dir),
             "images": produced,
             "count": len(produced),
+            "engine": actual_engine, "engine_requested": req.engine,
+            "curate_engine": "agnes" if req.do_curate else None,
+            "warnings": (["流水线鉴赏步骤固定 Agnes(视觉+文本),"
+                          "出图引擎只控制文生图"]
+                         if req.do_curate else []),
         }
 
         # ---------- 2. 鉴赏 ----------
@@ -1431,7 +1488,7 @@ def ukiyoe_dirs():
 
 class UkiyoeRequest(BaseModel):
     image_dir: str
-    engine: str = "pollinations"
+    engine: str = "agnes"  # 图生图固定 Agnes;旧请求传其他值时警告并改 agnes
     strength: float = 0.75
     seal_text: str = "東方藝術"
     max_images: int = 10
@@ -1482,6 +1539,12 @@ async def _run_ukiyoe(tid: str, req: UkiyoeRequest):
 
         loop = asyncio.get_event_loop()
         produced = []
+        # 浮世绘是图生图:固定 Agnes,旧请求传 pollinations 等明确警告
+        actual_engine, warn = _resolve_image_engine(req.engine, True)
+        warnings = [warn] if warn else []
+        if warn:
+            P(8, "⚠️ " + warn); logger.warning(f"[{tid[:8]}] {warn}")
+        t["engine"] = actual_engine
 
         for i, img_path in enumerate(images):
             P(int(10 + i * 80 / len(images)), f"转换 {i+1}/{len(images)}…")
@@ -1492,7 +1555,7 @@ async def _run_ukiyoe(tid: str, req: UkiyoeRequest):
                 return conv.convert(
                     image_path=str(p),
                     output_path=str(out_file),
-                    engine_name=req.engine,
+                    engine_name=actual_engine,
                     strength=req.strength,
                     seal_text=req.seal_text,
                 )
@@ -1508,6 +1571,8 @@ async def _run_ukiyoe(tid: str, req: UkiyoeRequest):
             "images": produced,
             "count": len(produced),
             "total": len(images),
+            "engine": actual_engine, "engine_requested": req.engine,
+            "warnings": warnings,
         }
         t["status"] = "done"; P(100, "完成")
         logger.info(f"[{tid[:8]}] 浮世绘完成: {len(produced)}/{len(images)}")
@@ -1625,6 +1690,10 @@ class BatchRequest(BaseModel):
 
 @app.post("/api/batch")
 async def batch_generate(req: BatchRequest):
+    try:
+        req.engine = _validate_text_engine(req.engine)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     if not req.presets:
         raise HTTPException(400, "presets 不能为空")
     if req.count_per_preset < 1 or req.count_per_preset > 5:
@@ -1689,7 +1758,9 @@ async def _run_batch(tid: str, req: BatchRequest):
         P(1, f"准备中…（共 {total} 张）")
 
         builder = PromptBuilder()
-        engine = create_engine(req.engine, load_config())
+        actual_engine = _validate_text_engine(req.engine)  # 批量=文生图
+        t["engine"] = actual_engine
+        engine = create_engine(actual_engine, load_config())
         loop = asyncio.get_event_loop()
 
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -1757,8 +1828,8 @@ async def _run_batch(tid: str, req: BatchRequest):
                                 lang = None if req.language == "auto" else req.language
                                 text, _ = ig.generate(
                                     theme=theme, format="auto", return_meta=True,
-                                    backend=req.engine
-                                    if req.engine in ("agnes", "pollinations")
+                                    backend=actual_engine
+                                    if actual_engine in ("agnes", "pollinations")
                                     else "auto",
                                     category=req.category, language=lang)
                                 return text
@@ -1813,6 +1884,7 @@ async def _run_batch(tid: str, req: BatchRequest):
                         "preset": preset,
                         "index": i,
                         "theme": theme,
+                        "engine": actual_engine,
                     })
 
                 except Exception as e:
@@ -1842,6 +1914,7 @@ async def _run_batch(tid: str, req: BatchRequest):
             "count": len(produced),
             "total": total,
             "errors": errors,
+            "engine": actual_engine, "engine_requested": req.engine,
         }
         t["status"] = "done"
         P(100, f"完成 {len(produced)}/{total}")
@@ -1952,6 +2025,7 @@ class SkillRequest(BaseModel):
     skill: str
     image: Optional[str] = None        # base64 外部上传(无原目录,落 generic/characters)
     prompt: str = ""
+    engine: str = "agnes"  # 文生图类技能可选四引擎;带输入图固定 Agnes
     source_rel: Optional[str] = None   # gallery 相对路径(相对 output/),原图就地引用
     source_path: Optional[str] = None  # PC 本地绝对路径,原图就地引用
     source_filename: Optional[str] = None  # 浏览器选文件的文件名,服务端自动匹配原图
@@ -1963,10 +2037,20 @@ class SkillRequest(BaseModel):
 async def list_skills():
     root = PROJECT_ROOT / "skills"
     if not root.is_dir():
-        return {"skills": []}
-    return {"skills": sorted(d.name for d in root.iterdir() if d.is_dir() and (d/"skill.py").exists())}
+        return {"skills": [], "cloud_skills": []}
+    try:
+        from markflow.cli.commands import CLOUD_SKILLS
+        cloud = sorted(CLOUD_SKILLS)
+    except Exception:
+        cloud = []
+    return {"skills": sorted(d.name for d in root.iterdir() if d.is_dir() and (d/"skill.py").exists()),
+            "cloud_skills": cloud}
 @app.post("/api/skills/run")
 async def run_skill(req: SkillRequest):
+    try:
+        req.engine = _validate_text_engine(req.engine)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     tid = _new_task(SKILL_TASKS, "skill")
     asyncio.create_task(_run_skill(tid, req))
     return {"task_id": tid, "build": BUILD_ID, "status": "pending"}
@@ -2001,8 +2085,9 @@ async def _run_skill(tid, req):
         kwargs = {"prompt": req.prompt, "output_dir": str(out_dir)}
         if req.params:
             for k, v in req.params.items():
+                # engine 也不许经 params JSON 注入,只能走顶层字段+规则校验
                 if k not in ("output_dir", "image_path", "input_path",
-                             "image", "source_path", "source_rel"):
+                             "image", "source_path", "source_rel", "engine"):
                     kwargs[k] = v
         if req.character:
             kwargs["character"] = req.character
@@ -2021,6 +2106,29 @@ async def _run_skill(tid, req):
             p = Path(tmp_ctx.name) / "input.png"
             p.write_bytes(raw)
             kwargs.update(image_path=str(p), input_path=str(p), image=str(p))
+        # 规则:云端技能带输入图=图生图固定 Agnes;无输入图=文生图可选;
+        # 本地技能不走生图引擎,选择不生效并明确说明
+        warnings = []
+        try:
+            from markflow.cli.commands import CLOUD_SKILLS
+            is_cloud = req.skill in CLOUD_SKILLS and \
+                os.environ.get("SKILL_ENGINE", "cloud") == "cloud"
+        except Exception:
+            is_cloud = False
+        has_input = source is not None or bool(req.image)
+        if is_cloud:
+            actual_engine, warn = _resolve_image_engine(
+                req.engine, has_input)
+            if warn:
+                warnings.append(warn)
+            kwargs["engine"] = actual_engine
+        else:
+            actual_engine = "local"
+            if _norm_engine(req.engine) != "agnes":
+                warnings.append(
+                    f"{req.skill} 是本地技能,不走生图引擎,"
+                    f"所选 {req.engine} 不生效")
+        t["engine"] = actual_engine
         before = _snapshot_images(out_dir)
         from markflow.cli.commands import execute_skill
         r = await asyncio.to_thread(execute_skill, req.skill, **kwargs)
@@ -2030,6 +2138,8 @@ async def _run_skill(tid, req):
         image_path = image_paths[0] if image_paths else None
         t["result"] = {
             "skill": req.skill,
+            "engine": actual_engine, "engine_requested": req.engine,
+            "warnings": warnings,
             "source_path": str(source) if source else None,
             "source_rel": _output_rel(source) if source else req.source_rel,
             "output_dir": str(out_dir),
@@ -2850,9 +2960,14 @@ class HeroineRequest(BaseModel):
     outfit: str = ""
     template: str = "auto"      # auto=自动随机 / 分类名 / 空=不用模板
     seed: int = 0               # 0=每次随机(避开近期历史);指定数值可复现
+    engine: str = "agnes"       # character=none 文生图可选四引擎;有人物锁脸固定 Agnes
 
 @app.post("/api/heroine")
 async def heroine(req: HeroineRequest):
+    try:
+        req.engine = _validate_text_engine(req.engine)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     cr = _resolver()
     if req.mode == "manga":
         raise HTTPException(400, "mode=manga 请用漫画页 /api/manga 生成")
@@ -3102,6 +3217,8 @@ async def _run_manga(tid: str, req: MangaRequest):
             })
         t["result"] = {
             "character": req.character, "character2": req.character2,
+            "engine": "agnes", "engine_requested": "agnes",
+            "warnings": ["漫画编剧+人物锁脸图生图固定 Agnes"],
             "pages": int(req.pages), "theme": script_info.get("theme") or req.theme,
             "title": script_info.get("title") or req.title,
             "episode": script_info.get("episode"),
@@ -3172,6 +3289,7 @@ class VideoRequest(BaseModel):
     aspect: str = "9:16"
     mode: str = "manual"             # manual 手动 / story 故事自动分镜
     engine: str = "auto"             # auto/agent 多方案路由 / bigmodel/agnes/magichour/fal/replicate/ffmpeg
+    keyframe_engine: str = "agnes"   # 无人物无参考的文生关键帧可选四引擎;有身份参考固定 Agnes
     strategy: str = "free_first"     # free_first 免费优先 / balanced / quality 质量优先
     allow_paid: bool = False         # fal/Replicate 付费方案须勾选才启用
     bgm: bool = True                 # 默认加 BGM:云端无声时自动混入 assets/music
@@ -3228,6 +3346,10 @@ async def video(req: VideoRequest):
     if req.engine not in ("auto", "agent", "bigmodel", "agnes", "magichour",
                           "fal", "replicate", "ffmpeg"):
         raise HTTPException(400, "engine 须为 auto/agent/bigmodel/agnes/magichour/fal/replicate/ffmpeg")
+    try:
+        req.keyframe_engine = _validate_text_engine(req.keyframe_engine)
+    except ValueError as e:
+        raise HTTPException(400, "keyframe_engine: " + str(e))
     req.strategy = str(req.strategy or "free_first").strip().lower()
     if req.strategy not in ("free_first", "balanced", "quality"):
         raise HTTPException(400, "strategy 须为 free_first/balanced/quality")
@@ -3844,8 +3966,17 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                     getattr(_prof, "body", ""),
                     getattr(_prof, "negative", "")) if x))
         identity = "。".join(_id_parts)
+        # 关键帧规则:有身份参考=图生图固定 Agnes;无参考文生关键帧可选
+        kf_actual, kf_warn = _resolve_image_engine(
+            req.keyframe_engine, bool(base_refs))
+        if kf_warn:
+            warnings.append(kf_warn)
+            logger.warning(f"[keyframe] {kf_warn}")
+        kf_engines_used = []
         from skills.image_generator.skill import ImageGenerator
-        img_gen = ImageGenerator({"output_dir": str(kf_dir)})
+        img_gen = ImageGenerator({"output_dir": str(kf_dir),
+                                  "engine": kf_actual,
+                                  "auto_fallback": False})
         solo = (("exactly two people in the frame, no third person, "
                  "no clones, no duplicated faces. 画面中恰好两个人:"
                  "第一张参考图是第一位、第二张参考图是第二位,"
@@ -3885,11 +4016,14 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                 ([ref_path] if ref_path else [])
             try:
                 if refs:
+                    # 带参考图(含上一尾帧续接)=图生图,固定 Agnes
+                    kf_engines_used.append("agnes")
                     r = img_gen.generate_from_image(
                         prompt, refs, strength=_video_img_strength(req),
-                        width=width, height=height)
+                        width=width, height=height, engine="agnes")
                 else:
-                    r = img_gen.generate(prompt)
+                    kf_engines_used.append(kf_actual)
+                    r = img_gen.generate(prompt, engine=kf_actual)
                 path = (r.get("result") or {}).get("image_path") \
                     if isinstance(r, dict) else None
                 if not path or not Path(path).exists():
@@ -4105,12 +4239,13 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
         bgm_name, final, audio_status = _ensure_audio(final, req.bgm)
         warnings.append(audio_status)
         return (shots, source, total, final, kf_paths, failed, work,
-                bgm_name, audio_status)
+                bgm_name, audio_status, kf_actual,
+                sorted(set(kf_engines_used)))
 
     loop = asyncio.get_running_loop()
     try:
         (shots, source, total, final, kf_paths, failed, work,
-         bgm_name, audio_status) = \
+         bgm_name, audio_status, kf_actual, kf_engines_used) = \
             await asyncio.wait_for(loop.run_in_executor(None, _do),
                                    timeout=29 * 60)
     except asyncio.TimeoutError:
@@ -4122,6 +4257,9 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
     t["result"] = {
         "mode": "story", "engine": t.get("engine") or req.engine,
         "engine_requested": req.engine, "strategy": req.strategy,
+        "keyframe_engine": kf_actual,
+        "keyframe_engine_requested": req.keyframe_engine,
+        "keyframe_engines_used": kf_engines_used,
         "allow_paid": req.allow_paid,
         "agent_plan": t.get("agent_plan"),
         "agent_decisions": t.get("agent_decisions") or [], "bgm": req.bgm,
@@ -4212,6 +4350,15 @@ async def _run_video(tid: str, req: VideoRequest):
             ref_list = [x for x in ref_imgs if x is not None]
             two_people = len(ref_list) >= 2 or req.character2 != "none" \
                 or bool(req.reference_image2)
+            # 首帧规则:有人物/参考图=图生图固定 Agnes;无参考文生首帧可选
+            kf_actual, kf_warn = _resolve_image_engine(
+                req.keyframe_engine, bool(ref_list))
+            kf_warnings = [kf_warn] if kf_warn else []
+            if kf_warn:
+                logger.warning(f"[keyframe] {kf_warn}")
+            kf_info = {"keyframe_engine": kf_actual,
+                       "keyframe_engine_requested": req.keyframe_engine,
+                       "keyframe_warnings": kf_warnings}
             if ref_list and not req.keep_pose:
                 # 身份模式:脸部裁剪 -> 按提示词生成首帧 keyframe -> 图生视频
                 if profiles[0] is not None and profiles[1] is not None:
@@ -4240,11 +4387,13 @@ async def _run_video(tid: str, req: VideoRequest):
                         pth = Path(td) / f"ref{i+1}.jpg"
                         im.save(pth, quality=92)
                         paths.append(_face_crop_ref(str(pth), td))
-                    r = ImageGenerator({"output_dir": td}).generate_from_image(
+                    r = ImageGenerator(
+                        {"output_dir": td, "engine": "agnes",
+                         "auto_fallback": False}).generate_from_image(
                         people + _video_identity_prompt(two_people) + identity
                         + "。场景:" + (req.scene or "与视频一致")
                         + "。画面:" + prompt, paths,
-                        strength=_video_img_strength(req))
+                        strength=_video_img_strength(req), engine="agnes")
                     kp = (r.get("result") or {}).get("image_path") \
                         if isinstance(r, dict) else None
                     if not kp or not Path(kp).exists():
@@ -4273,12 +4422,15 @@ async def _run_video(tid: str, req: VideoRequest):
                         for i, im in enumerate(ref_list[:2]):
                             p = Path(td) / f"ref{i+1}.jpg"
                             im.save(p, quality=92); paths.append(str(p))
-                        r = ImageGenerator({"output_dir": td}).\
+                        r = ImageGenerator(
+                            {"output_dir": td, "engine": "agnes",
+                             "auto_fallback": False}).\
                             generate_from_image(
                                 duo + identity + "。场景:"
                                 + (req.scene or "与视频一致")
                                 + "。画面:" + prompt, paths,
-                                strength=_video_img_strength(req))
+                                strength=_video_img_strength(req),
+                                engine="agnes")
                         kp = (r.get("result") or {}).get("image_path") \
                             if isinstance(r, dict) else None
                         if not kp or not Path(kp).exists():
@@ -4322,8 +4474,12 @@ async def _run_video(tid: str, req: VideoRequest):
                     pp = td / f"img{i+1}.jpg"
                     im.save(pp, quality=92); imgs.append(str(pp))
                 if not imgs:
+                    # 无参考图先文生图一张:用所选关键帧文生图引擎
                     from skills.image_generator.skill import ImageGenerator
-                    r = ImageGenerator({"output_dir": str(td)}).generate(prompt)
+                    r = ImageGenerator(
+                        {"output_dir": str(td), "engine": kf_actual,
+                         "auto_fallback": False}).generate(
+                        prompt, engine=kf_actual)
                     kp = (r.get("result") or {}).get("image_path") \
                         if isinstance(r, dict) else None
                     if not kp or not Path(kp).exists():
@@ -4346,7 +4502,7 @@ async def _run_video(tid: str, req: VideoRequest):
                     "segments": len(seq), "engine": "ffmpeg",
                     "fallback_reason": reason, "bgm": bgm_name}}
             if req.engine == "ffmpeg":
-                return _ffmpeg_manual(), prompt, ref_source
+                return _ffmpeg_manual(), prompt, ref_source, kf_info
             # Video Agent 多方案自动路由(整任务级切换)
             from services.video_agent import VideoAgent, cloud_segment
             agent = VideoAgent(
@@ -4461,11 +4617,11 @@ async def _run_video(tid: str, req: VideoRequest):
             t["engine"] = pid
             if pid != "agnes":
                 t["fallback_reason"] = f"Agent 路由实际使用:{pid}"
-            return result, prompt, ref_source
+            return result, prompt, ref_source, kf_info
 
         loop = asyncio.get_running_loop()
         try:
-            result, prompt, ref_source = await asyncio.wait_for(
+            result, prompt, ref_source, kf_info = await asyncio.wait_for(
                 loop.run_in_executor(None, _do), timeout=29 * 60)
         except asyncio.TimeoutError:
             raise RuntimeError(
@@ -4496,15 +4652,19 @@ async def _run_video(tid: str, req: VideoRequest):
             "partial": actual_segments < segments,
             "engine": data.get("engine") or t.get("engine") or "agnes",
             "engine_requested": req.engine, "strategy": req.strategy,
+            "keyframe_engine": kf_info["keyframe_engine"],
+            "keyframe_engine_requested":
+                kf_info["keyframe_engine_requested"],
         "allow_paid": req.allow_paid,
         "agent_plan": t.get("agent_plan"),
         "agent_decisions": t.get("agent_decisions") or [], "bgm": req.bgm,
             "bgm_name": bgm_name, "audio_status": audio_status,
             "fallback_reason": data.get("fallback_reason")
                                or t.get("fallback_reason"),
-            "warnings": ([f"Agnes 失败已切 ffmpeg Ken Burns 兜底: "
-                          f"{data.get('fallback_reason')}"]
-                         if data.get("fallback_reason") else [])
+            "warnings": kf_info["keyframe_warnings"]
+                        + ([f"Agnes 失败已切 ffmpeg Ken Burns 兜底: "
+                            f"{data.get('fallback_reason')}"]
+                           if data.get("fallback_reason") else [])
                         + [audio_status],
             "ref_source": ref_source, "ref_strength": req.ref_strength,
             "keep_pose": req.keep_pose,
@@ -4552,7 +4712,16 @@ async def _run_heroine(tid: str, req: HeroineRequest):
             mode = req.mode
             out = output_dir(profile, mode, root=PROJECT_ROOT)
             out.mkdir(parents=True, exist_ok=True)
-            gen = ImageGenerator({"output_dir": str(out)})
+            # 有人物=参考图锁脸图生图固定 Agnes;none=无参考文生图可选
+            actual_engine, warn = _resolve_image_engine(
+                req.engine, not profile.is_none)
+            warnings = [warn] if warn else []
+            if warn:
+                logger.warning(f"[heroine] {warn}")
+            t["engine"] = actual_engine
+            gen = ImageGenerator({"output_dir": str(out),
+                                  "engine": actual_engine,
+                                  "auto_fallback": False})
             # 与 CLI 同步:每次随机种子(可指定复现)+ 近期历史去重
             seed = req.seed or (_time.time_ns() % 2_000_000_000)
             rng = random.Random(seed)
@@ -4731,10 +4900,14 @@ async def _run_heroine(tid: str, req: HeroineRequest):
                 if path:
                     images.append({"path": path, "category": cat,
                                    "scene": scene, "outfit": outfit,
+                                   "engine": actual_engine,
                                    "download_name": _download_name(
                                        f"{profile.name}_{mode}_{cat}", path, tid, i)})
             return {"images": images, "output_dir": str(out),
                     "character": profile.name, "mode": mode, "seed": seed,
+                    "engine": actual_engine,
+                    "engine_requested": req.engine,
+                    "warnings": warnings,
                     "scene_source": expanded_scene}
         t["result"] = await asyncio.to_thread(_do)
         t["status"] = "done"

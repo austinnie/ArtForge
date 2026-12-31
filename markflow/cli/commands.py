@@ -109,18 +109,47 @@ def execute_skill(skill_name: str, timeout=180, **kwargs) -> Dict[str, Any]:
         fut = ex.submit(_execute_skill_inner, skill_name, **kwargs)
         try: return fut.result(timeout=timeout)
         except concurrent.futures.TimeoutError: return {"status":"error","error":f"{skill_name} 超时 {timeout}s"}
+TEXT_ENGINES = ("agnes", "pollinations", "bigmodel", "cloudflare")
+_ENGINE_ALIASES = {"zhipu":"bigmodel","glm":"bigmodel","cogview":"bigmodel",
+                   "cf":"cloudflare","workers_ai":"cloudflare","flux":"cloudflare"}
+def _norm_engine(name):
+    n = str(name or "").strip().lower()
+    return _ENGINE_ALIASES.get(n, n)
 def _execute_skill_inner(skill_name: str, **kwargs) -> Dict[str, Any]:
     import os
+    # engine 只认顶层显式字段;params JSON 里的 engine 在 PWA 层已被剥离,
+    # 这里再 pop 一次,本地技能也拿不到,防绕过规则注入。
+    engine_req = _norm_engine(kwargs.pop("engine", None)) or None
     if os.environ.get("SKILL_ENGINE","cloud") == "cloud" and skill_name in CLOUD_SKILLS:
         try:
             from skills.image_generator.skill import ImageGenerator
             prompt = kwargs.get("prompt") or CLOUD_SKILLS[skill_name]
             img = kwargs.get("image_path") or kwargs.get("input_path") or kwargs.get("image")
-            gen = (ImageGenerator({"output_dir": kwargs["output_dir"]})
-                   if kwargs.get("output_dir") else ImageGenerator())
             if img:
-                return gen.generate_from_image(prompt, [img], strength=0.55)
-            return gen.generate(prompt)
+                # 带输入图=图生图,固定 Agnes;传其他引擎明确报错,不静默换
+                if engine_req and engine_req != "agnes":
+                    return {"status":"error",
+                            "error":f"图生图固定 Agnes:收到 engine={engine_req},已拒绝",
+                            "engine":"agnes","engine_requested":engine_req}
+                actual = "agnes"
+            else:
+                # 纯文生图:可选四引擎
+                actual = engine_req or "agnes"
+                if actual not in TEXT_ENGINES:
+                    return {"status":"error",
+                            "error":f"文生图 engine 须为 {'/'.join(TEXT_ENGINES)},收到 {actual}",
+                            "engine_requested":actual}
+            cfg = {"engine": actual, "auto_fallback": False}
+            if kwargs.get("output_dir"):
+                cfg["output_dir"] = kwargs["output_dir"]
+            gen = ImageGenerator(cfg)
+            r = (gen.generate_from_image(prompt, [img], strength=0.55,
+                                         engine="agnes")
+                 if img else gen.generate(prompt, engine=actual))
+            if isinstance(r, dict):
+                r.setdefault("engine", actual)
+                r.setdefault("engine_requested", engine_req or actual)
+            return r
         except Exception as e:
             return {"status":"error","error":f"云端执行失败: {e}"}
     try:

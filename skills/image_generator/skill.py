@@ -35,9 +35,20 @@ class ImageGenerator:
 
     # 可用的图像引擎
     AVAILABLE_ENGINES = [
-        "agnes", "pollinations", "huggingface",
-        "freeapi", "stability", "replicate",
+        "agnes", "pollinations", "bigmodel", "cloudflare",
+        "huggingface", "freeapi", "stability", "replicate",
     ]
+
+    # 文生图可选引擎(2026-12-31 规则:文生图可选 API,图生图固定 Agnes)
+    TEXT_ENGINES = ("agnes", "pollinations", "bigmodel", "cloudflare")
+    _ENGINE_ALIASES = {"zhipu": "bigmodel", "glm": "bigmodel",
+                       "cogview": "bigmodel", "cf": "cloudflare",
+                       "workers_ai": "cloudflare", "flux": "cloudflare"}
+
+    @classmethod
+    def normalize_engine(cls, name):
+        n = str(name or "").strip().lower()
+        return cls._ENGINE_ALIASES.get(n, n)
 
     # 引擎自动回退顺序
     FALLBACK_ORDER = ["agnes", "pollinations", "freeapi", "huggingface"]
@@ -107,38 +118,17 @@ class ImageGenerator:
             self._image_engine = None
 
     def _create_engine_by_name(self, engine_name: str, settings) -> Optional[Any]:
-        """根据引擎名称创建引擎实例"""
+        """根据引擎名称创建引擎实例(统一走 settings.get_engine_config,
+        含 bigmodel/cloudflare 文生图分支)。"""
         try:
             from api_engines import create_engine
-
-            if engine_name == "agnes":
-                config = {
-                    "AGNES_API_KEY": settings.agnes_api_key,
-                    "AGNES_BASE_URL": settings.agnes_base_url,
-                    "AGNES_IMAGE_MODEL": settings.agnes_image_model,
-                }
-            elif engine_name == "pollinations":
-                config = {"POLLINATIONS_MODEL": settings.pollinations_model}
-            elif engine_name == "huggingface":
-                config = {
-                    "HF_API_TOKEN": settings.hf_api_token,
-                    "HF_MODEL": settings.hf_model,
-                }
-            elif engine_name == "stability":
-                config = {
-                    "STABILITY_API_KEY": settings.stability_api_key,
-                    "STABILITY_MODEL": settings.stability_model,
-                }
-            elif engine_name == "replicate":
-                config = {
-                    "REPLICATE_API_TOKEN": settings.replicate_api_token,
-                    "REPLICATE_MODEL": settings.replicate_model,
-                }
-            elif engine_name == "freeapi":
-                config = {"FREEAPI_MODEL": settings.freeapi_model}
-            else:
+            engine_name = self.normalize_engine(engine_name)
+            if engine_name not in self.AVAILABLE_ENGINES:
+                logger.warning(f"⚠️ 未知图像引擎: {engine_name}")
                 return None
-
+            config = {}
+            if hasattr(settings, "get_engine_config"):
+                config = settings.get_engine_config(engine_name) or {}
             return create_engine(engine_name, config)
         except Exception as e:
             logger.warning(f"⚠️ 创建引擎 {engine_name} 失败: {e}")
@@ -202,13 +192,22 @@ class ImageGenerator:
             cfg = kwargs.get("cfg", self.config["cfg"])
             seed = kwargs.get("seed", random.randint(1, 2**32 - 1))
             negative = kwargs.get("negative", self.config["negative_prompt"])
-            engine_name = kwargs.get("engine", self.config.get("engine"))
+            explicit_engine = kwargs.get("engine")
+            engine_name = self.normalize_engine(
+                explicit_engine or self.config.get("engine"))
+            # 显式指定引擎(kwargs 或 config auto_fallback=False)时不静默回退
+            no_fallback = bool(explicit_engine) or \
+                self.config.get("auto_fallback") is False
 
-            # ✅ 如果指定了引擎，切换
             if engine_name and engine_name != self._image_engine_provider:
-                self._switch_engine(engine_name)
+                if not self._switch_engine(engine_name):
+                    return {"status": "error",
+                            "error": f"文生图引擎 {engine_name} 初始化失败"
+                                     "(未配置 Key 或引擎不可用),未静默切换"}
+            if not self._image_engine:
+                return {"status": "error",
+                        "error": f"文生图引擎 {engine_name} 不可用"}
 
-            # ✅ 调用引擎生成
             image = self._generate_with_fallback(
                 prompt=prompt,
                 negative=negative,
@@ -217,10 +216,14 @@ class ImageGenerator:
                 steps=steps,
                 cfg=cfg,
                 seed=seed,
+                allow_fallback=not no_fallback,
             )
 
             if image is None:
-                return {"status": "error", "error": "图像生成失败（所有引擎均不可用）"}
+                return {"status": "error",
+                        "error": f"图像生成失败(引擎 {engine_name} 不可用"
+                                 + (",未静默回退)" if no_fallback
+                                    else ",所有引擎均不可用)")}
 
             # ✅ 保存图片
             image_path = self._save_image(image, prompt, "text2img")
@@ -232,6 +235,7 @@ class ImageGenerator:
                     "width": image.size[0],
                     "height": image.size[1],
                     "engine": self._image_engine_provider,
+                    "engine_requested": engine_name,
                     "seed": seed,
                     "prompt": prompt,
                     "generated_at": datetime.now().isoformat(),
@@ -249,9 +253,9 @@ class ImageGenerator:
             traceback.print_exc()
             return {"status": "error", "error": str(e), "skill": self.name}
 
-    def _generate_with_fallback(self, prompt, negative, width, height, steps, cfg, seed) -> Optional[Image.Image]:
-        """带自动回退的图像生成"""
-        auto_fallback = self.config.get("auto_fallback", True)
+    def _generate_with_fallback(self, prompt, negative, width, height, steps, cfg, seed, allow_fallback=True) -> Optional[Image.Image]:
+        """带自动回退的图像生成(allow_fallback=False 时只用当前引擎)"""
+        auto_fallback = allow_fallback and self.config.get("auto_fallback", True)
         priority = self.config.get("engine_priority", self.FALLBACK_ORDER)
 
         # 首先尝试当前引擎
@@ -323,6 +327,16 @@ class ImageGenerator:
             if image is None:
                 return {"status": "error", "error": "image 不能为空"}
 
+            engine_name = self.normalize_engine(
+                kwargs.get("engine") or self.config.get("engine"))
+            # 规则:图生图固定 Agnes。传入其他引擎明确报错,不静默切换/忽略参考图
+            if engine_name != "agnes":
+                return {
+                    "status": "error",
+                    "error": f"图生图固定 Agnes:收到 engine={engine_name},"
+                             "已拒绝(文生图才可选其他 API)",
+                }
+
             # 参考图归一化: 支持 PIL Image / 路径 / 两者的列表
             def _to_img(x):
                 if isinstance(x, (str, Path)):
@@ -341,12 +355,10 @@ class ImageGenerator:
             cfg = kwargs.get("cfg", self.config["cfg"])
             strength = kwargs.get("strength", 0.7)
             seed = kwargs.get("seed", random.randint(1, 2**32 - 1))
-            engine_name = kwargs.get("engine", self.config.get("engine"))
-
-            if engine_name and engine_name != self._image_engine_provider:
-                self._switch_engine(engine_name)
-
-            # ✅ 检查引擎是否支持图生图
+            if self._image_engine_provider != "agnes":
+                if not self._switch_engine("agnes"):
+                    return {"status": "error",
+                            "error": "图生图引擎 Agnes 初始化失败"}
             if not hasattr(self._image_engine, "image_to_image"):
                 return {
                     "status": "error",
@@ -375,6 +387,7 @@ class ImageGenerator:
                     "width": result_image.size[0],
                     "height": result_image.size[1],
                     "engine": self._image_engine_provider,
+                    "engine_requested": engine_name,
                     "strength": strength,
                     "seed": seed,
                     "prompt": prompt,
