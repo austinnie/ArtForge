@@ -4,8 +4,92 @@
   "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\su_qinghe\\input",
   "kept": [
     {
-      "file": "01.webp",
+      "file": "03.webp",
       "as": "su_qinghe_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 637.7,
+      "caption": "su_qinghe, vertical portrait photo, su_qinghe, 青瓷绿交领汉服花卉刺绣, 古代庭院, 45度侧脸半身",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "02.webp",
+      "as": "su_qinghe_02",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 552.0,
+      "caption": "su_qinghe, vertical portrait photo, su_qinghe, 青瓷绿交领汉服花卉刺绣, 古代市集长街, 正面半身近景",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "05.webp",
+      "as": "su_qinghe_03",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1198.1,
+      "caption": "su_qinghe, vertical portrait photo, su_qinghe, 青瓷绿交领汉服长裙花卉刺绣, 古代园林小径, 回眸",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "su_qinghe_04",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 587.4,
+      "caption": "su_qinghe, vertical portrait photo, su_qinghe, 青瓷绿交领汉服花卉刺绣, 古代市集长街, 微笑特写",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "su_qinghe_05",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 2006.7,
+      "caption": "su_qinghe, vertical portrait photo, su_qinghe, 月白浅杏粉大袖衫高腰襦裙桃花刺绣, 古代园林花树水池边, 全身站立",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "su_qinghe_06",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1528.2,
+      "caption": "su_qinghe, vertical portrait photo, su_qinghe, 青瓷绿交领汉服长裙花卉刺绣绣花布鞋, 江南水乡河边石桥柳树夕阳, 全身站立",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "su_qinghe_07",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1387.4,
+      "caption": "su_qinghe, vertical portrait photo, su_qinghe, 青瓷绿交领汉服长裙花卉刺绣绣花布鞋, 古代庭院木长椅, 全身坐姿",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "su_qinghe_08",
       "size": [
         1008,
         2240
@@ -16,21 +100,67 @@
       "reference_protected": false
     }
   ],
-  "rejected": [],
+  "rejected": [
+    {
+      "file": "04.webp",
+      "reason": "近重复(同一画面)"
+    },
+    {
+      "file": "07.webp",
+      "reason": "近重复(同一画面)"
+    }
+  ],
   "max_images": 30,
   "references_protected": [],
   "caption_sources": {
-    "01.webp": "existing"
+    "08.webp": "existing",
+    "09.webp": "existing",
+    "06.webp": "existing",
+    "05.webp": "existing",
+    "03.webp": "existing",
+    "01.webp": "existing",
+    "10.webp": "existing",
+    "02.webp": "existing"
   },
   "references_selection": [
     {
-      "file": "01.webp",
-      "score": -15.0,
+      "file": "03.webp",
+      "score": 70.6,
       "reasons": [
+        "脸部/半身近景(半身)",
+        "清晰度百分位42",
+        "补角度:45度,侧脸"
+      ]
+    },
+    {
+      "file": "02.webp",
+      "score": 47.0,
+      "reasons": [
+        "脸部/半身近景(正面,半身,近景)",
         "清晰度百分位0",
-        "全身构图降权"
+        "补角度:正面"
+      ]
+    },
+    {
+      "file": "05.webp",
+      "score": 28.4,
+      "reasons": [
+        "清晰度百分位57",
+        "补角度:回眸"
+      ]
+    },
+    {
+      "file": "10.webp",
+      "score": 6.9,
+      "reasons": [
+        "脸部/半身近景(特写)",
+        "清晰度百分位14"
       ]
     }
   ],
-  "cleaned_stale": []
+  "cleaned_stale": [
+    "dataset/10_su_qinghe/su_qinghe_01.jpg",
+    "dataset/10_su_qinghe/su_qinghe_01.txt",
+    "references/su_qinghe_01.png"
+  ]
 }
