@@ -12,13 +12,13 @@
         "minWidth": 900,
         "resizable": true,
         "title": "ArtForge",
-        "url": "http://127.0.0.1:8000",
+        "url": "http://127.0.0.1:8000/?_shell=tauri-20261231",
         "width": 1280
       }
     ]
   },
   "build": {
-    "devUrl": "http://127.0.0.1:8000",
+    "devUrl": "http://127.0.0.1:8000/?_shell=tauri-20261231",
     "frontendDist": "../src"
   },
   "bundle": {

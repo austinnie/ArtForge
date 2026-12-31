@@ -2,8 +2,11 @@
 
 最小 Tauri v2 壳：窗口标题 `ArtForge`，直接加载已有的本地 PWA
 `http://127.0.0.1:8000`（见 `src-tauri/tauri.conf.json` 的
-`build.devUrl` 与窗口 `url`）。`src/index.html` 只是占位/跳转说明页，
-不含业务界面；业务界面仍是 `../pwa/` 的那套。
+`build.devUrl` 与窗口 `url`，带 `?_shell=tauri-20261231` 查询串
+绕过 Service Worker 对 `/` 的缓存优先，避免显示旧界面；占位页
+跳转用时间戳查询串。PWA 大更新后若界面仍旧，改这个查询串版本，
+或把 `pwa/static/sw.js` 改为页面网络优先）。`src/index.html`
+只是占位/跳转说明页，不含业务界面；业务界面仍是 `../pwa/` 的那套。
 
 ## 前置条件
 
