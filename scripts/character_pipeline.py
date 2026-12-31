@@ -58,7 +58,7 @@ CHARACTERS_DIR = ROOT / "assets" / "characters"
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 MIN_SIDE = 512          # 短边低于此值判为低清,不进数据集
 DATASET_MAX_SIDE = 1024
-MAX_IMAGES = 30
+MAX_IMAGES = 30          # --max-images 默认值;0/负数=不限
 MIN_IMAGES = 10
 DEFAULT_REPEAT = 10
 # 人物包普通敏感词(submit35 读开关;submit37 按 origin):
@@ -392,22 +392,154 @@ def cmd_prepare(args) -> int:
             continue
         seen_md5.add(md5)
         seen_ahash.append(ah)
-        candidates.append({"path": path, "w": w, "h": h,
+        candidates.append({"path": path, "w": w, "h": h, "md5": md5,
                            "sharpness": round(sharpness(img), 1)})
 
-    # 质量排序:清晰度优先,截取上限
-    candidates.sort(key=lambda c: c["sharpness"], reverse=True)
-    kept, overflow = candidates[:MAX_IMAGES], candidates[MAX_IMAGES:]
+    # references 保护:已有 profile references 对应的 input 图优先保留,
+    # 脸部标准图不被姿态图按清晰度挤掉。匹配双路:md5 相同,
+    # 或去编号前缀的 stem 相同(references/face_standard.png
+    # 对 input/01_face_standard.png)。
+    def _norm_stem(stem: str) -> str:
+        return re.sub(r"^\d+[_-]", "", stem).lower()
+
+    priority_rank = {}
+    existing_refs = existing_profile.get("references") or []
+    if isinstance(existing_refs, str):
+        existing_refs = [existing_refs]
+    for rank, rel in enumerate(existing_refs):
+        rel = str(rel).replace("\\", "/")
+        ref_file = out / rel
+        ref_md5 = (hashlib.md5(ref_file.read_bytes()).hexdigest()
+                   if ref_file.is_file() else "")
+        ref_stem = _norm_stem(Path(rel).stem)
+        for c in candidates:
+            if c["path"].name in priority_rank:
+                continue
+            if (ref_md5 and c.get("md5") == ref_md5) or \
+                    _norm_stem(c["path"].stem) == ref_stem:
+                priority_rank[c["path"].name] = rank
+                break
+    for c in candidates:
+        c["priority_rank"] = priority_rank.get(c["path"].name)
+
+    # 质量排序:已有 references 优先(按 profile 顺序),其余清晰度优先;
+    # --max-images 默认 30,0/负数不限,质量筛选(模糊/太小/重复)照旧。
+    max_images = getattr(args, "max_images", MAX_IMAGES)
+    candidates.sort(key=lambda c: (
+        c["priority_rank"] is None,
+        c["priority_rank"] if c["priority_rank"] is not None else 0,
+        -c["sharpness"]))
+    if max_images and max_images > 0:
+        kept, overflow = candidates[:max_images], candidates[max_images:]
+    else:
+        kept, overflow = candidates, []
     for c in overflow:
         report["rejected"].append(
-            {"file": c["path"].name, "reason": f"超过 {MAX_IMAGES} 张上限,质量排序靠后"})
+            {"file": c["path"].name,
+             "reason": f"超过 {max_images} 张上限(--max-images),质量排序靠后"})
+    report["max_images"] = max_images if max_images and max_images > 0 else 0
+    report["references_protected"] = [
+        c["path"].name for c in kept if c["priority_rank"] is not None]
     if len(kept) < MIN_IMAGES:
-        print(f"警告:可用照片只有 {len(kept)} 张(建议 {MIN_IMAGES}-{MAX_IMAGES} 张,"
+        print(f"警告:可用照片只有 {len(kept)} 张(建议 {MIN_IMAGES} 张以上,"
               "多角度/多服装/多场景)。仍继续建包,锁脸效果可能不稳。")
 
     caption_sources = auto_caption_missing(
         input_dir, kept, sidecar, getattr(args, "auto_caption", True))
     report["caption_sources"] = caption_sources
+
+    # references 评分制选图(不只按清晰度):
+    # 已有 profile references 最高优先;其次脸部占比/半身近景、清晰度、
+    # 角度多样性(正面/45度/侧脸/回眸贪心补齐)、服装场景不重复;
+    # 纯灰背景姿态图、背面无脸不进 references(仍进 dataset)。
+    # 无 caption 时用文件名推断,推断不到按清晰度。
+    _ANGLE_WORDS = {
+        "正面": ("正面", "正脸", "face", "看镜头"),
+        "45度": ("45", "四分之三", "3/4", "侧转", "斜侧"),
+        "侧脸": ("侧脸", "侧面", "90°", "90度", "profile"),
+        "回眸": ("回眸", "回头", "回望", "转头"),
+    }
+    _SCENE_WORDS = ("和服", "浴衣", "泳衣", "泳装", "针织", "连衣裙", "长裙",
+                    "旗袍", "汉服", "办公室", "咖啡馆", "海边", "图书馆",
+                    "画室", "窗边", "走廊", "卧室", "泳池", "瑜伽", "舞蹈",
+                    "街道", "公园", "山", "雪", "樱花", "夜景", "黄昏")
+    _FACE_WORDS = ("face", "正面", "半身", "特写", "近景", "大脸", "托腮",
+                   "头像", "肖像", "portrait")
+    _POSE_PREFIX = ("瑜伽_", "舞蹈_", "运动_", "动态_", "生活_", "职场_",
+                    "季节_", "姿态", "pose")
+    sharp_sorted = sorted(c["sharpness"] for c in kept)
+
+    def _ref_score(c):
+        text = (c["path"].name + " " + sidecar.get(c["path"].name, "")).lower()
+        reasons, score = [], 0.0
+        if c.get("priority_rank") is not None:
+            score += 1000 - 100 * c["priority_rank"]  # 间距100保证profile顺序
+            reasons.append("已有profile references优先保留")
+        face_hits = [w for w in _FACE_WORDS if w in text]
+        if face_hits:
+            score += min(30, 12 * len(face_hits))
+            reasons.append(f"脸部/半身近景({','.join(face_hits[:3])})")
+        if sharp_sorted:
+            pct = sharp_sorted.index(c["sharpness"]) / max(1, len(sharp_sorted) - 1)
+            score += round(20 * pct, 1)
+            reasons.append(f"清晰度百分位{int(pct * 100)}")
+        angles = [a for a, ws in _ANGLE_WORDS.items()
+                  if any(w in text for w in ws)]
+        c["_angles"] = angles
+        c["_scenes"] = [w for w in _SCENE_WORDS if w in text]
+        if "全身" in text:
+            score -= 15
+            reasons.append("全身构图降权")
+        if c["path"].name.startswith(_POSE_PREFIX):
+            score -= 10
+            reasons.append("姿态库图降权")
+        excluded = ""
+        if any(w in text for w in ("纯灰", "灰背景", "灰色背景", "纯色背景")):
+            excluded = "纯灰/纯色背景姿态图不进references"
+        elif any(w in text for w in ("背面", "背影", "后背")) and not any(
+                w in text for w in ("回眸", "回头", "回望")):
+            excluded = "背面无脸不进references"
+        c["_ref_excluded"] = excluded
+        if excluded:
+            reasons.append(excluded)
+        return round(score, 1), reasons
+
+    for c in kept:
+        c["_ref_score"], c["_ref_reasons"] = _ref_score(c)
+
+    n_refs = max(0, args.references)
+    selected, covered_angles, used_scenes = [], set(), set()
+    pool = list(kept)
+    while pool and len(selected) < n_refs:
+        def _adjusted(c):
+            adj = c["_ref_score"]
+            new_angles = [a for a in c["_angles"] if a not in covered_angles]
+            adj += 25 * len(new_angles)
+            adj -= 8 * len([w for w in c["_scenes"] if w in used_scenes])
+            return adj
+        eligible = [c for c in pool
+                    if not c["_ref_excluded"]
+                    or c.get("priority_rank") is not None]
+        if not eligible:
+            eligible = pool  # 合格图不足时兜底,理由里写明
+            for c in eligible:
+                if "兜底入选" not in c["_ref_reasons"]:
+                    c["_ref_reasons"].append("合格图不足兜底入选")
+        pick = max(eligible, key=_adjusted)
+        pick["_ref_final"] = round(_adjusted(pick), 1)
+        new_angles = [a for a in pick["_angles"] if a not in covered_angles]
+        if new_angles:
+            pick["_ref_reasons"].append(f"补角度:{','.join(new_angles)}")
+        covered_angles.update(pick["_angles"])
+        used_scenes.update(pick["_scenes"])
+        selected.append(pick)
+        pool.remove(pick)
+    report["references_selection"] = [
+        {"file": c["path"].name, "score": c.get("_ref_final", c["_ref_score"]),
+         "reasons": c["_ref_reasons"]} for c in selected]
+    # 入选 references 排到 kept 最前(写 references 取前 N),其余按清晰度
+    rest = sorted(pool, key=lambda c: -c["sharpness"])
+    kept = selected + rest
 
     refs_dir = out / "references"
     dataset_dir = out / "dataset" / f"{args.repeat}_{name}"
@@ -435,7 +567,8 @@ def cmd_prepare(args) -> int:
         report["kept"].append({"file": c["path"].name, "as": stem,
                                "size": [c["w"], c["h"]],
                                "sharpness": c["sharpness"], "caption": caption,
-                               "caption_source": caption_sources.get(c["path"].name, "")})
+                               "caption_source": caption_sources.get(c["path"].name, ""),
+                               "reference_protected": c.get("priority_rank") is not None})
 
     # 合并已有模板 profile(名字/职业/外貌等)。照片足够才转 ready;
     # 少于 MIN_IMAGES(如模板只有 2 张)保持 template 并警告,
@@ -484,7 +617,16 @@ def cmd_prepare(args) -> int:
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     md = [f"# {name} 人物包质量报告", "",
           f"- trigger: `{trigger}`  保留 {len(kept)} 张 / 拒绝 {len(report['rejected'])} 张",
-          f"- 参考图 {len(ref_names)} 张,dataset `{character['dataset']}`", "", "## 拒绝"]
+          f"- 参考图 {len(ref_names)} 张,dataset `{character['dataset']}`",
+          f"- 摄入上限 --max-images: "
+          f"{report['max_images'] if report['max_images'] else '不限'}"
+          f"(保留 {len(kept)} / 拒绝 {len(report['rejected'])})",
+          f"- 已有 references 优先保留: "
+          f"{', '.join(report['references_protected']) or '无'}",
+          "", "## references 入选(评分制)"]
+    md += [f"- {r['file']}: {r['score']} 分({';'.join(r['reasons'])})"
+           for r in report.get("references_selection", [])] or ["- 无"]
+    md += ["", "## 拒绝"]
     md += [f"- {r['file']}: {r['reason']}" for r in report["rejected"]] or ["- 无"]
     (out / "quality_report.md").write_text("\n".join(md), encoding="utf-8")
 
@@ -811,6 +953,8 @@ def main() -> int:
     p.add_argument("--glasses", choices=["always", "never", "as_reference"],
                    default=None, help="省略=保留已有 profile 设置")
     p.add_argument("--references", type=int, default=4, help="锁脸参考图张数")
+    p.add_argument("--max-images", type=int, default=MAX_IMAGES,
+                   help="prepare 摄入上限,默认 30;0 或负数=不限(质量筛选照旧)")
     p.add_argument("--origin", choices=["real", "fictional"], default="",
                    help="人物来源:real=真人照片/fictional=虚构;省略保留已有标记,新人物默认 real")
     p.add_argument("--repeat", type=int, default=DEFAULT_REPEAT, help="kohya 每图重复次数")
