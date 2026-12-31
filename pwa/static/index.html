@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit10">
+<meta name="artforge-build" content="20261231-submit11">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit10</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit11</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit10</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit11</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -725,6 +725,9 @@
     <input type="file" id="vRefImage2" accept="image/*">
     <img id="vRefPreview2" class="ref-preview" alt="第二人物参考图预览" style="display:none;max-width:100%;border-radius:8px;margin-top:6px">
     <div id="vRefInfo2" style="color:#888;font-size:13px;word-break:break-all"></div></div>
+  <div class="field"><label>身份参考强度 <span id="vRefStrengthVal">0.35</span>（越低越少锁参考姿态/背景，姿态按分镜）</label>
+    <input type="range" id="vRefStrength" min="0.1" max="0.9" step="0.05" value="0.35" style="width:100%" oninput="document.getElementById('vRefStrengthVal').textContent=Number(this.value).toFixed(2)"></div>
+  <div class="field"><label><input type="checkbox" id="vKeepPose"> 保留参考图姿态（默认关：参考图只提取脸/发型/体型）</label></div>
   <div class="field"><label>总时长</label>
     <select id="vDuration"><option value="10">10 秒</option><option value="20">20 秒</option><option value="30">30 秒</option><option value="60">60 秒</option></select></div>
   <div class="field"><label>段数（多段自动合并,段间有冷却）</label>
@@ -819,7 +822,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit10';
+const BUILD_ID = '20261231-submit11';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -2286,6 +2289,8 @@ async function runVideo() {
   });
 }
 async function submitVideoBody(body) {
+  body.ref_strength = parseFloat(($('#vRefStrength')||{}).value) || 0.35;
+  body.keep_pose = !!(($('#vKeepPose')||{}).checked);
   const msg = $('#vMsg'), box = $('#vResult'), btn = $('#vBtn');
   box.innerHTML = ''; btn.disabled = true;
   const autoBtn = $('#vAutoBtn'); if (autoBtn) autoBtn.disabled = true;

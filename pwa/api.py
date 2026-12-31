@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit10"
+BUILD_ID = "20261231-submit11"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -3053,6 +3053,24 @@ class VideoShot(BaseModel):
     start_keyframe: str = ""         # 首帧 keyframe 描述
     end_keyframe: str = ""           # 尾帧 keyframe 描述
 
+def _video_identity_prompt(two_people=False):
+    who = "both reference people" if two_people else "the reference person"
+    return ("IDENTITY ONLY from the reference image(s): extract only face, "
+            f"hairstyle, age and body type of {who}. Ignore the reference "
+            "pose, outfit, background, props and composition completely; "
+            "do not copy the reference pose. Pose, outfit, scene and "
+            "background must follow the storyboard/prompt below. "
+            "参考图只提取身份:只保留脸型五官、发型、年龄感和体型;"
+            "完全忽略参考图的姿态、服装、背景、道具和构图,不要复制参考姿态;"
+            "姿态、服装、场景、背景严格按分镜/提示词生成。")
+
+def _video_img_strength(req):
+    """UI ref_strength=身份参考影响(低=少锁原图);图生图 strength 越高越按提示词。"""
+    if getattr(req, "keep_pose", False):
+        return 0.35
+    ref = max(0.1, min(0.9, float(getattr(req, "ref_strength", 0.35))))
+    return round(max(0.45, min(0.9, 1.0 - ref)), 2)
+
 class VideoRequest(BaseModel):
     prompt: str = ""                 # 提示词/动作描述
     scene: str = ""                  # 场景(可选,与 prompt 合并)
@@ -3060,6 +3078,8 @@ class VideoRequest(BaseModel):
     character2: str = "none"         # 第二人物 none/人物包名(双人视频)
     reference_image: Optional[str] = None  # 主角参考图 base64(手机上传)
     reference_image2: Optional[str] = None  # 第二人物参考图 base64(可选)
+    ref_strength: float = 0.35  # 身份参考影响 0.1-0.9,越低越少锁参考姿态/背景
+    keep_pose: bool = False     # 默认不保留参考姿态,只提取身份
     duration: int = 10               # 目标总时长秒 10/20/30/60;故事模式 0=自动
     segments: int = 1                # 段数 1-6,多段自动合并
     aspect: str = "9:16"
@@ -3114,6 +3134,8 @@ async def video(req: VideoRequest):
             raise HTTPException(400, "segments 须为 1-6")
     if req.aspect not in _VIDEO_ASPECTS:
         raise HTTPException(400, "aspect 须为 " + "/".join(_VIDEO_ASPECTS))
+    req.ref_strength = max(0.1, min(0.9, float(req.ref_strength or 0.35)))
+    req.keep_pose = bool(req.keep_pose)
     req.character = _resolve_video_character(req.character)
     req.character2 = _resolve_video_character(req.character2)
     if req.character != "none" and req.character == req.character2:
@@ -3125,7 +3147,8 @@ async def video(req: VideoRequest):
               duration=req.duration,
               segments=req.segments, aspect=req.aspect, mode=req.mode,
               has_reference=bool(req.reference_image),
-              has_reference2=bool(req.reference_image2))
+              has_reference2=bool(req.reference_image2),
+              ref_strength=req.ref_strength, keep_pose=req.keep_pose)
     asyncio.create_task(_run_video(tid, req))
     out = _video_out_dir(req.character)
     return {"task_id": tid, "build": BUILD_ID, "status": "pending",
@@ -3372,9 +3395,11 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
             return str(p)
         base_refs = [None, None]
         if req.reference_image:
-            base_refs[0] = _save_upload(req.reference_image, "_upload_ref.jpg")
+            up = _save_upload(req.reference_image, "_upload_ref.jpg")
+            base_refs[0] = up if req.keep_pose else _face_crop_ref(up, kf_dir)
         if req.reference_image2:
-            base_refs[1] = _save_upload(req.reference_image2, "_upload_ref2.jpg")
+            up2 = _save_upload(req.reference_image2, "_upload_ref2.jpg")
+            base_refs[1] = up2 if req.keep_pose else _face_crop_ref(up2, kf_dir)
         profiles = [None, None]; identity = ""
         sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
         from character_resolver import (build_duo_prompt, build_solo_prompt,
@@ -3413,13 +3438,15 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                  "与身份不变,优雅得体、美而不色情,无文字无水印。"))
 
         def make_keyframe(desc, scene, ref_path, label):
-            prompt = solo + identity + f"。场景:{scene or '与故事一致'}。画面:{desc}"
+            prompt = (solo + ("" if req.keep_pose else
+                              _video_identity_prompt(two_people))
+                      + identity + f"。场景:{scene or '与故事一致'}。画面:{desc}")
             refs = ref_path if isinstance(ref_path, list) else \
                 ([ref_path] if ref_path else [])
             try:
                 if refs:
                     r = img_gen.generate_from_image(
-                        prompt, refs, strength=0.45)
+                        prompt, refs, strength=_video_img_strength(req))
                 else:
                     r = img_gen.generate(prompt)
                 path = (r.get("result") or {}).get("image_path") \
@@ -3431,9 +3458,10 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                 return str(dst)
             except Exception as e:
                 warnings.append(f"关键帧 {label} 生成失败({e}),"
-                                "已回退参考图/文生视频")
+                                + ("已回退参考图" if req.keep_pose else
+                                   "身份模式不回退整张参考图,改文生视频避免锁姿态"))
                 logger.warning(f"keyframe {label} 失败: {e}")
-                return refs[0] if refs else None  # 回退首张参考/文生视频
+                return refs[0] if (refs and req.keep_pose) else None
 
         # keyframe 链:镜头首帧 -> 尾帧;同场景下一镜头首帧复用上一尾帧
         kf_paths = []
@@ -3446,8 +3474,9 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
             else:
                 start = make_keyframe(shot["start_keyframe"], shot["scene"],
                                       base_refs, f"shot{i+1:02d}_start")
+            end_refs = (start or base_refs) if req.keep_pose else base_refs
             end = make_keyframe(shot["end_keyframe"], shot["scene"],
-                                start or base_refs, f"shot{i+1:02d}_end")
+                                end_refs, f"shot{i+1:02d}_end")
             shot["start_keyframe_path"] = start or ""
             shot["end_keyframe_path"] = end or ""
             for pth in (start, end):
@@ -3456,7 +3485,8 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
             prev_end, prev_scene = end, shot["scene"]
         (work / "storyboard.json").write_text(json.dumps(
             {"story": req.story, "character": req.character,
-             "character2": req.character2,
+             "character2": req.character2, "ref_strength": req.ref_strength,
+             "keep_pose": req.keep_pose,
              "aspect": req.aspect, "source": source, "shots": shots,
              "warnings": warnings}, ensure_ascii=False, indent=2),
             encoding="utf-8")
@@ -3535,7 +3565,8 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
     base = (f"story_{req.character}" if req.character != "none"
             else "story")
     t["result"] = {
-        "mode": "story", "character": req.character,
+        "mode": "story", "ref_strength": req.ref_strength,
+        "keep_pose": req.keep_pose, "character": req.character,
         "character2": req.character2, "story": req.story,
         "aspect": req.aspect, "width": width, "height": height,
         "duration": total, "segments": len(shots) - len(failed),
@@ -3611,7 +3642,49 @@ async def _run_video(tid: str, req: VideoRequest):
             ref_list = [x for x in ref_imgs if x is not None]
             two_people = len(ref_list) >= 2 or req.character2 != "none" \
                 or bool(req.reference_image2)
-            if two_people and len(ref_list) >= 2:
+            if ref_list and not req.keep_pose:
+                # 身份模式:脸部裁剪 -> 按提示词生成首帧 keyframe -> 图生视频
+                if profiles[0] is not None and profiles[1] is not None:
+                    identity = build_duo_prompt(profiles[0], profiles[1],
+                                                scene=req.scene)
+                elif profiles[0] is not None or profiles[1] is not None:
+                    only = profiles[0] or profiles[1]
+                    try:
+                        identity = build_solo_prompt(only, scene=prompt,
+                                                     outfit="")
+                    except Exception:
+                        identity = f"人物:{only.label}"
+                else:
+                    identity = ("第一张参考图是第一位,第二张是第二位"
+                                if two_people else "参考图中的同一位人物")
+                people = ("exactly two people, no third person, no clones. "
+                          "画面恰好两个人,各自保持身份,自然互动。"
+                          if two_people else
+                          "exactly one person, solo, no second person, "
+                          "no clone. 画面只能一个人。")
+                import tempfile
+                from skills.image_generator.skill import ImageGenerator
+                with tempfile.TemporaryDirectory() as td:
+                    paths = []
+                    for i, im in enumerate(ref_list[:2]):
+                        pth = Path(td) / f"ref{i+1}.jpg"
+                        im.save(pth, quality=92)
+                        paths.append(_face_crop_ref(str(pth), td))
+                    r = ImageGenerator({"output_dir": td}).generate_from_image(
+                        people + _video_identity_prompt(two_people) + identity
+                        + "。场景:" + (req.scene or "与视频一致")
+                        + "。画面:" + prompt, paths,
+                        strength=_video_img_strength(req))
+                    kp = (r.get("result") or {}).get("image_path") \
+                        if isinstance(r, dict) else None
+                    if not kp or not Path(kp).exists():
+                        raise RuntimeError("身份首帧 keyframe 生成失败: "
+                                           + str((r or {}).get("error") or r)[:200])
+                    ref_img = PILImage.open(kp).convert("RGB"); ref_img.load()
+                prompt = (people + _video_identity_prompt(two_people)
+                          + identity + "。以已生成的首帧为准,保持身份不变。"
+                          "视频内容:" + prompt)
+            elif two_people and len(ref_list) >= 2:
                 # 双人首帧:两张参考(每人1张)生成同框 keyframe 再图生视频
                 if profiles[0] is not None and profiles[1] is not None:
                     identity = build_duo_prompt(profiles[0], profiles[1],
@@ -3634,7 +3707,8 @@ async def _run_video(tid: str, req: VideoRequest):
                             generate_from_image(
                                 duo + identity + "。场景:"
                                 + (req.scene or "与视频一致")
-                                + "。画面:" + prompt, paths, strength=0.45)
+                                + "。画面:" + prompt, paths,
+                                strength=_video_img_strength(req))
                         kp = (r.get("result") or {}).get("image_path") \
                             if isinstance(r, dict) else None
                         if not kp or not Path(kp).exists():
@@ -3743,7 +3817,8 @@ async def _run_video(tid: str, req: VideoRequest):
             "duration": data.get("duration", total_duration),
             "segments": actual_segments, "segments_requested": segments,
             "partial": actual_segments < segments,
-            "ref_source": ref_source,
+            "ref_source": ref_source, "ref_strength": req.ref_strength,
+            "keep_pose": req.keep_pose,
             "video_path": str(path), "video_name": path.name,
             "video_url": f"/api/video/file/{tid}",
             "download_name": _download_name(base, path, tid),
