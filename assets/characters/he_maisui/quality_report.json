@@ -4,26 +4,26 @@
   "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\he_maisui\\input",
   "kept": [
     {
-      "file": "02.webp",
-      "as": "he_maisui_01",
-      "size": [
-        976,
-        2192
-      ],
-      "sharpness": 1161.9,
-      "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长裙正常圆领浅灰开衫, 黑发低挽发髻木簪, 正面半身近景, 乡村小巷, 柔和日光",
-      "caption_source": "existing",
-      "reference_protected": false
-    },
-    {
       "file": "03.webp",
-      "as": "he_maisui_02",
+      "as": "he_maisui_01",
       "size": [
         976,
         2192
       ],
       "sharpness": 679.4,
       "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长裙正常圆领浅灰开衫, 黑发低挽发髻木簪, 45度侧脸头肩近景, 乡村小巷, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "02.webp",
+      "as": "he_maisui_02",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1161.9,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长裙正常圆领浅灰开衫, 黑发低挽发髻木簪, 正面半身近景, 乡村小巷, 柔和日光",
       "caption_source": "existing",
       "reference_protected": false
     },
@@ -40,8 +40,20 @@
       "reference_protected": false
     },
     {
-      "file": "06.webp",
+      "file": "13.webp",
       "as": "he_maisui_04",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1399.0,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长裙正常圆领浅灰开衫米色围裙, 黑发低挽发髻木簪, 三分之二身炒菜, 现代乡村厨房灶台前, 窗边暖光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "he_maisui_05",
       "size": [
         976,
         2192
@@ -52,8 +64,56 @@
       "reference_protected": false
     },
     {
+      "file": "14.webp",
+      "as": "he_maisui_06",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1942.5,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 米白针织衫正常圆领浅灰开衫鼠尾草绿长裙提菜篮, 黑发低挽发髻木簪, 全身站立买菜, 现代乡村市集蔬菜摊前, 清晨日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "12.webp",
+      "as": "he_maisui_07",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1850.5,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长大衣长裙红色针织围巾手套提布袋, 黑发低挽发髻木簪, 全身站立, 雪天乡村小巷瓦房, 柔和冬日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "15.webp",
+      "as": "he_maisui_08",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1817.6,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 米白针织衫正常圆领浅灰开衫深棕长裤白平底鞋, 黑发低挽发髻木簪, 全身骑电动车车篮装蔬菜, 现代乡村乡道田野瓦房, 傍晚暖光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "11.webp",
+      "as": "he_maisui_09",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1769.8,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长裙正常圆领浅灰开衫提编织篮, 黑发低挽发髻木簪, 全身站立, 金色麦田田间小路, 黄昏暖光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
       "file": "04.webp",
-      "as": "he_maisui_05",
+      "as": "he_maisui_10",
       "size": [
         976,
         2192
@@ -65,7 +125,7 @@
     },
     {
       "file": "07.webp",
-      "as": "he_maisui_06",
+      "as": "he_maisui_11",
       "size": [
         976,
         2192
@@ -77,7 +137,7 @@
     },
     {
       "file": "01.webp",
-      "as": "he_maisui_07",
+      "as": "he_maisui_12",
       "size": [
         976,
         2192
@@ -89,7 +149,7 @@
     },
     {
       "file": "08.webp",
-      "as": "he_maisui_08",
+      "as": "he_maisui_13",
       "size": [
         976,
         2192
@@ -101,13 +161,25 @@
     },
     {
       "file": "09.webp",
-      "as": "he_maisui_09",
+      "as": "he_maisui_14",
       "size": [
         976,
         2192
       ],
       "sharpness": 870.2,
       "caption": "he_maisui, vertical portrait photo, he_maisui, 现代日常装浅蓝衬衫深藏青长裤白平底鞋手持无字书, 黑发低挽发髻木簪, 全身站立, 现代图书馆书架前, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "16.webp",
+      "as": "he_maisui_15",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 566.6,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长裙正常圆领浅灰开衫, 黑发低挽发髻木簪, 夜晚灯下坐姿缝衣针线, 现代乡村家居木桌台灯窗外夜色, 暖黄灯光",
       "caption_source": "existing",
       "reference_protected": false
     }
@@ -122,32 +194,38 @@
   "references_protected": [],
   "caption_sources": {
     "06.webp": "existing",
+    "14.webp": "existing",
+    "12.webp": "existing",
+    "15.webp": "existing",
+    "11.webp": "existing",
     "04.webp": "existing",
+    "13.webp": "existing",
     "07.webp": "existing",
     "01.webp": "existing",
     "02.webp": "existing",
     "08.webp": "existing",
     "09.webp": "existing",
     "03.webp": "existing",
+    "16.webp": "existing",
     "10.webp": "existing"
   },
   "references_selection": [
     {
-      "file": "02.webp",
-      "score": 65.0,
+      "file": "03.webp",
+      "score": 64.9,
       "reasons": [
-        "脸部/半身近景(正面,半身,近景)",
-        "清晰度百分位50",
-        "补角度:正面"
+        "脸部/半身近景(近景)",
+        "清晰度百分位14",
+        "补角度:45度,侧脸"
       ]
     },
     {
-      "file": "03.webp",
-      "score": 56.5,
+      "file": "02.webp",
+      "score": 54.1,
       "reasons": [
-        "脸部/半身近景(近景)",
-        "清晰度百分位12",
-        "补角度:45度,侧脸"
+        "脸部/半身近景(正面,半身,近景)",
+        "清晰度百分位35",
+        "补角度:正面"
       ]
     },
     {
@@ -159,17 +237,35 @@
       ]
     },
     {
-      "file": "06.webp",
-      "score": -3.0,
+      "file": "13.webp",
+      "score": 3.4,
       "reasons": [
-        "清晰度百分位100",
-        "全身构图降权"
+        "清晰度百分位57"
       ]
     }
   ],
   "cleaned_stale": [
     "dataset/10_he_maisui/he_maisui_01.jpg",
     "dataset/10_he_maisui/he_maisui_01.txt",
-    "references/he_maisui_01.png"
+    "dataset/10_he_maisui/he_maisui_02.jpg",
+    "dataset/10_he_maisui/he_maisui_02.txt",
+    "dataset/10_he_maisui/he_maisui_03.jpg",
+    "dataset/10_he_maisui/he_maisui_03.txt",
+    "dataset/10_he_maisui/he_maisui_04.jpg",
+    "dataset/10_he_maisui/he_maisui_04.txt",
+    "dataset/10_he_maisui/he_maisui_05.jpg",
+    "dataset/10_he_maisui/he_maisui_05.txt",
+    "dataset/10_he_maisui/he_maisui_06.jpg",
+    "dataset/10_he_maisui/he_maisui_06.txt",
+    "dataset/10_he_maisui/he_maisui_07.jpg",
+    "dataset/10_he_maisui/he_maisui_07.txt",
+    "dataset/10_he_maisui/he_maisui_08.jpg",
+    "dataset/10_he_maisui/he_maisui_08.txt",
+    "dataset/10_he_maisui/he_maisui_09.jpg",
+    "dataset/10_he_maisui/he_maisui_09.txt",
+    "references/he_maisui_01.png",
+    "references/he_maisui_02.png",
+    "references/he_maisui_03.png",
+    "references/he_maisui_04.png"
   ]
 }
