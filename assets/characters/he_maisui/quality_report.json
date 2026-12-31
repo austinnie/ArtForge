@@ -4,8 +4,80 @@
   "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\he_maisui\\input",
   "kept": [
     {
-      "file": "01.webp",
+      "file": "02.webp",
       "as": "he_maisui_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1161.9,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长裙正常圆领浅灰开衫, 黑发低挽发髻木簪, 正面半身近景, 乡村小巷, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "03.webp",
+      "as": "he_maisui_02",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 679.4,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长裙正常圆领浅灰开衫, 黑发低挽发髻木簪, 45度侧脸头肩近景, 乡村小巷, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "he_maisui_03",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 300.5,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 现代日常装米白针织衫正常圆领, 黑发低挽发髻木簪, 微笑头肩特写, 现代公园绿树虚化背景, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "he_maisui_04",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1968.9,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长裙正常圆领浅灰开衫, 黑发低挽发髻木簪, 木长椅坐姿全身, 乡村小巷, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "04.webp",
+      "as": "he_maisui_05",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1459.9,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长裙正常圆领浅灰开衫, 黑发低挽发髻木簪, 侧身全身站立, 乡村小巷, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "07.webp",
+      "as": "he_maisui_06",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1377.3,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长裙正常圆领浅灰开衫, 黑发低挽发髻木簪, 行走全身, 乡村小巷, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "he_maisui_07",
       "size": [
         976,
         2192
@@ -14,23 +86,90 @@
       "caption": "he_maisui, vertical portrait photo, he_maisui, 深棕色长裙正常圆领浅灰开衫, 黑发低挽发髻木簪, 乡村小巷全身站立, 柔和日光",
       "caption_source": "existing",
       "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "he_maisui_08",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 937.5,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 现代日常装米白针织衫鼠尾草绿长裙白鞋帆布包, 黑发低挽发髻木簪, 全身站立, 现代城市咖啡馆外人行道, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "he_maisui_09",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 870.2,
+      "caption": "he_maisui, vertical portrait photo, he_maisui, 现代日常装浅蓝衬衫深藏青长裤白平底鞋手持无字书, 黑发低挽发髻木簪, 全身站立, 现代图书馆书架前, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
     }
   ],
-  "rejected": [],
+  "rejected": [
+    {
+      "file": "05.webp",
+      "reason": "近重复(同一画面)"
+    }
+  ],
   "max_images": 30,
   "references_protected": [],
   "caption_sources": {
-    "01.webp": "existing"
+    "06.webp": "existing",
+    "04.webp": "existing",
+    "07.webp": "existing",
+    "01.webp": "existing",
+    "02.webp": "existing",
+    "08.webp": "existing",
+    "09.webp": "existing",
+    "03.webp": "existing",
+    "10.webp": "existing"
   },
   "references_selection": [
     {
-      "file": "01.webp",
-      "score": -15.0,
+      "file": "02.webp",
+      "score": 65.0,
       "reasons": [
-        "清晰度百分位0",
+        "脸部/半身近景(正面,半身,近景)",
+        "清晰度百分位50",
+        "补角度:正面"
+      ]
+    },
+    {
+      "file": "03.webp",
+      "score": 56.5,
+      "reasons": [
+        "脸部/半身近景(近景)",
+        "清晰度百分位12",
+        "补角度:45度,侧脸"
+      ]
+    },
+    {
+      "file": "10.webp",
+      "score": 12.0,
+      "reasons": [
+        "脸部/半身近景(特写)",
+        "清晰度百分位0"
+      ]
+    },
+    {
+      "file": "06.webp",
+      "score": -3.0,
+      "reasons": [
+        "清晰度百分位100",
         "全身构图降权"
       ]
     }
   ],
-  "cleaned_stale": []
+  "cleaned_stale": [
+    "dataset/10_he_maisui/he_maisui_01.jpg",
+    "dataset/10_he_maisui/he_maisui_01.txt",
+    "references/he_maisui_01.png"
+  ]
 }
