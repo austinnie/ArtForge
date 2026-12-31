@@ -64,7 +64,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("artforge.api")
 
-BUILD_ID = "20261231-submit17"
+BUILD_ID = "20261231-submit18"
 SERVER_STARTED_AT = datetime.now().isoformat(timespec="seconds")
 TASK_LOG_PATH = PROJECT_ROOT / "output" / "pwa_task_log.jsonl"
 
@@ -3313,6 +3313,15 @@ def video_keyframe(task_id: str, idx: int):
                         content_disposition_type="inline")
 
 # ---------- 故事自动分镜:LLM 拆镜头 + keyframe + 逐段图生视频 ----------
+
+def _safe_video_text(text):
+    """故事/分镜敏感词改日常非露骨表达(BigModel 1301/Magic Hour 审核)。"""
+    try:
+        from services.video_agent import sanitize_video_prompt
+        return sanitize_video_prompt(text)
+    except Exception:
+        return str(text or "")
+
 def _normalize_shots(raw, target_duration: int = 0):
     """规范化分镜:每镜头 3-10 秒,最多 6 镜头,总时长<=60;目标时长按比例缩放。"""
     shots = []
@@ -3325,11 +3334,11 @@ def _normalize_shots(raw, target_duration: int = 0):
             dur = 5
         shots.append({
             "duration": max(3, min(10, dur)),
-            "action": str(x.get("action") or "").strip()[:200],
+            "action": _safe_video_text(str(x.get("action") or "").strip())[:300],
             "camera": str(x.get("camera") or "镜头平稳").strip()[:100],
-            "scene": str(x.get("scene") or "").strip()[:200],
-            "start_keyframe": str(x.get("start_keyframe") or "").strip()[:300],
-            "end_keyframe": str(x.get("end_keyframe") or "").strip()[:300],
+            "scene": _safe_video_text(str(x.get("scene") or "").strip())[:300],
+            "start_keyframe": _safe_video_text(str(x.get("start_keyframe") or "").strip())[:400],
+            "end_keyframe": _safe_video_text(str(x.get("end_keyframe") or "").strip())[:400],
         })
     shots = [x for x in shots if x["action"] or x["start_keyframe"]]
     if not shots:
@@ -3362,28 +3371,48 @@ def _normalize_shots(raw, target_duration: int = 0):
     return shots
 
 def _fallback_shots(story: str, target_duration: int = 0):
-    """LLM 不可用时按句号拆故事,明确标注来源,不静默。"""
-    parts = [x.strip() for x in re.split(r"[。！？!?；;\n]+", story or "")
-             if x.strip()]
-    if not parts:
-        parts = [str(story or "").strip() or "人物在场景中自然活动"]
-    # 合并过短句,最多 6 镜头
+    """LLM 不可用时本地分镜:只取每段对应子句,不把整句原样传每镜头。
+
+    子句先过敏感词改写(酒店->大堂喝茶、温泉->小镇休息区等),每镜头
+    配不同阶段模板(出发/途中/到达休息/收尾),场景/首尾帧各不相同。
+    """
+    text = _safe_video_text(story).split("日常公共休闲场景")[0]
+    # 先按句、再按子句拆,保证每镜头只拿到自己那一段
+    clauses = [x.strip() for x in re.split(r"[。！？!?；;\n，,、]+", text)
+               if x.strip() and "日常公共休闲场景" not in x]
+    if not clauses:
+        clauses = ["人物在明亮的公共休闲场所自然散步"]
+    # 合并过短子句,最多 6 镜头;超出的并入最后一镜,不复制整句
     merged = []
-    for part in parts:
-        if merged and (len(merged[-1]) < 12 or len(merged) >= 6):
+    for part in clauses:
+        if merged and (len(merged[-1]) < 4 or len(merged) >= 6):
             merged[-1] += "，" + part
         else:
             merged.append(part)
-    raw = [{"duration": 5, "action": x[:120], "camera": "镜头缓慢推进",
-            "scene": "", "start_keyframe": x[:160],
-            "end_keyframe": x[:160] + "，动作完成后的定格姿态"}
-           for x in merged[:6]]
+    beats = [("出发", "镜头缓慢推进", "人物整装出发,微笑看向镜头"),
+             ("途中", "镜头平稳跟随", "人物沿路前行,欣赏沿途风景"),
+             ("到达休息", "镜头缓慢横移", "人物到达目的地,在休息区坐下喝茶"),
+             ("互动", "镜头固定中景", "人物自然交谈,笑容轻松"),
+             ("收尾", "镜头缓慢拉远", "人物挥手告别,画面温馨收尾"),
+             ("定格", "镜头固定", "人物微笑定格,阳光明亮")]
+    raw = []
+    for i, clause in enumerate(merged[:6]):
+        beat, camera, tail = beats[min(i, len(beats) - 1)]
+        scene = clause[:60]
+        raw.append({
+            "duration": 5,
+            "action": f"{beat}:{clause[:100]}",
+            "camera": camera,
+            "scene": scene,
+            "start_keyframe": f"{clause[:120]},动作开始的自然姿态",
+            "end_keyframe": f"{tail},与上一动作自然衔接",
+        })
     return _normalize_shots(raw, target_duration)
 
 def _plan_storyboard(story: str, character: str, aspect: str,
                      target_duration: int = 0, character2: str = "none"):
     """Agnes text 拆分镜;失败回退按句拆分并带 warning。返回 (shots, source, warning)。"""
-    story = str(story or "").strip()[:3000]
+    story = _safe_video_text(str(story or "").strip())[:3000]
     if not story:
         raise ValueError("故事为空")
     try:
@@ -3402,7 +3431,7 @@ def _plan_storyboard(story: str, character: str, aspect: str,
               if character2 != "none" else
               "人物全程同一人、单人出镜、服装场景连贯;相邻镜头首尾姿态衔接")
              + "(上一镜头尾帧≈下一镜头首帧,换场景时在 scene 写明)。"
-             "动作要具体可拍(肢体动作+方向+速度),镜头运动具体"
+             "只写日常公共休闲场景:酒店只写大堂入住/休息区喝茶,温泉只写小镇散步/足汤休息区,""服装得体完整,温馨自然互动。动作要具体可拍(肢体动作+方向+速度),镜头运动具体"
              "(推/拉/摇/跟/固定)。优雅得体、美而不色情,无文字字幕。"
              '输出格式:{"shots":[{"duration":5,"action":"...","camera":"...",'
              '"scene":"...","start_keyframe":"首帧画面描述",'
@@ -3737,8 +3766,7 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
                     width=width, height=height, reference_image=ref_img)
                 if not isinstance(result, dict) \
                         or result.get("status") != "success":
-                    raise RuntimeError(str((result or {}).get("error")
-                                           or result)[:300])
+                    raise RuntimeError(str((result or {}).get("error") or result))
                 path = Path((result.get("result") or {}).get("video_path")
                             or "")
                 if not path.is_absolute():
@@ -3789,7 +3817,7 @@ async def _run_video_story(tid: str, req: VideoRequest, P):
             t["fallback_reason"] = "Agent 路由实际使用:" + "+".join(engines_used)
         if not seg_files:
             raise RuntimeError("全部镜头视频生成失败: "
-                               + "; ".join(warnings[-3:]))
+                               + "; ".join(warnings))
         P(90, "合并视频片段…")
         final = out / f"story_{stamp}_{tid[:6]}.mp4"
         if not _merge_mp4_reencode(seg_files, final):
@@ -3882,7 +3910,7 @@ async def _run_video(tid: str, req: VideoRequest):
                     ref_imgs[idx] = PILImage.open(
                         io.BytesIO(raw)).convert("RGB")
                     ref_source = "upload"
-            prompt = "，".join(x for x in (req.scene, req.prompt) if x)
+            prompt = _safe_video_text("，".join(x for x in (req.scene, req.prompt) if x))
             profiles = [None, None]
             sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
             from character_resolver import (build_duo_prompt,
@@ -4106,8 +4134,7 @@ async def _run_video(tid: str, req: VideoRequest):
                         root_logger.removeHandler(handler)
                 if not isinstance(result, dict) \
                         or result.get("status") != "success":
-                    raise RuntimeError(str((result or {}).get("error")
-                                           or result)[:300])
+                    raise RuntimeError(str((result or {}).get("error") or result))
                 data = result.get("result") or {}
                 data.setdefault("engine", "agnes")
                 return {"status": "success", "result": data}

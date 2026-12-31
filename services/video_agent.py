@@ -17,6 +17,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -67,6 +68,65 @@ STRATEGY_ORDER = {
 
 _LOCK = threading.Lock()
 
+# ---------- content-filter safe prompt rewriting ----------
+# BigModel 1301 / Magic Hour moderation often trigger on hotel/onsen/bed/
+# swimwear wording even for tasteful daily stories. Rewrite to public,
+# everyday, non-explicit scenes BEFORE sending; positive wording only
+# (negative lists containing sensitive words can themselves trigger filters).
+_SAFE_REPLACEMENTS = [
+    (r"一起住酒店|一起入住酒店|住酒店|入住酒店|酒店房间|酒店客房|宾馆房间",
+     "在酒店大堂办理入住后到休息区窗边喝茶聊天"),
+    (r"泡温泉|温泉浴|泡澡|洗澡|沐浴|浴室|浴缸|澡堂",
+     "在温泉小镇休息区喝茶、足汤边散步"),
+    (r"温泉(?!小镇)", "温泉小镇"),
+    (r"同床|床上|躺在床|睡觉|过夜|睡在一起|共眠",
+     "夜晚在窗边座位聊天看夜景"),
+    (r"亲吻|接吻|吻她|吻他|亲亲", "微笑对视"),
+    (r"性感|撩人|魅惑|诱惑", "优雅"),
+    (r"紧身|贴身", "合身"),
+    (r"泳装|比基尼|bikini|内衣|lingerie|睡衣|裸体|裸露|全裸|半裸|nude|naked",
+     "日常休闲服装"),
+    (r"胸部|大胸|翘臀|美腿|丝袜", "身姿挺拔"),
+    (r"hotel room|in a hotel|stay at a hotel|check into a hotel",
+     "hotel lobby check-in and tea by the window in the lounge"),
+    (r"onsen bath|hot spring bath|bathing|in the bath|bathtub",
+     "onsen town rest area, tea and a foot-bath stroll"),
+    (r"in bed|on the bed|sleeping together|spend the night",
+     "evening tea by the window enjoying the night view"),
+    (r"kissing|kiss", "smiling at each other"),
+    (r"sexy|seductive|tight-fitting|swimsuit",
+     "elegant fitted casual outfit"),
+]
+_SAFE_SUFFIX = "。日常公共休闲场景,服装得体完整,温馨自然互动,画面明亮清新。"
+
+def sanitize_video_prompt(text) -> str:
+    """Rewrite sensitive story wording to everyday non-explicit scenes."""
+    out = str(text or "")
+    for pat, rep in _SAFE_REPLACEMENTS:
+        out = re.sub(pat, rep, out, flags=re.I)
+    out = re.sub(r"\s+", " ", out).strip()
+    if out and "日常公共休闲场景" not in out:
+        out += _SAFE_SUFFIX
+    return out
+
+_GENERIC_SAFE_PROMPT = ("成年人物在明亮的公共休闲场所自然散步、微笑交谈,"
+                        "日常得体服装,镜头平稳推进" + _SAFE_SUFFIX)
+
+def _is_content_filter(msg) -> bool:
+    m = str(msg or "").lower()
+    return any(k in m for k in ("1301", "内容过滤", "content filter",
+                                "content_filter", "moderation", "审核",
+                                "敏感", "sensitive", "policy", "违规"))
+
+def _redact(msg) -> str:
+    """Full error text, but never echo keys/tokens."""
+    out = str(msg or "")
+    out = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._\-]+", r"\1***", out)
+    out = re.sub(r'(?i)(api[_-]?key["\'=:\s]+)[A-Za-z0-9._\-]+', r'\1***', out)
+    out = re.sub(r"\bsk-[A-Za-z0-9._\-]{8,}", "sk-***", out)
+    return out
+
+
 
 def _health_path(root) -> Path:
     return Path(root) / "output" / "video_agent_health.json"
@@ -110,7 +170,7 @@ def provider_status(root) -> list:
             "cooling_down": cooldown > now,
             "cooldown_sec": max(0, int(cooldown - now)),
             "last_status": h.get("last_status") or "unknown",
-            "last_error": (h.get("last_error") or "")[:160],
+            "last_error": _redact(h.get("last_error") or ""),
             "success": int(h.get("success") or 0),
             "failure": int(h.get("failure") or 0),
         })
@@ -161,10 +221,12 @@ def record_result(root, pid, ok, error=""):
             h["last_status"] = "ok"; h["last_error"] = ""
             h["cooldown_until"] = 0
         else:
-            msg = str(error or "")[:300]
+            msg = _redact(error or "")
             h["failure"] = int(h.get("failure") or 0) + 1
             h["last_status"] = "error"; h["last_error"] = msg
-            if any(k in msg for k in ("video_queue_full", "队列满",
+            if _is_content_filter(msg):
+                h["cooldown_until"] = now + 60
+            elif any(k in msg for k in ("video_queue_full", "队列满",
                                       "排队等待超过上限")):
                 h["cooldown_until"] = now + 600
             elif any(k in msg for k in ("401", "403", "无效的令牌",
@@ -220,16 +282,17 @@ class VideoAgent:
             try:
                 result = callbacks[pid]()
             except Exception as e:
-                msg = str(e)[:300]
+                msg = _redact(e)
                 record_result(self.root, pid, False, msg)
                 self.decisions.append(
                     {"provider": pid, "label": label, "status": "failed",
                      "reason": msg,
                      "elapsed_sec": round(time.time() - started, 1)})
                 errors.append(f"{pid}: {msg}")
-                if any(k in msg for k in ("video_queue_full", "队列满",
-                                          "排队等待超过上限", "401", "403",
-                                          "引擎不可用", "未配置")):
+                if _is_content_filter(msg) or any(
+                        k in msg for k in ("video_queue_full", "队列满",
+                                           "排队等待超过上限", "401", "403",
+                                           "引擎不可用", "未配置")):
                     self.dead.add(pid)
                 if "已取消" in msg:
                     if self.cancel_event is not None and \
@@ -252,7 +315,7 @@ class VideoAgent:
                  "reason": cand["reason"],
                  "elapsed_sec": round(time.time() - started, 1)})
             return pid, result
-        raise RuntimeError("Agent 全部方案失败: " + "; ".join(errors[-4:]))
+        raise RuntimeError("Agent 全部方案失败: " + "; ".join(errors))
 
 
 # ---------- cloud provider segment clients (key from env only) ----------
@@ -285,7 +348,7 @@ def _poll(get_fn, ok_states, fail_states, timeout=1200, interval=10,
         if state in ok_states:
             return data
         if state in fail_states:
-            raise RuntimeError(f"{label} 生成失败: {str(data)[:300]}")
+            raise RuntimeError(f"{label} 生成失败: {_redact(data)}")
         time.sleep(interval)
     raise RuntimeError(f"{label} 超时({timeout}秒)")
 
@@ -312,10 +375,10 @@ def _magichour_segment(prompt, duration, ref_path, end_ref_path, out_path,
                                            "extension": ext}]}, timeout=60)
         if r.status_code >= 400:
             raise RuntimeError(
-                f"Magic Hour 上传签名 HTTP {r.status_code}: {r.text[:200]}")
+                f"Magic Hour 上传签名 HTTP {r.status_code}: {_redact(r.text)}")
         item = (r.json().get("items") or [{}])[0]
         if not item.get("upload_url") or not item.get("file_path"):
-            raise RuntimeError(f"Magic Hour 上传签名响应不完整: {str(item)[:200]}")
+            raise RuntimeError(f"Magic Hour 上传签名响应不完整: {_redact(item)}")
         # Presigned PUT: URL itself authorizes; do not send API key.
         put = requests.put(item["upload_url"],
                            data=Path(path).read_bytes(), timeout=300)
@@ -357,10 +420,10 @@ def _magichour_segment(prompt, duration, ref_path, end_ref_path, out_path,
     r = requests.post(f"{base}/image-to-video", headers=headers,
                       json=body, timeout=120)
     if r.status_code >= 400:
-        raise RuntimeError(f"Magic Hour HTTP {r.status_code}: {r.text[:200]}")
+        raise RuntimeError(f"Magic Hour HTTP {r.status_code}: {_redact(r.text)}")
     pid = r.json().get("id")
     if not pid:
-        raise RuntimeError(f"Magic Hour 未返回任务 id: {r.text[:200]}")
+        raise RuntimeError(f"Magic Hour 未返回任务 id: {_redact(r.text)}")
     def fetch_project():
         resp = requests.get(f"{base}/video-projects/{pid}",
                             headers=headers, timeout=60)
@@ -375,7 +438,7 @@ def _magichour_segment(prompt, duration, ref_path, end_ref_path, out_path,
     downloads = data.get("downloads") or []
     url = (downloads[0].get("url") if downloads else None)
     if not url:
-        raise RuntimeError(f"Magic Hour 完成但无下载地址: {str(data)[:200]}")
+        raise RuntimeError(f"Magic Hour 完成但无下载地址: {_redact(data)}")
     return _download(url, out_path)
 
 
@@ -397,11 +460,11 @@ def _fal_segment(prompt, duration, ref_path, end_ref_path, out_path,
     r = requests.post(f"https://queue.fal.run/{model}", headers=headers,
                       json=body, timeout=120)
     if r.status_code >= 400:
-        raise RuntimeError(f"fal.ai HTTP {r.status_code}: {r.text[:200]}")
+        raise RuntimeError(f"fal.ai HTTP {r.status_code}: {_redact(r.text)}")
     sub = r.json()
     status_url, response_url = sub.get("status_url"), sub.get("response_url")
     if not status_url or not response_url:
-        raise RuntimeError(f"fal.ai 未返回队列地址: {str(sub)[:200]}")
+        raise RuntimeError(f"fal.ai 未返回队列地址: {_redact(sub)}")
     _poll(lambda: requests.get(status_url, headers=headers,
                                timeout=60).json(),
           {"completed", "complete", "succeeded"},
@@ -412,7 +475,7 @@ def _fal_segment(prompt, duration, ref_path, end_ref_path, out_path,
     video = r.json().get("video") or {}
     url = video.get("url") if isinstance(video, dict) else None
     if not url:
-        raise RuntimeError(f"fal.ai 完成但无视频地址: {r.text[:200]}")
+        raise RuntimeError(f"fal.ai 完成但无视频地址: {_redact(r.text)}")
     return _download(url, out_path)
 
 
@@ -431,7 +494,7 @@ def _replicate_segment(prompt, duration, ref_path, end_ref_path, out_path,
         f"https://api.replicate.com/v1/models/{model}/predictions",
         headers=headers, json={"input": inp}, timeout=120)
     if r.status_code >= 400:
-        raise RuntimeError(f"Replicate HTTP {r.status_code}: {r.text[:200]}")
+        raise RuntimeError(f"Replicate HTTP {r.status_code}: {_redact(r.text)}")
     pred = r.json()
     get_url = ((pred.get("urls") or {}).get("get")
                or f"https://api.replicate.com/v1/predictions/{pred.get('id')}")
@@ -443,7 +506,7 @@ def _replicate_segment(prompt, duration, ref_path, end_ref_path, out_path,
     output = data.get("output")
     url = output[0] if isinstance(output, list) and output else output
     if not isinstance(url, str) or not url.startswith("http"):
-        raise RuntimeError(f"Replicate 完成但无视频地址: {str(data)[:200]}")
+        raise RuntimeError(f"Replicate 完成但无视频地址: {_redact(data)}")
     return _download(url, out_path)
 
 
@@ -486,10 +549,10 @@ def _bigmodel_segment(prompt, duration, ref_path, end_ref_path, out_path,
                       json=body, timeout=120)
     if r.status_code >= 400:
         raise RuntimeError(
-            f"BigModel HTTP {r.status_code}: {r.text[:240]}")
+            f"BigModel HTTP {r.status_code}: {_redact(r.text)}")
     task_id = r.json().get("id")
     if not task_id:
-        raise RuntimeError(f"BigModel 未返回任务 id: {r.text[:240]}")
+        raise RuntimeError(f"BigModel 未返回任务 id: {_redact(r.text)}")
     if progress:
         progress("BigModel CogVideoX-Flash 已受理,轮询生成结果…")
 
@@ -508,7 +571,7 @@ def _bigmodel_segment(prompt, duration, ref_path, end_ref_path, out_path,
     results = data.get("video_result") or []
     url = results[0].get("url") if results and isinstance(results[0], dict) else None
     if not url:
-        raise RuntimeError(f"BigModel 完成但无视频地址: {str(data)[:240]}")
+        raise RuntimeError(f"BigModel 完成但无视频地址: {_redact(data)}")
     return _download(url, out_path)
 
 
@@ -522,7 +585,24 @@ def cloud_segment(provider, prompt, duration, ref_path, end_ref_path,
     fn = CLOUD_SEGMENT.get(provider)
     if not fn:
         raise RuntimeError(f"未知云端视频方案: {provider}")
-    if provider == "bigmodel":
-        return fn(prompt, duration, ref_path, end_ref_path, out_path,
-                  progress, width=width, height=height)
-    return fn(prompt, duration, ref_path, end_ref_path, out_path, progress)
+    safe_prompt = sanitize_video_prompt(prompt)
+
+    def _call(p):
+        if provider == "bigmodel":
+            return fn(p, duration, ref_path, end_ref_path, out_path,
+                      progress, width=width, height=height)
+        return fn(p, duration, ref_path, end_ref_path, out_path, progress)
+
+    try:
+        return _call(safe_prompt)
+    except Exception as e:
+        if not _is_content_filter(e):
+            raise
+        if progress:
+            progress(f"{provider} 内容审核未通过,已改日常非露骨表达重试一次…")
+        try:
+            return _call(_GENERIC_SAFE_PROMPT)
+        except Exception as e2:
+            raise RuntimeError(
+                f"{provider} 内容审核失败(已安全改写重试仍未通过): "
+                f"首次:{_redact(e)}; 重试:{_redact(e2)}") from e2

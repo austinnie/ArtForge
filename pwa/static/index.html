@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#c25b3b">
-<meta name="artforge-build" content="20261231-submit17">
+<meta name="artforge-build" content="20261231-submit18">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ArtForge">
 <link rel="manifest" href="/manifest.json">
@@ -287,7 +287,7 @@
     <div id="loginError"></div>
     <button id="loginBtn" class="btn">登 录</button>
     <p style="text-align:center;font-size:12px;color:#bbb;margin-top:24px;">
-      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit17</span>
+      ArtForge · 仅供本人使用<br><span class="build-badge">前端 20261231-submit18</span>
     </p>
   </div>
 </div>
@@ -301,7 +301,7 @@
     <h1>🎎 ArtForge</h1>
     <div class="topbar-right">
       <span id="status" style="font-size:12px;color:#888;">就绪</span>
-      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit17</span>
+      <span class="build-badge" id="buildBadge" title="前端/服务端版本">20261231-submit18</span>
       <button onclick="doLogout()">登出</button>
     </div>
   </div>
@@ -844,7 +844,7 @@ if (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
 // ============================================================
 
 const AUTH_KEY = 'artforge_auth';
-const BUILD_ID = '20261231-submit17';
+const BUILD_ID = '20261231-submit18';
 function downloadName(base,tid,ext){const d=new Date();const ts=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'_'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');const stem=String(base||'artforge').replace(/[^0-9A-Za-z_\-\u4e00-\u9fff]+/g,'_').replace(/^_+|_+$/g,'')||'artforge';return stem+'_'+ts+'_'+String(tid||'task').replace(/[^0-9A-Za-z]/g,'').slice(0,6)+(ext||'.png');}
 
 function getAuth() { return localStorage.getItem(AUTH_KEY) || ''; }
@@ -1170,9 +1170,10 @@ async function pollTask(urlBase, taskId, barId, msgId, onDone, onError) {
       const fullMsg=(s.message||'')+suffix+(stageInfo?(' · '+stageInfo):'')+tail;
       if (s.progress>lastP){lastP=s.progress;setProgress(barId,msgId,s.progress,fullMsg);}
       else if(s.message){const m=$('#'+msgId); if(m){m.textContent=fullMsg;m.style.whiteSpace='pre-wrap';m.style.wordBreak='break-all';}}
+      if (urlBase === '/api/video' && s.agent_plan && typeof renderAgentPlan === 'function') renderAgentPlan(s.agent_plan, s.agent_decisions);
       if(s.status==='done'){finished=true;clearInterval(timer);try{localStorage.removeItem('artforge_task')}catch(e){}
         try{await onDone(taskId,s.result);}catch(err){onError('任务完成但结果显示失败: '+err.message);}}
-      else if(s.status==='error'){finished=true;clearInterval(timer);try{localStorage.removeItem('artforge_task')}catch(e){} onError(s.error||'未知错误');}
+      else if(s.status==='error'){finished=true;clearInterval(timer);try{localStorage.removeItem('artforge_task')}catch(e){} if (urlBase === '/api/video' && s.agent_plan && typeof renderAgentPlan === 'function') renderAgentPlan(s.agent_plan, s.agent_decisions); onError(s.error||'未知错误');}
     } catch(e) {
       if(e.__auth_failed){clearInterval(timer);return;}
       fails++;
@@ -2350,6 +2351,8 @@ async function loadVideoProviders() {
       escapeHtml(x.label) + ':' + (x.has_key ? '已配置' : '未配置 ' + (x.key_env || ''))
       + ' · ' + escapeHtml(x.cost) + ' · ' + escapeHtml(x.model)
       + (x.cooling_down ? ' · 冷却中' + x.cooldown_sec + '秒' : '')
+      + ' · 成功' + (x.success || 0) + '/失败' + (x.failure || 0)
+      + (x.last_error ? '<br>　↳ 上次失败: ' + escapeHtml(x.last_error) : '')
       + ' · ' + escapeHtml(x.note)).join('<br>');
   } catch (e) { if (!e.__auth_failed) box.textContent = '方案状态加载失败: ' + e.message; }
 }
@@ -2359,7 +2362,7 @@ function renderAgentPlan(plan, decisions) {
     escapeHtml(x.label) + (x.enabled ? ' ✓' : ' 跳过:' + escapeHtml(x.reason))).join(' → ');
   if (decisions && decisions.length) html += '<br>' + decisions.map(x =>
     escapeHtml(x.label || '') + ' ' + escapeHtml(x.provider) + ':' + escapeHtml(x.status)
-    + (x.reason ? ' ' + escapeHtml(String(x.reason).slice(0,120)) : '')).join('<br>');
+    + (x.reason ? ' ' + escapeHtml(String(x.reason)) : '')).join('<br>');
   box.innerHTML = html;
 }
 async function submitVideoBody(body) {
