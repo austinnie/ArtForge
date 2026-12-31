@@ -38,8 +38,8 @@ PROVIDERS = {
     "magichour": {"label": "Magic Hour 免费额度", "cost": "free_credits",
                   "quality": 65, "env_key": "MAGIC_HOUR_API_KEY",
                   "paid": False, "model_env": "MAGIC_HOUR_VIDEO_MODEL",
-                  "model_default": "wan-2.2",
-                  "note": "注册免费 credits,Wan 2.2 480p,需 Key"},
+                  "model_default": "ltx-2.5",
+                  "note": "注册免费 credits,LTX 2.5 480p 24 credits/秒,支持尾帧,需 Key"},
     "fal": {"label": "fal.ai Wan", "cost": "paid", "quality": 90,
             "env_key": "FAL_KEY", "paid": True,
             "model_env": "FAL_VIDEO_MODEL",
@@ -323,9 +323,15 @@ def _magichour_segment(prompt, duration, ref_path, end_ref_path, out_path,
             raise RuntimeError(f"Magic Hour 素材上传 HTTP {put.status_code}")
         return item["file_path"]
 
-    model = os.getenv("MAGIC_HOUR_VIDEO_MODEL", "wan-2.2") or "wan-2.2"
+    # ltx-2.5 and wan-2.2 both cost 24 credits/sec at 480p on Free.
+    # LTX wins as default: end-frame support, any integer duration, and
+    # optional audio at no extra credit cost. Wan remains selectable for
+    # stronger physical motion/camera movement via MAGIC_HOUR_VIDEO_MODEL.
+    model = (os.getenv("MAGIC_HOUR_VIDEO_MODEL") or "ltx-2.5").strip().lower()
+    if model in ("", "default"):
+        model = "ltx-2.5"
     assets = {"image_file_path": upload(ref_path)}
-    # Official schema: wan-2.2 does not support an end frame.
+    # Official schema: ltx-2.5 supports an end frame; wan-2.2 does not.
     if end_ref_path and model != "wan-2.2":
         assets["end_image_file_path"] = upload(end_ref_path)
     if model == "wan-2.2":
@@ -334,12 +340,18 @@ def _magichour_segment(prompt, duration, ref_path, end_ref_path, out_path,
         # Free tier cap is 10s; 15s needs qualifying purchase/auto-reload.
         end_seconds = min(end_seconds, 10)
     else:
+        # ltx-2.5: any integer 1-60; Free cap is 10s.
         end_seconds = max(1, min(10, round(float(duration or 5))))
+    # LTX audio costs no extra credits, but generated sound can clash with
+    # BGM/story audio, so default off; MAGIC_HOUR_AUDIO=1 enables it.
+    # Wan-2.2 has no native audio support.
+    audio = model != "wan-2.2" and os.getenv(
+        "MAGIC_HOUR_AUDIO", "").strip().lower() in ("1", "true", "yes", "on")
     body = {"assets": assets,
             "end_seconds": end_seconds,
             "style": {"prompt": prompt[:10000]},
             "resolution": os.getenv("MAGIC_HOUR_RESOLUTION", "480p"),
-            "audio": False,
+            "audio": audio,
             "model": model,
             "name": "ArtForge Magic Hour video"}
     r = requests.post(f"{base}/image-to-video", headers=headers,
