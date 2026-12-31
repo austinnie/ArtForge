@@ -6,6 +6,16 @@ const { app, BrowserWindow, shell } = require("electron");
 // The shell only displays the existing local PWA; it does not start it.
 const PWA_URL = "http://127.0.0.1:8000";
 
+// Cache-busting entry URL: the PWA service worker (pwa/static/sw.js)
+// is cache-first for "/" and "/index.html", so a plain load can keep
+// showing a stale UI after the PWA updates. A fresh query string
+// misses that cache entry and forces a network fetch of the current
+// index.html on every launch (login/localStorage are untouched;
+// /api/* is network-only in the service worker either way).
+function pwaEntryUrl() {
+  return `${PWA_URL}/?_shell_ts=${Date.now()}`;
+}
+
 function errorPageHtml(detail) {
   const safeDetail = String(detail || "").replace(/[<>&"]/g, "");
   return `<!doctype html>
@@ -20,7 +30,7 @@ button{font-size:1rem;padding:.45em 1.2em;cursor:pointer}</style></head>
 <p>请先在 ArtForge 根目录启动 PWA：<code>python pwa\\start_pwa.py</code>
 或双击 <code>pwa\\start_pwa.bat</code>，确认浏览器能打开上面的地址，
 然后点重试。</p>
-<p><button type="button" onclick="location.href='${PWA_URL}/'">重试连接</button></p>
+<p><button type="button" onclick="location.href='${PWA_URL}/?_shell_ts='+Date.now()">重试连接</button></p>
 </body></html>`;
 }
 
@@ -77,7 +87,7 @@ function createWindow() {
     }
   });
 
-  win.loadURL(PWA_URL + "/");
+  win.loadURL(pwaEntryUrl());
   return win;
 }
 
