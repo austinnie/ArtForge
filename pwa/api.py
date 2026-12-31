@@ -97,7 +97,7 @@ def _install_conn_reset_handler():
             loop.default_exception_handler(context)
     loop.set_exception_handler(_handler)
 
-BUILD_ID = "20261231-submit31"
+BUILD_ID = "20261231-submit32"
 
 # 引擎规则(2026-12-31 用户决定):文生图可选 API,图生图固定 Agnes。
 TEXT_ENGINES = ("agnes", "pollinations", "bigmodel", "cloudflare")
@@ -3019,6 +3019,27 @@ class MangaRequest(BaseModel):
     theme: str = ""            # 空=按上一话钩子/随机续写
     title: str = ""            # 可选系列标题
 
+def _manga_safety_status():
+    """只读项目敏感设置(config.settings 以项目根绝对路径 load .env);
+    读取失败按默认安全值并带警告,不静默。"""
+    try:
+        from config.settings import settings
+        safe = bool(settings.safe_mode)
+        check = bool(settings.enable_safety_check)
+        nude = bool(settings.allow_art_nude)
+        warning = ""
+    except Exception as e:
+        safe, check, nude = True, True, False
+        warning = (f"敏感设置读取失败({type(e).__name__}: {e}),"
+                   "按默认安全值 true/true/false 处理")
+    return {"safe_mode": safe, "enable_safety_check": check,
+            "allow_art_nude": nude, "effective": bool(safe and check),
+            "source": "config.settings (.env)", "warning": warning}
+
+@app.get("/api/manga/safety")
+def manga_safety():
+    return {"build": BUILD_ID, "safety": _manga_safety_status()}
+
 @app.post("/api/manga")
 async def manga(req: MangaRequest):
     cr = _resolver()
@@ -3045,7 +3066,8 @@ async def manga(req: MangaRequest):
     out = cr.output_dir(profile, "manga", root=PROJECT_ROOT)
     return {"task_id": tid, "build": BUILD_ID, "status": "pending",
             "character": req.character, "character2": req.character2,
-            "pages": req.pages, "output_dir": str(out)}
+            "pages": req.pages, "output_dir": str(out),
+            "safety": _manga_safety_status()}
 
 @app.get("/api/manga/task/{task_id}")
 def manga_status(task_id: str):
@@ -3221,7 +3243,10 @@ async def _run_manga(tid: str, req: MangaRequest):
             "character": req.character, "character2": req.character2,
             "engine": "agnes", "engine_requested": "agnes",
             "warnings": ["漫画编剧+人物锁脸图生图固定 Agnes"],
-            "pages": int(req.pages), "theme": script_info.get("theme") or req.theme,
+            "pages": int(req.pages),
+            "theme": ((script_info.get("safety") or {}).get("display_theme")
+                      or script_info.get("theme") or req.theme),
+            "safety": script_info.get("safety") or _manga_safety_status(),
             "title": script_info.get("title") or req.title,
             "episode": script_info.get("episode"),
             "episode_title": script_info.get("episode_title"),

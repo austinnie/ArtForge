@@ -46,6 +46,80 @@ _STAGE_DEFS = [
 ]
 _EXPLICIT_RE = re.compile(r"做爱|性爱|上床|高潮|裸体|裸|内衣|亲热|缠绵|房事")
 
+# --- 敏感过滤设置:读项目 config/settings.py(.env 由 settings 以项目根
+# 绝对路径 load_dotenv,与 PWA 子进程/计划任务 cwd 无关) -------------------
+def _load_safety_settings():
+    """读 SAFE_MODE/ENABLE_SAFETY_CHECK/ALLOW_ART_NUDE;失败按默认安全值+警告。"""
+    try:
+        from config.settings import settings
+        safe = bool(settings.safe_mode)
+        check = bool(settings.enable_safety_check)
+        nude = bool(settings.allow_art_nude)
+        warning = ""
+    except Exception as e:
+        safe, check, nude = True, True, False
+        warning = (f"敏感设置读取失败({type(e).__name__}: {e}),"
+                   "按默认安全值 SAFE_MODE=true/ENABLE_SAFETY_CHECK=true/"
+                   "ALLOW_ART_NUDE=false 处理")
+    return {"safe_mode": safe, "enable_safety_check": check,
+            "allow_art_nude": nude, "effective": bool(safe and check),
+            "source": "config.settings (.env)", "warning": warning}
+
+def _safety_blocked(text):
+    """现有 SafetyFilter 黑名单 + 漫画呈现层露骨词;返回是否命中。"""
+    text = str(text or "")
+    if not text:
+        return False
+    try:
+        from core.safety import SafetyFilter
+        ok, _reason = SafetyFilter().check(text)
+        if not ok:
+            return True
+    except Exception:
+        pass
+    return bool(_EXPLICIT_RE.search(text))
+
+def _apply_safety_presentation(panels, title, episode_title, theme,
+                               manual_beats, safety, solo=False,
+                               lead_name="女主"):
+    """呈现层过滤:不删 beat;命中字段换成同 beat 的安全分镜字段。
+    理解层(theme/beats 原文)不改;过滤关时原样返回。"""
+    info = dict(safety)
+    info.update({"hits": 0, "filtered_fields": [], "display_theme": theme})
+    if not safety.get("effective"):
+        return panels, title, episode_title, info
+    safe_panels = (_beat_panels(manual_beats, len(panels), solo=solo,
+                                lead_name=lead_name)
+                   if manual_beats else [])
+    fields = ("scene", "background", "action", "dialogue", "narration",
+              "outfit")
+    generic = {"scene": "日常场景，两人按计划推进这一段行程",
+               "background": "日常场景环境", "action": "两人并肩行动聊天",
+               "dialogue": "这一段慢慢走，刚刚好。", "narration": "",
+               "outfit": "整齐的浅色日常服装"}
+    out = []
+    for i, panel in enumerate(panels):
+        p = dict(panel)
+        for f in fields:
+            if _safety_blocked(p.get(f, "")):
+                p[f] = (safe_panels[i].get(f) if i < len(safe_panels)
+                        else generic[f])
+                info["hits"] += 1
+                info["filtered_fields"].append(f"page{i+1}.{f}")
+        out.append(p)
+    if _safety_blocked(title):
+        title = _manual_episode_title(manual_beats) if manual_beats else "日常故事"
+        info["hits"] += 1; info["filtered_fields"].append("title")
+    if _safety_blocked(episode_title):
+        episode_title = (_manual_episode_title(manual_beats)
+                         if manual_beats else "日常故事")
+        info["hits"] += 1; info["filtered_fields"].append("episode_title")
+    if _safety_blocked(theme):
+        info["display_theme"] = ("→".join(b["label"] for b in manual_beats)
+                                 if manual_beats else "日常主题")
+        info["hits"] += 1; info["filtered_fields"].append("theme")
+    return out, title, episode_title, info
+
 # --- 手动主题 beat:优先级最高,旧标题/钩子不得覆盖 -------------------------
 def _beat_category(seg):
     if _EXPLICIT_RE.search(seg) or "亲密" in seg:
@@ -986,6 +1060,13 @@ def main():
         title_hint = args.title or prev.get("title") or ""
     # 每次生成独立种子:同日多次生成也推进,不按日期固定。
     run_seed = (time.time_ns() // 1_000_000) + episode * 7919
+    safety = _load_safety_settings()
+    print(f"[manga-stage] safety: SAFE_MODE={str(safety['safe_mode']).lower()} "
+          f"ENABLE_SAFETY_CHECK={str(safety['enable_safety_check']).lower()} "
+          f"ALLOW_ART_NUDE={str(safety['allow_art_nude']).lower()} "
+          f"过滤={'生效' if safety['effective'] else '未生效'}"
+          + (f" 警告:{safety['warning']}" if safety["warning"] else ""),
+          flush=True)
     beat_text = "→".join(b["label"] for b in manual_beats)
     print(f"[manga-stage] script:start 第{episode}话,本话主题: {theme}"
           + (f",手动必达beat: {beat_text}" if manual_beats else ",留空续写")
@@ -999,7 +1080,9 @@ def main():
             setting=theme, previous=previous,
             episode=episode, title=title_hint, run_seed=run_seed,
             manual_theme=theme if manual_beats else "",
-            manual_beats=manual_beats, repair_note=repair_note)
+            manual_beats=manual_beats, repair_note=repair_note,
+            safety_filter_effective=safety["effective"],
+            safety_settings=safety)
 
     try:
         result = _call_writer()
@@ -1053,6 +1136,13 @@ def main():
     else:
         title = title_hint or script_title or f"日常{theme}故事"
         episode_title = None
+    panels, title, episode_title, safety_info = _apply_safety_presentation(
+        panels, title, episode_title, theme, manual_beats, safety,
+        solo=solo, lead_name=lead_name)
+    print(f"[manga-stage] safety:apply 过滤="
+          f"{'生效' if safety_info['effective'] else '未生效'} "
+          f"命中={safety_info['hits']} 字段={safety_info['filtered_fields']}",
+          flush=True)
     summary, hook, last_dialogue = _build_summary(episode, theme, panels)
     if not manual_beats:
         episode_title = _episode_title(theme, panels, hook, title_hint, prev) if len(_scene_chain(title_hint, theme)) >= 2 else (script_episode_title or _episode_title(theme, panels, hook, title_hint, prev))
@@ -1075,6 +1165,10 @@ def main():
         print(f"[manga-stage] page:{i}/{len(panels)} 第{i}页出图中: {panel.get('scene','')[:60]}", flush=True)
         prompt = build_page_prompt(panel, theme, episode, i - 1,
                                    character, character2)
+        if safety_info["effective"] and _safety_blocked(prompt):
+            prompt = _EXPLICIT_RE.sub("后续情节", prompt)
+            safety_info["hits"] += 1
+            safety_info["filtered_fields"].append(f"page{i}.prompt")
         refs = [str(x) for x in select_refs(
             character, scene=panel.get("scene", ""), outfit=panel.get("outfit", ""))]
         if character2:
@@ -1164,6 +1258,7 @@ def main():
         "last_dialogue": last_dialogue, "chain": chain,
         "manual_theme": theme if manual_beats else "",
         "beats": manual_beats, "beat_coverage": beat_coverage,
+        "safety": safety_info,
         "scenes": [p["scene"] for p in panels],
         "dialogues": [p.get("dialogue", "") for p in panels],
         "run_seed": run_seed,
@@ -1183,6 +1278,7 @@ def main():
         "chain": chain,
         "manual_theme": theme if manual_beats else "",
         "beats": manual_beats, "beat_coverage": beat_coverage,
+        "safety": safety_info,
         "run_seed": run_seed,
         "history": history[-8:],
         "character": character.name,
@@ -1199,6 +1295,7 @@ def main():
          "last_dialogue": last_dialogue, "chain": chain,
          "manual_theme": theme if manual_beats else "",
          "beats": manual_beats, "beat_coverage": beat_coverage,
+        "safety": safety_info,
          "run_seed": run_seed, "scenes": panels},
         ensure_ascii=False, indent=2), encoding="utf-8")
     # 运行日志新生成写新目录(计划任务 stdout 重定向不在此改,见报告)
@@ -1209,7 +1306,8 @@ def main():
             fh.write(f"{date.today().isoformat()} episode={episode} "
                      f"theme={theme} character={character.name} "
                      f"character2={character2.name if character2 else 'none'} "
-                     f"sheet={sheet}\n")
+                     f"safety_effective={safety_info['effective']} "
+                     f"safety_hits={safety_info['hits']} sheet={sheet}\n")
     except Exception as e:
         print(f"daily.log 写入失败(不影响出图): {e}")
     print(f"[manga-stage] done 流水线完成: {sheet}", flush=True)

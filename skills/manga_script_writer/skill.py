@@ -52,6 +52,9 @@ class MangaScriptWriter:
         self._manual_beats = kwargs.get('manual_beats') or []
         self._manual_theme = str(kwargs.get('manual_theme') or '')
         self._repair_note = str(kwargs.get('repair_note') or '')
+        self._safety_filter_effective = bool(
+            kwargs.get('safety_filter_effective', True))
+        self._safety_settings = kwargs.get('safety_settings') or {}
         if self._manual_theme:
             theme = self._manual_theme
             setting = theme
@@ -127,7 +130,9 @@ class MangaScriptWriter:
                     "setting": setting,
                     "chapter_count": chapter_count,
                     "previous": previous,
-                    "episode": episode
+                    "episode": episode,
+                    "safety_filter_effective": self._safety_filter_effective,
+                    "safety_settings": self._safety_settings
                 }
             }
             
@@ -350,7 +355,7 @@ class MangaScriptWriter:
 要求：
 1. 有手动主题时第一格直接进入第一个必达 beat,不得先骑行/休息绕开；无手动主题才承接上一话钩子。手动主题原文的每个情节都必须保留并逐格推进,不得删掉酒店/后续情节。
 2. 正好 {pages} 段，每段严格格式：【场景】画面：一个具体地点和一个核心动作。旁白：一句完整旁白。“一句短对白”
-3. 每段一个地点、一个核心画面，60-110字；严格按场景链顺序推进，各段地点、动作、镜头、对白不同且不与最近几话重复，时间自然推进。温泉/酒店只写得体日常画面（休息区、庭院、大堂、窗边茶叙），不扩写露骨内容。
+3. 每段一个地点、一个核心画面，60-110字；严格按场景链顺序推进，各段地点、动作、镜头、对白不同且不与最近几话重复，时间自然推进。{'温泉/酒店只写得体日常画面（休息区、庭院、大堂、窗边茶叙），不扩写露骨内容。' if getattr(self, '_safety_filter_effective', True) else '按手动主题原意推进后续情节，人物保持正常服装，不生成裸体画面。'}
 4. 对白用中文引号“”，角色轮流说话且与画面对应；最后一格留下一话钩子，写成完整对白。
 5. 只输出 {pages} 段分镜正文，不要标题、编号、解释。"""
         print(f"[manga-stage] script:llm Agnes分镜 timeout={timeout:.0f}s", flush=True)
