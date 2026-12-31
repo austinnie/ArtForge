@@ -4,8 +4,68 @@
   "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\gu_qingci\\input",
   "kept": [
     {
-      "file": "01.webp",
+      "file": "03.webp",
       "as": "gu_qingci_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 913.6,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 45度侧脸肖像, 公园绿地虚化背景, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "02.webp",
+      "as": "gu_qingci_02",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 996.1,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 正面半身近景微笑看镜头, 林荫街道虚化背景, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "04.webp",
+      "as": "gu_qingci_03",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1676.8,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 侧身全身站立回望镜头, 林荫街道, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "10.webp",
+      "as": "gu_qingci_04",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 934.1,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 头肩微笑特写看镜头, 林荫街道虚化背景, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "06.webp",
+      "as": "gu_qingci_05",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1661.1,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 公园长椅端庄坐姿全身, 林荫街道, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01.webp",
+      "as": "gu_qingci_06",
       "size": [
         976,
         2192
@@ -14,23 +74,103 @@
       "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 林荫街道全身站立, 柔和日光",
       "caption_source": "existing",
       "reference_protected": false
+    },
+    {
+      "file": "05.webp",
+      "as": "gu_qingci_07",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1526.2,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 背身回眸全身, 林荫街道, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "08.webp",
+      "as": "gu_qingci_08",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 1522.4,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 现代日常装浅蓝针织开衫白上衣米色长裤, 长直黑发, 现代街道全身站立微笑, 柔和日光",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09.webp",
+      "as": "gu_qingci_09",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 774.0,
+      "caption": "gu_qingci, vertical portrait photo, gu_qingci, 青花瓷纹旗袍高立领盘扣, 长直黑发, 现代书店室内抱书全身站立微笑, 暖色柔光",
+      "caption_source": "existing",
+      "reference_protected": false
     }
   ],
-  "rejected": [],
+  "rejected": [
+    {
+      "file": "07.webp",
+      "reason": "近重复(同一画面)"
+    }
+  ],
   "max_images": 30,
   "references_protected": [],
   "caption_sources": {
-    "01.webp": "existing"
+    "04.webp": "existing",
+    "06.webp": "existing",
+    "01.webp": "existing",
+    "05.webp": "existing",
+    "08.webp": "existing",
+    "02.webp": "existing",
+    "10.webp": "existing",
+    "03.webp": "existing",
+    "09.webp": "existing"
   },
   "references_selection": [
     {
-      "file": "01.webp",
-      "score": -15.0,
+      "file": "03.webp",
+      "score": 64.5,
       "reasons": [
-        "清晰度百分位0",
-        "全身构图降权"
+        "脸部/半身近景(肖像)",
+        "清晰度百分位12",
+        "补角度:45度,侧脸"
+      ]
+    },
+    {
+      "file": "02.webp",
+      "score": 54.5,
+      "reasons": [
+        "脸部/半身近景(正面,半身,近景)",
+        "清晰度百分位37",
+        "补角度:正面"
+      ]
+    },
+    {
+      "file": "04.webp",
+      "score": 14.0,
+      "reasons": [
+        "清晰度百分位100",
+        "全身构图降权",
+        "补角度:回眸"
+      ]
+    },
+    {
+      "file": "10.webp",
+      "score": 1.0,
+      "reasons": [
+        "脸部/半身近景(特写)",
+        "清晰度百分位25"
       ]
     }
   ],
-  "cleaned_stale": []
+  "cleaned_stale": [
+    "dataset/10_gu_qingci/gu_qingci_01.jpg",
+    "dataset/10_gu_qingci/gu_qingci_01.txt",
+    "references/gu_qingci_01.png"
+  ]
 }
