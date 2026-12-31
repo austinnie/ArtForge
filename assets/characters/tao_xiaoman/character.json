@@ -1,0 +1,35 @@
+{
+  "id": "tao_xiaoman",
+  "name": "陶小满",
+  "display_name": "陶小满",
+  "age": 26,
+  "nationality": "中国",
+  "role": "现代陶艺生成人物 / 日常生成人物",
+  "appearance": "AI生成虚构成年女性，鹅蛋脸，眉眼柔和，唇形自然，棕色长发松散束起带微卷，身材修长匀称，气质温柔手作感",
+  "personality": "温柔专注、亲和有手作感",
+  "outfit": "浅灰绿修身针织短袖配浅蓝高腰牛仔长裤",
+  "scene": "明亮陶艺工作室 / 陶瓷架前",
+  "scenes": [
+    "陶艺工作室，浅灰绿针织短袖配牛仔长裤，全身站立，自然光",
+    "陶轮旁，米色围裙配针织衫，手扶陶坯",
+    "陶瓷市集，浅色连衣裙手持陶杯"
+  ],
+  "trigger": "tao_xiaoman",
+  "status": "template",
+  "origin": "fictional",
+  "gender_zh": "女性",
+  "glasses": "never",
+  "identity_zh": "严格保留参考图中同一个虚构人物的样貌，不要改变脸型；AI生成虚构成年女性，鹅蛋脸，眉眼柔和，唇形自然，棕色长发松散束起带微卷，身材修长匀称，气质温柔手作感",
+  "default_outfit_zh": "浅灰绿修身针织短袖配浅蓝高腰牛仔长裤",
+  "default_scene_zh": "明亮陶艺工作室 / 陶瓷架前",
+  "default_view_zh": "单人照片，近距离陪伴视角，转头看向镜头",
+  "negative_zh": "不要第二个人、不要克隆、不要双胞胎、不要合影、不要拼图、不要改变脸型、不要过度美化",
+  "references": [
+    "references/tao_xiaoman_01.png"
+  ],
+  "dataset": "dataset/10_tao_xiaoman",
+  "lora_path": "",
+  "note": "只有 1 张可用照片,status 保持 template;扩到 10-20 张后重新 prepare 转 ready",
+  "authorized": true,
+  "lora_weight": 0.8
+}

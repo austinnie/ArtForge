@@ -1,0 +1,36 @@
+{
+  "name": "tao_xiaoman",
+  "trigger": "tao_xiaoman",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\tao_xiaoman\\input",
+  "kept": [
+    {
+      "file": "01.webp",
+      "as": "tao_xiaoman_01",
+      "size": [
+        976,
+        2192
+      ],
+      "sharpness": 700.5,
+      "caption": "tao_xiaoman, vertical portrait photo, tao_xiaoman, 浅灰绿修身针织短袖配浅蓝高腰牛仔长裤, 明亮陶艺工作室 / 陶瓷架前, 全身站立",
+      "caption_source": "existing",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "01.webp": "existing"
+  },
+  "references_selection": [
+    {
+      "file": "01.webp",
+      "score": -15.0,
+      "reasons": [
+        "清晰度百分位0",
+        "全身构图降权"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}
