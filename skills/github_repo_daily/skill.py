@@ -22,7 +22,7 @@ v1.3.0 改造要点：
   1. 强制文章第一行输出 `# H1`，并做标题黑名单校验
   2. `_insert_illustrations` 依赖 H1
   3. 先 `_classify_repo` 判断仓库类型，再选场景模板 + 配图风格 + 排版主题
-  4. `_extract_scenario` 强制要求数字必须有 README 依据
+  4. `_extract_scenario` 强制要求数字必须有素材包依据
   5. `generate_article` 的 scenario 为空时回退介绍文
   6. 封面优先级：本地高清图 > GitHub OG 图 > 第一张插图
   7. 主题按仓库类型映射
@@ -62,7 +62,7 @@ THEME_BY_KIND = {
 
 class GitHubRepoDaily:
     name = "github_repo_daily"
-    version = "1.5.0"
+    version = "1.6.0"
 
     def __init__(self, config: Dict[str, Any] = None):
         self.config = config or {}
@@ -95,6 +95,11 @@ class GitHubRepoDaily:
             "min_sections": 5,             # ## 小节最少个数
             "max_repair_rounds": 2,        # 截断/缺章自动续写补全轮数
             "quality_retry_repos": 2,      # 质量不合格时换仓库重试次数
+            # ---- v1.6.0 多源素材包 ----
+            "min_material_chars": 2500,    # README+补充文档等事实素材最少字数，不足换仓
+            "material_pack_chars": 16000,  # 喂 LLM 的素材包上限
+            "extra_doc_max_files": 4,      # docs/examples/CHANGELOG 等补充文本最多取几个
+            "extra_doc_chars": 9000,       # 补充文本总上限
 
             # 插图与文末二维码
             "illustration_count": 0,
@@ -454,42 +459,224 @@ class GitHubRepoDaily:
         )
         return picked
 
-    def get_repo_details(self, owner: str, repo: str) -> Dict[str, Any]:
-        api_base = "https://api.github.com"
-        headers = self._github_headers()
-        details = {}
+    def _gh_get(self, url: str, headers: Dict[str, str], what: str,
+                details: Dict[str, Any]):
+        """GitHub API GET：失败不静默，记入 material_warnings 并打日志，返回 None 降级。"""
         try:
-            resp = requests.get(f"{api_base}/repos/{owner}/{repo}", headers=headers, timeout=10)
-            if resp.status_code == 200:
-                data = resp.json()
-                details.update({
-                    "full_name": data.get("full_name"),
-                    "description": data.get("description"),
-                    "stars": data.get("stargazers_count"),
-                    "forks": data.get("forks_count"),
-                    "language": data.get("language"),
-                    "topics": data.get("topics", []),
-                    "html_url": data.get("html_url"),
-                    "homepage": data.get("homepage"),
-                })
-            resp = requests.get(f"{api_base}/repos/{owner}/{repo}/readme", headers=headers, timeout=10)
-            if resp.status_code == 200:
-                readme_data = resp.json()
-                content = readme_data.get("content", "")
-                readme_text = base64.b64decode(content).decode("utf-8", errors="replace")
-                details["readme"] = readme_text
-            else:
-                details["readme"] = ""
+            resp = requests.get(url, headers=headers, timeout=12)
         except Exception as e:
-            logger.error(f"获取仓库详情失败: {e}")
+            msg = f"{what} 请求异常: {e}"
+            logger.warning(f"⚠️ 素材降级：{msg}")
+            details.setdefault("material_warnings", []).append(msg)
+            return None
+        if resp.status_code == 200:
+            details.setdefault("material_sources", []).append(what)
+            try:
+                return resp.json()
+            except Exception as e:
+                msg = f"{what} JSON 解析失败: {e}"
+                logger.warning(f"⚠️ 素材降级：{msg}")
+                details.setdefault("material_warnings", []).append(msg)
+                return None
+        # 404 对 release/readme 是常态（仓库没有），记 info 不算警告刷屏
+        if resp.status_code == 404:
+            logger.info(f"ℹ️ 素材缺失（404）：{what}")
+            details.setdefault("material_warnings", []).append(f"{what} 不存在(404)")
+        else:
+            msg = f"{what} HTTP {resp.status_code}"
+            logger.warning(f"⚠️ 素材降级：{msg}")
+            details.setdefault("material_warnings", []).append(msg)
+        return None
+
+    def get_repo_details(self, owner: str, repo: str) -> Dict[str, Any]:
+        """多源素材：元数据 + README + 最新 Release + 最近 commit + 文件树 + 补充文档。
+
+        只看 README 不够（多是徽章/简介，安装与功能章节常在 docs/ 里），
+        因此组装 material_pack 统一喂 LLM；任一来源失败降级并记录，不静默。
+        """
+        api_base = "https://api.github.com"
+        headers = self._github_headers()   # 沿用现有 token 方式，不读 .env 值
+        details: Dict[str, Any] = {"material_sources": [], "material_warnings": []}
+        base = f"{api_base}/repos/{owner}/{repo}"
+
+        data = self._gh_get(base, headers, "仓库元数据", details)
+        if not data:
+            return details
+        lic = data.get("license") or {}
+        details.update({
+            "full_name": data.get("full_name"),
+            "description": data.get("description"),
+            "stars": data.get("stargazers_count"),
+            "forks": data.get("forks_count"),
+            "open_issues": data.get("open_issues_count"),
+            "watchers": data.get("subscribers_count"),
+            "language": data.get("language"),
+            "topics": data.get("topics", []),
+            "license": lic.get("spdx_id") or lic.get("name") or "",
+            "html_url": data.get("html_url"),
+            "homepage": data.get("homepage"),
+            "created_at": (data.get("created_at") or "")[:10],
+            "pushed_at": (data.get("pushed_at") or "")[:10],
+            "default_branch": data.get("default_branch") or "main",
+            "archived": bool(data.get("archived")),
+            "is_fork": bool(data.get("fork")),
+            "size_kb": data.get("size"),
+        })
+
+        # 语言构成（判断技术栈，比单一 language 准）
+        langs = self._gh_get(f"{base}/languages", headers, "语言构成", details)
+        if isinstance(langs, dict) and langs:
+            total = sum(langs.values()) or 1
+            details["languages"] = [
+                f"{k} {v * 100 // total}%" for k, v in
+                sorted(langs.items(), key=lambda x: -x[1])[:5]
+            ]
+
+        # README
+        readme_data = self._gh_get(f"{base}/readme", headers, "README", details)
+        details["readme"] = ""
+        if readme_data and readme_data.get("content"):
+            details["readme"] = base64.b64decode(
+                readme_data["content"]).decode("utf-8", errors="replace")
+
+        # 最新 Release 说明（新功能/版本亮点，标题钩子的好素材）
+        rel = self._gh_get(f"{base}/releases/latest", headers, "最新Release", details)
+        if rel:
+            details["latest_release"] = {
+                "tag": rel.get("tag_name", ""),
+                "name": rel.get("name", ""),
+                "published_at": (rel.get("published_at") or "")[:10],
+                "body": (rel.get("body") or "")[:2500],
+            }
+
+        # 最近 commit 标题（项目是否活跃、最近在做什么）
+        commits = self._gh_get(f"{base}/commits?per_page=8", headers, "最近commit", details)
+        if isinstance(commits, list):
+            details["recent_commits"] = [
+                ((c.get("commit") or {}).get("message") or "").splitlines()[0][:120]
+                for c in commits if isinstance(c, dict)
+            ]
+
+        # 文件树：关键目录 + 挑补充文档（docs/examples/CHANGELOG）
+        branch = details["default_branch"]
+        tree = self._gh_get(f"{base}/git/trees/{branch}?recursive=1",
+                            headers, "文件树", details)
+        paths: List[str] = []
+        if isinstance(tree, dict):
+            if tree.get("truncated"):
+                logger.warning("⚠️ 文件树被 GitHub 截断，只用已返回部分挑文档")
+                details["material_warnings"].append("文件树截断")
+            paths = [t.get("path", "") for t in tree.get("tree", [])
+                     if t.get("type") == "blob" and t.get("path")][:4000]
+        top_dirs = sorted({x.split("/")[0] for x in paths if "/" in x})
+        details["key_dirs"] = top_dirs[:30]
+        details["file_count"] = len(paths)
+
+        # 补充文档挑选：CHANGELOG / docs 入门 / examples 说明优先，限量
+        def _doc_rank(path: str) -> int:
+            low = path.lower()
+            if low in ("changelog.md", "history.md", "changes.md"):
+                return 0
+            if re.match(r"docs/(index|readme|getting[-_ ]?started|quickstart|install|usage|guide)", low):
+                return 1
+            if low.startswith("examples/") and low.endswith((".md", ".rst")):
+                return 2
+            if low.startswith("docs/") and low.endswith((".md", ".rst")):
+                return 3
+            return 99
+        cands = sorted([x for x in paths if _doc_rank(x) < 99], key=_doc_rank)
+        extra_docs, extra_total = [], 0
+        max_files = int(self.config.get("extra_doc_max_files", 4))
+        max_chars = int(self.config.get("extra_doc_chars", 9000))
+        for path in cands[:max_files]:
+            if extra_total >= max_chars:
+                break
+            doc = self._gh_get(f"{base}/contents/{path}", headers,
+                               f"补充文档:{path}", details)
+            if not doc or not doc.get("content"):
+                continue
+            if int(doc.get("size") or 0) > 300_000:
+                logger.warning(f"⚠️ 补充文档过大跳过: {path} ({doc.get('size')}B)")
+                continue
+            text = base64.b64decode(doc["content"]).decode("utf-8", errors="replace")
+            text = text[:max_chars - extra_total]
+            extra_docs.append({"path": path, "text": text})
+            extra_total += len(text)
+        details["extra_docs"] = extra_docs
+
+        # 组装素材包 + 素材量统计（质量门用）
+        details["material_pack"] = self._build_material_pack(details)
+        details["material_chars"] = (
+            len(details.get("readme") or "") + extra_total
+            + len((details.get("latest_release") or {}).get("body") or "")
+        )
+        logger.info(
+            f"🧺 素材包：来源 {details['material_sources']}，"
+            f"事实素材 {details['material_chars']} 字，"
+            f"降级/缺失 {details['material_warnings'] or '无'}"
+        )
         return details
+
+    def _build_material_pack(self, repo_info: Dict[str, Any]) -> str:
+        """把多源素材组装成一份带出处标记的事实包，喂 LLM 时要求只用其中事实。"""
+        limit = int(self.config.get("material_pack_chars", 16000))
+        meta = [
+            f"仓库：{repo_info.get('full_name','')}（{repo_info.get('html_url','')}）",
+            f"描述：{repo_info.get('description') or '（无）'}",
+            f"Star {repo_info.get('stars',0)} / Fork {repo_info.get('forks',0)} / "
+            f"Open Issues {repo_info.get('open_issues',0)} / Watchers {repo_info.get('watchers',0)}",
+            f"主语言：{repo_info.get('language') or '未标注'}；语言构成："
+            f"{', '.join(repo_info.get('languages') or []) or '未获取'}",
+            f"Topics：{', '.join(repo_info.get('topics') or []) or '无'}；"
+            f"许可证：{repo_info.get('license') or '未标注'}",
+            f"创建时间：{repo_info.get('created_at') or '未知'}；最近推送："
+            f"{repo_info.get('pushed_at') or '未知'}；主页：{repo_info.get('homepage') or '无'}",
+            f"关键目录：{', '.join(repo_info.get('key_dirs') or []) or '未获取'}"
+            f"（文件约 {repo_info.get('file_count',0)} 个）",
+        ]
+        parts = ["【仓库元数据】\n" + "\n".join(meta)]
+        rel = repo_info.get("latest_release") or {}
+        if rel:
+            parts.append(f"【最新 Release {rel.get('tag','')} {rel.get('name','')}"
+                         f"（{rel.get('published_at','')}）】\n{rel.get('body','')}")
+        commits = repo_info.get("recent_commits") or []
+        if commits:
+            parts.append("【最近 commit 标题】\n" + "\n".join(f"- {c}" for c in commits))
+        for doc in repo_info.get("extra_docs") or []:
+            parts.append(f"【补充文档 {doc['path']}】\n{doc['text']}")
+        readme = self._readme_excerpt(repo_info, 9000)
+        if readme:
+            parts.append(f"【README 节选】\n{readme}")
+        pack = "\n\n".join(parts)
+        return pack[:limit].strip()
+
+    def _material_excerpt(self, repo_info: Dict[str, Any], limit: int = 16000) -> str:
+        pack = repo_info.get("material_pack") or ""
+        if not pack:   # 旧调用/离线构造的 repo_info 没有素材包时现组装
+            pack = self._build_material_pack(repo_info)
+        return pack[:limit].strip()
+
+    def _material_issues(self, repo_info: Dict[str, Any]) -> List[str]:
+        """素材不足判定：事实太少写不出可信文章，质量门拦截、换仓，不硬编。"""
+        issues = []
+        chars = repo_info.get("material_chars")
+        if chars is None:
+            chars = len(repo_info.get("readme") or "")
+        need = int(self.config.get("min_material_chars", 2500))
+        if chars < need:
+            issues.append(f"事实素材不足：{chars} 字 < {need}（README/Release/补充文档太薄）")
+        if not (repo_info.get("description") or "").strip() and chars < need * 2:
+            issues.append("仓库无描述且素材偏薄")
+        if repo_info.get("archived"):
+            issues.append("仓库已归档(archived)，不推荐")
+        return issues
 
     # ---------- 仓库类型判断 ----------
     def _classify_repo(self, repo_info: Dict[str, Any]) -> str:
         full_name = repo_info.get("full_name", "")
         description = (repo_info.get("description") or "")[:300]
         topics = ", ".join(repo_info.get("topics", []))
-        readme_head = (repo_info.get("readme") or "")[:1500]
+        readme_head = self._material_excerpt(repo_info, 2500)
 
         prompt = f"""判断这个 GitHub 仓库属于哪一类，只输出一个英文单词：
 - devtool（开发者工具：CLI、SDK、agent 框架、IDE 插件、API 客户端）
@@ -501,7 +688,7 @@ class GitHubRepoDaily:
 仓库：{full_name}
 描述：{description}
 Topics：{topics}
-README 开头：
+素材包节选：
 {readme_head}
 
 只输出单词（devtool / infra / app / library / tutorial）："""
@@ -522,7 +709,7 @@ README 开头：
     def _extract_scenario(self, repo_info: Dict[str, Any], repo_kind: str = "devtool") -> Dict[str, str]:
         full_name = repo_info.get("full_name", "")
         description = repo_info.get("description", "") or ""
-        readme = self._readme_excerpt(repo_info, 5000)
+        readme = self._material_excerpt(repo_info, 8000)
         topics = ", ".join(repo_info.get("topics", []))
 
         kind_hint = {
@@ -540,7 +727,7 @@ README 开头：
 
 【约束】
 - {kind_hint}
-- role / pain / before 里的数字必须有 README 依据，找不到就写"未说明"。
+- role / pain / before 里的数字必须有素材包依据，找不到就写"未说明"。
 - 如果找不到场景，只输出 {{}}。
 
 【输出格式（必须严格遵循，不要用 Markdown 代码块包裹）】
@@ -549,14 +736,14 @@ README 开头：
   "pain": "具体痛点（带数字或具体动作）",
   "scene": "使用场景一句话",
   "before": "用之前流程（3-5步）",
-  "after_hint": "README 声称的效果（没有写未说明）",
+  "after_hint": "素材包声称的效果（没有写未说明）",
   "evidence": "场景依据"
 }}
 
 仓库：{full_name}
 描述：{description}
 Topics：{topics}
-README 节选：
+素材包（事实来源）：
 {readme}
 
 JSON:"""
@@ -596,22 +783,22 @@ JSON:"""
             "scene": scene or "日常开发里的一个环节",
             "before": data.get("before") or data.get("之前") or "未说明",
             "after_hint": data.get("after_hint") or data.get("效果") or "未说明",
-            "evidence": data.get("evidence") or data.get("依据") or "基于 README 描述",
+            "evidence": data.get("evidence") or data.get("依据") or "基于素材包描述",
         }
 
     # ---------- 标题兜底工具 ----------
     @staticmethod
     def _fallback_title(repo_info: Dict[str, Any], scenario: Dict[str, str]) -> str:
         repo_short = (repo_info.get("full_name") or "这个项目").split("/")[-1]
-        pain = re.sub(r"[，。；：、\s]+", "", (scenario.get("pain") or ""))[:14]
+        pain = re.sub(r"[，。；：、\s]+", "", (scenario.get("pain") or ""))[:18]
         stars = int(repo_info.get("stars") or 0)
         if pain:
-            return f"{repo_short}：专治{pain}"[:28]
+            return f"{repo_short}：专治{pain}"[:34]
         if stars >= 10000:
-            return f"{stars // 10000}万 Star 的 {repo_short}，强在哪"[:28]
+            return f"{stars // 10000}万 Star 的 {repo_short}，强在哪"[:34]
         desc = re.sub(r"\s+", " ", (repo_info.get("description") or "")).strip()
         if desc:
-            return f"{repo_short}：{desc}"[:28].rstrip("，。")
+            return f"{repo_short}：{desc}"[:34].rstrip("，。")
         return f"开源项目 {repo_short} 值不值得用"
 
     def _ensure_h1(self, article: str, repo_info: Dict[str, Any], scenario: Dict[str, str]) -> str:
@@ -634,7 +821,7 @@ JSON:"""
             logger.info(f"⚠️ H1 命中黑名单「{h1}」，已替换为: {better}")
             return f"# {better}\n{rest}"
 
-        if len(h1) > 32 or h1 == repo_info.get("full_name"):
+        if len(h1) > 40 or h1 == repo_info.get("full_name"):
             better = self._fallback_title(repo_info, scenario)
             logger.info(f"⚠️ H1 长度超限 ({len(h1)} 字)，已自动截断为: {better}")
             return f"# {better}\n{rest}"
@@ -674,18 +861,23 @@ JSON:"""
             return -999
         score = 0.0
         n = len(t)
-        if 12 <= n <= 26:
+        # v1.6.0 放宽：公众号标题可更长，14-34 字满分，长钩子不重罚
+        if 14 <= n <= 34:
             score += 20
-        elif 8 <= n < 12 or 26 < n <= 32:
-            score += 8
+        elif 10 <= n < 14 or 34 < n <= 40:
+            score += 12
+        elif 8 <= n < 10 or 40 < n <= 48:
+            score += 4
         else:
-            score -= 20
+            score -= 15
         if re.search(r"\d", t):
             score += 10                      # 数字钩子
         if any(k in t for k in ("不", "别", "终于", "一条命令", "分钟", "秒", "本地", "免费", "开源")):
             score += 8                       # 痛点/对比/场景钩子
         if "，" in t or "," in t or "：" in t or "?" in t or "？" in t:
             score += 5
+        if n >= 18 and ("，" in t or "：" in t):
+            score += 6                       # 场景+痛点+结果的长钩子结构
         repo_short = (repo_info.get("full_name") or "").split("/")[-1]
         if repo_short and repo_short.lower() in t.lower():
             score += 4
@@ -700,19 +892,20 @@ JSON:"""
         full_name = repo_info.get("full_name", "")
         prompt = f"""给一篇 GitHub 开源项目公众号文章起标题，只输出 5 个候选，每行一个，不要编号不要解释。
 要求：
-- 每个 12-26 字，有钩子但不标题党：用痛点、具体数字、对比或使用场景抓人。
+- 每个 14-34 字（公众号可放宽），有钩子但不标题党：可用「场景+痛点+结果」长钩子，如「本地跑大模型总爆显存？这个开源工具一条命令搞定」。
 - 数字只能用下面给的 Star 数或描述里已有的，不许编造效果数字。
 - 禁止：核弹、杀疯、神级、必看、震惊、颠覆、推荐、盘点。
 - 好例子风格：「一条命令，本地跑起大模型」「37万星！别再瞎学技术了」「不越狱不改网，本机模拟 GPS」
-仓库：{full_name}（Star {repo_info.get('stars', 0)}，语言 {repo_info.get('language','')}）
+仓库：{full_name}（Star {repo_info.get('stars', 0)}，语言 {repo_info.get('language','')}，Topics {", ".join(repo_info.get('topics', []))}）
 描述：{repo_info.get('description','')}
+最新Release：{(repo_info.get('latest_release') or {}).get('tag','无')}；关键目录：{", ".join((repo_info.get('key_dirs') or [])[:8])}
 读者痛点：{scenario.get('pain','')}
 使用场景：{scenario.get('scene','')}"""
         raw = self._llm_generate(prompt, temperature=0.8, max_tokens=400)
         cands = []
         for line in (raw or "").splitlines():
             t = re.sub(r"^[0-9\-\*\.\s#]+", "", line).strip().strip("<>")
-            if 6 <= len(t) <= 40 and not any(b in t for b in ("核弹","杀疯","神级","必看","震惊","颠覆","炸裂")):
+            if 8 <= len(t) <= 48 and not any(b in t for b in ("核弹","杀疯","神级","必看","震惊","颠覆","炸裂")):
                 cands.append(t)
         cands.append(self._fallback_title(repo_info, scenario))
         best = max(cands, key=lambda t: self._title_score(t, repo_info))
@@ -730,8 +923,10 @@ JSON:"""
             issues.append("缺 H1 标题")
         elif title == repo_info.get("full_name"):
             issues.append("标题只是仓库名")
-        elif len(title) < 8 or len(title) > 32 or title.endswith("...") or title.endswith("…"):
+        elif len(title) < 8 or len(title) > 40 or title.endswith("...") or title.endswith("…"):
             issues.append(f"标题长度/截断不合格：{title!r}")
+        if repo_info.get("material_chars") is not None:
+            issues.extend(self._material_issues(repo_info))
         body = "\n".join(lines[1:])
         body_chars = len(re.sub(r"\s|!\[[^\]]*\]\([^)]*\)", "", body))
         if body_chars < int(self.config.get("min_article_chars", 1400)):
@@ -769,10 +964,10 @@ JSON:"""
 请只输出【续写补全部分】（不要重复已有内容，不要输出标题），把文章补完整：
 - 若上文在句中截断，先把那句话自然接完。
 - 补齐缺失小节（用 ## 标题）：是什么/解决什么、亮点、怎么上手、适合谁/不适合谁。
-- 最后必须有仓库链接 {repo_info.get('html_url','')} 和一行：> 本文基于 {repo_info.get('full_name','')} 的 README 与公开信息整理，未做完整实测，关键步骤仅供参考。
-- 补全部分至少 600 字，事实只依据 README 节选，不编数字。
-README 节选：
-{self._readme_excerpt(repo_info, 6000)}
+- 最后必须有仓库链接 {repo_info.get('html_url','')} 和一行：> 本文基于 {repo_info.get('full_name','')} 的 README、Release 与公开信息整理，未做完整实测，关键步骤仅供参考。
+- 补全部分至少 600 字，事实只依据下面素材包，不编造数字/功能/命令。
+素材包：
+{self._material_excerpt(repo_info, 10000)}
 
 已有文章结尾（从这里往下接）：
 …{article[-800:]}"""
@@ -806,17 +1001,17 @@ README 节选：
 ## 痛点：{scenario.get('role','')} 遇到「{scenario.get('pain','')}」，写出具体动作和耗时
 ## 之前我们是怎么做的：{scenario.get('before','未说明')}，3-5 步，写出笨拙感
 ## 为什么最后选了这个项目：对比 2 个替代方案，说清取舍，这也是它的亮点所在
-## 怎么上手（关键步骤）：3-5 步，每步说清做什么、为什么；命令只写 README 里有的
-## 跑完之后：只写 README 能支撑的效果，没说的用"按项目文档描述，可以……"，不编数字
+## 怎么上手（关键步骤）：3-5 步，每步说清做什么、为什么；命令只写素材包里有的
+## 跑完之后：只写素材包能支撑的效果，没说的用"按项目文档描述，可以……"，不编数字
 ## 适合谁 / 不适合谁：明确边界，别当广告
 最后单独一行仓库链接：{repo_info.get('html_url','')}
-再加一行：> 本文基于 {full_name} 的 README 与公开信息整理，未做完整实测，关键步骤仅供参考。
+再加一行：> 本文基于 {full_name} 的 README、Release 与公开信息整理，未做完整实测，关键步骤仅供参考。
 要求：全文 1600-2200 字，中文，语气像技术群里跟同事讲；禁止"赋能/闭环/抓手"；禁止编造实测数字；必须写完整、结尾是完整句号，不许中途停笔。
 仓库：{full_name}，Star {repo_info.get('stars',0)}，语言 {repo_info.get('language','')}，Topics {", ".join(repo_info.get('topics', []))}
 描述：{repo_info.get('description','')}
-场景依据：{scenario.get('evidence','基于 README 描述')}；README 声称效果：{scenario.get('after_hint','未说明')}
-README 节选（事实来源）：
-{self._readme_excerpt(repo_info)}"""
+场景依据：{scenario.get('evidence','基于素材包描述')}；README 声称效果：{scenario.get('after_hint','未说明')}
+素材包（唯一事实来源，只用其中事实，不编造数字/功能）：
+{self._material_excerpt(repo_info)}"""
         article = self._llm_generate(prompt, temperature=0.7, max_tokens=5000)
         if not article:
             logger.warning("⚠️ 正文生成失败，回退介绍文模式")
@@ -841,17 +1036,17 @@ README 节选（事实来源）：
 正文 6 节（## 标题，一节不能少）：
 ## 这是什么，解决什么问题
 ## 为什么值得看（亮点）：和同类比区别在哪
-## 怎么上手：安装/运行步骤，只写 README 里有的命令
+## 怎么上手：安装/运行步骤，只写素材包里有的命令
 ## 实际能怎么用：2-3 个具体场景
 ## 适合谁 / 不适合谁
 ## 链接与提醒
 最后单独一行：{repo_info.get('html_url','')}
-再加：> 本文基于 {full_name} 的 README 与公开信息整理，未做完整实测，关键步骤仅供参考。
+再加：> 本文基于 {full_name} 的 README、Release 与公开信息整理，未做完整实测，关键步骤仅供参考。
 全文 1500-2000 字，通俗易懂，不编造数字和功能，结尾完整句号。
 仓库：{full_name}，Star {repo_info.get('stars',0)}，语言 {repo_info.get('language','')}，标签 {", ".join(repo_info.get('topics', []))}
 描述：{repo_info.get('description','')}
-README 节选：
-{self._readme_excerpt(repo_info)}"""
+素材包（唯一事实来源，只用其中事实，不编造数字/功能）：
+{self._material_excerpt(repo_info)}"""
         article = self._llm_generate(prompt, temperature=0.7, max_tokens=5000)
         if not article:
             logger.error("❌ 介绍文生成也失败，返回空（上层换仓库/报错，绝不发布残稿）")
@@ -1184,6 +1379,11 @@ JSON array:"""
                 details = self.get_repo_details(owner, repo_name)
                 if not details.get("full_name"):
                     logger.warning(f"⚠️ 无法获取仓库详情，跳过: {full_name}")
+                    continue
+
+                mat_issues = self._material_issues(details)
+                if mat_issues:
+                    logger.error(f"❌ 素材不足，换仓库重试：{mat_issues}")
                     continue
 
                 repo_kind = self._classify_repo(details)
