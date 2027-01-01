@@ -62,7 +62,7 @@ THEME_BY_KIND = {
 
 class GitHubRepoDaily:
     name = "github_repo_daily"
-    version = "1.4.0"
+    version = "1.5.0"
 
     def __init__(self, config: Dict[str, Any] = None):
         self.config = config or {}
@@ -90,6 +90,11 @@ class GitHubRepoDaily:
             "exclude_recent_days": 7,      # 最近 N 天内推荐过的仓库尽量不重复
             "max_title_retry": 1,          # 标题重复时，换仓库重试的最大次数
             "manual_blocklist": [],        # 人工黑名单，元素为 "owner/repo"
+            # ---- v1.5.0 质量门 ----
+            "min_article_chars": 1400,     # 正文最少字数（不含标题）
+            "min_sections": 5,             # ## 小节最少个数
+            "max_repair_rounds": 2,        # 截断/缺章自动续写补全轮数
+            "quality_retry_repos": 2,      # 质量不合格时换仓库重试次数
 
             # 插图与文末二维码
             "illustration_count": 0,
@@ -230,7 +235,10 @@ class GitHubRepoDaily:
                         continue
                     seen.add(full_name)
                     owner, repo = full_name.split("/", 1)
-                    out.append({"owner": owner, "repo": repo, "url": it.get("html_url")})
+                    out.append({"owner": owner, "repo": repo, "url": it.get("html_url"),
+                                "stars": it.get("stargazers_count") or 0,
+                                "description": it.get("description") or "",
+                                "language": it.get("language") or ""})
                     added += 1
                 logger.info(f"Search API [{q[:40]}...] 新增 {added} 条")
             except Exception as e:
@@ -404,10 +412,25 @@ class GitHubRepoDaily:
                 stale.append((info["last_date"], r))
 
         if fresh:
-            picked = random.choice(fresh)
+            def _score(r):
+                import math
+                stars = int(r.get("stars") or 0)
+                desc = (r.get("description") or "").strip()
+                score = math.log10(stars + 10) * 10
+                if desc:
+                    score += 8
+                if 100 <= stars <= 60000:
+                    score += 6          # 有热度又不至于人尽皆知
+                if stars > 150000:
+                    score -= 8          # 超大仓读者早看过，选题价值低
+                if any(k in desc.lower() for k in ("license", "awesome list", "collection of")):
+                    score -= 6          # 清单/许可证类难写出实战感
+                return score + random.uniform(0, 4)
+            fresh.sort(key=_score, reverse=True)
+            picked = fresh[0]
             logger.info(
-                f"🎲 选择：从未推荐（候选 {len(fresh)} 个）→ "
-                f"{picked['owner']}/{picked['repo']}"
+                f"🎯 选择：从未推荐按选题分排序（候选 {len(fresh)} 个）→ "
+                f"{picked['owner']}/{picked['repo']} stars={picked.get('stars')}"
             )
             return picked
 
@@ -499,7 +522,7 @@ README 开头：
     def _extract_scenario(self, repo_info: Dict[str, Any], repo_kind: str = "devtool") -> Dict[str, str]:
         full_name = repo_info.get("full_name", "")
         description = repo_info.get("description", "") or ""
-        readme = (repo_info.get("readme") or "")[:3000]
+        readme = self._readme_excerpt(repo_info, 5000)
         topics = ", ".join(repo_info.get("topics", []))
 
         kind_hint = {
@@ -579,15 +602,17 @@ JSON:"""
     # ---------- 标题兜底工具 ----------
     @staticmethod
     def _fallback_title(repo_info: Dict[str, Any], scenario: Dict[str, str]) -> str:
-        for candidate in (
-            scenario.get("scene"),
-            repo_info.get("description"),
-            repo_info.get("full_name"),
-        ):
-            if candidate and str(candidate).strip():
-                t = str(candidate).strip().rstrip("。.").replace("\n", " ")
-                return t[:28]
-        return "GitHub 仓库推荐"
+        repo_short = (repo_info.get("full_name") or "这个项目").split("/")[-1]
+        pain = re.sub(r"[，。；：、\s]+", "", (scenario.get("pain") or ""))[:14]
+        stars = int(repo_info.get("stars") or 0)
+        if pain:
+            return f"{repo_short}：专治{pain}"[:28]
+        if stars >= 10000:
+            return f"{stars // 10000}万 Star 的 {repo_short}，强在哪"[:28]
+        desc = re.sub(r"\s+", " ", (repo_info.get("description") or "")).strip()
+        if desc:
+            return f"{repo_short}：{desc}"[:28].rstrip("，。")
+        return f"开源项目 {repo_short} 值不值得用"
 
     def _ensure_h1(self, article: str, repo_info: Dict[str, Any], scenario: Dict[str, str]) -> str:
         if not article:
@@ -609,11 +634,155 @@ JSON:"""
             logger.info(f"⚠️ H1 命中黑名单「{h1}」，已替换为: {better}")
             return f"# {better}\n{rest}"
 
-        if len(h1) > 28:
-            better = h1[:25] + "..."
+        if len(h1) > 32 or h1 == repo_info.get("full_name"):
+            better = self._fallback_title(repo_info, scenario)
             logger.info(f"⚠️ H1 长度超限 ({len(h1)} 字)，已自动截断为: {better}")
             return f"# {better}\n{rest}"
 
+        return article
+
+
+    # ---------- v1.5.0 质量门：README 节选 / 标题候选 / 完整性校验 / 续写补全 ----------
+    @staticmethod
+    def _readme_excerpt(repo_info: Dict[str, Any], limit: int = 9000) -> str:
+        """智能节选：去徽章/图片/HTML，优先保留功能/安装/用法章节，而非只取开头。"""
+        raw = repo_info.get("readme") or ""
+        if not raw:
+            return ""
+        text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", raw)          # 图片/徽章
+        text = re.sub(r"<[^>]+>", " ", text)                          # HTML 标签
+        text = re.sub(r"\n{3,}", "\n\n", text)
+        if len(text) <= limit:
+            return text.strip()
+        parts = [text[:2500]]
+        wanted = ("feature", "quickstart", "getting started", "install", "usage",
+                  "example", "how to", "功能", "特性", "安装", "使用", "快速开始", "上手")
+        sections = re.split(r"(?=^#{1,3} )", text, flags=re.M)
+        for sec in sections:
+            head = sec[:80].lower()
+            if any(w in head for w in wanted):
+                parts.append(sec[:1800])
+            if sum(len(x) for x in parts) >= limit:
+                break
+        out = "\n\n".join(parts)
+        return out[:limit].strip()
+
+    @staticmethod
+    def _title_score(title: str, repo_info: Dict[str, Any]) -> float:
+        t = (title or "").strip()
+        if not t:
+            return -999
+        score = 0.0
+        n = len(t)
+        if 12 <= n <= 26:
+            score += 20
+        elif 8 <= n < 12 or 26 < n <= 32:
+            score += 8
+        else:
+            score -= 20
+        if re.search(r"\d", t):
+            score += 10                      # 数字钩子
+        if any(k in t for k in ("不", "别", "终于", "一条命令", "分钟", "秒", "本地", "免费", "开源")):
+            score += 8                       # 痛点/对比/场景钩子
+        if "，" in t or "," in t or "：" in t or "?" in t or "？" in t:
+            score += 5
+        repo_short = (repo_info.get("full_name") or "").split("/")[-1]
+        if repo_short and repo_short.lower() in t.lower():
+            score += 4
+        for bad in ("核弹", "杀疯", "神级", "必看", "震惊", "颠覆", "炸裂", "推荐", "盘点", "...", "…"):
+            if bad in t:
+                score -= 15                  # 标题党/截断痕迹
+        if t == repo_info.get("full_name"):
+            score -= 50
+        return score
+
+    def _generate_title(self, repo_info, scenario) -> str:
+        full_name = repo_info.get("full_name", "")
+        prompt = f"""给一篇 GitHub 开源项目公众号文章起标题，只输出 5 个候选，每行一个，不要编号不要解释。
+要求：
+- 每个 12-26 字，有钩子但不标题党：用痛点、具体数字、对比或使用场景抓人。
+- 数字只能用下面给的 Star 数或描述里已有的，不许编造效果数字。
+- 禁止：核弹、杀疯、神级、必看、震惊、颠覆、推荐、盘点。
+- 好例子风格：「一条命令，本地跑起大模型」「37万星！别再瞎学技术了」「不越狱不改网，本机模拟 GPS」
+仓库：{full_name}（Star {repo_info.get('stars', 0)}，语言 {repo_info.get('language','')}）
+描述：{repo_info.get('description','')}
+读者痛点：{scenario.get('pain','')}
+使用场景：{scenario.get('scene','')}"""
+        raw = self._llm_generate(prompt, temperature=0.8, max_tokens=400)
+        cands = []
+        for line in (raw or "").splitlines():
+            t = re.sub(r"^[0-9\-\*\.\s#]+", "", line).strip().strip("<>")
+            if 6 <= len(t) <= 40 and not any(b in t for b in ("核弹","杀疯","神级","必看","震惊","颠覆","炸裂")):
+                cands.append(t)
+        cands.append(self._fallback_title(repo_info, scenario))
+        best = max(cands, key=lambda t: self._title_score(t, repo_info))
+        logger.info(f"🏷️ 标题候选 {cands} → 选用「{best}」(分 {self._title_score(best, repo_info):.0f})")
+        return best
+
+    def _validate_article(self, article: str, repo_info: Dict[str, Any]) -> List[str]:
+        """完整性校验，返回问题列表；空列表才允许发布。"""
+        issues = []
+        if not article or not article.strip():
+            return ["正文为空"]
+        lines = article.strip().splitlines()
+        title = lines[0].replace("# ", "").strip() if lines and lines[0].startswith("# ") else ""
+        if not title:
+            issues.append("缺 H1 标题")
+        elif title == repo_info.get("full_name"):
+            issues.append("标题只是仓库名")
+        elif len(title) < 8 or len(title) > 32 or title.endswith("...") or title.endswith("…"):
+            issues.append(f"标题长度/截断不合格：{title!r}")
+        body = "\n".join(lines[1:])
+        body_chars = len(re.sub(r"\s|!\[[^\]]*\]\([^)]*\)", "", body))
+        if body_chars < int(self.config.get("min_article_chars", 1400)):
+            issues.append(f"正文太短：{body_chars} 字 < {self.config.get('min_article_chars', 1400)}")
+        sections = re.findall(r"^## ", body, flags=re.M)
+        if len(sections) < int(self.config.get("min_sections", 5)):
+            issues.append(f"小节太少：{len(sections)} < {self.config.get('min_sections', 5)}")
+        groups = {
+            "是什么/解决什么": ("是什么", "解决", "痛点", "为什么"),
+            "亮点": ("亮点", "为什么值得", "区别", "优势", "强在"),
+            "怎么用": ("怎么用", "上手", "关键步骤", "安装", "使用方式", "跑起来"),
+            "适合谁": ("适合谁", "适合", "不适合"),
+        }
+        for name, kws in groups.items():
+            if not any(k in body for k in kws):
+                issues.append(f"缺章节内容：{name}")
+        url = repo_info.get("html_url") or ""
+        if url and url not in article:
+            issues.append("缺仓库链接")
+        tail = article.strip().rstrip("`>*_ ")
+        if tail and tail[-1] not in "。！？.!?）)】》\"'":
+            issues.append(f"疑似截断，结尾是：…{tail[-30:]!r}")
+        if "未做完整实测" not in article and "基于" not in tail[-200:]:
+            issues.append("缺文末来源说明")
+        return issues
+
+    def _repair_article(self, article: str, repo_info, scenario) -> str:
+        """截断/缺章时让模型续写补全，最多 max_repair_rounds 轮。"""
+        for rnd in range(1, int(self.config.get("max_repair_rounds", 2)) + 1):
+            issues = self._validate_article(article, repo_info)
+            if not issues:
+                return article
+            logger.warning(f"⚠️ 文章质量不合格（第{rnd}轮补全）：{issues}")
+            prompt = f"""下面这篇公众号文章不完整，问题：{'；'.join(issues)}。
+请只输出【续写补全部分】（不要重复已有内容，不要输出标题），把文章补完整：
+- 若上文在句中截断，先把那句话自然接完。
+- 补齐缺失小节（用 ## 标题）：是什么/解决什么、亮点、怎么上手、适合谁/不适合谁。
+- 最后必须有仓库链接 {repo_info.get('html_url','')} 和一行：> 本文基于 {repo_info.get('full_name','')} 的 README 与公开信息整理，未做完整实测，关键步骤仅供参考。
+- 补全部分至少 600 字，事实只依据 README 节选，不编数字。
+README 节选：
+{self._readme_excerpt(repo_info, 6000)}
+
+已有文章结尾（从这里往下接）：
+…{article[-800:]}"""
+            cont = self._llm_generate(prompt, temperature=0.6, max_tokens=3000)
+            if not cont or len(cont.strip()) < 100:
+                logger.error("❌ 补全生成失败/太短")
+                break
+            cont = re.sub(r"^```(?:markdown|md)?\s*\n", "", cont.strip())
+            cont = re.sub(r"\n```\s*$", "", cont)
+            article = article.rstrip() + "\n\n" + cont.strip()
         return article
 
     # ---------- 文章生成 ----------
@@ -624,118 +793,78 @@ JSON:"""
         repo_kind: str = "devtool",
     ) -> str:
         scenario = scenario or {}
-
         if not scenario.get("role") or not scenario.get("pain"):
-            logger.warning("⚠️ 场景抽取为空，回退到介绍文模式")
+            logger.warning("⚠️ 场景抽取为空，回退到介绍文模式（同样过质量门）")
             return self._generate_intro_article(repo_info)
 
         full_name = repo_info.get("full_name", "未知仓库")
-        description = repo_info.get("description", "")
-        stars = repo_info.get("stars", 0)
-        language = repo_info.get("language", "")
-        topics = ", ".join(repo_info.get("topics", []))
-        readme = (repo_info.get("readme") or "")[:4000]
-        html_url = repo_info.get("html_url", "")
-
-        role = scenario["role"]
-        pain = scenario["pain"]
-        scene = scenario.get("scene", "日常开发里的一个环节")
-        before = scenario.get("before", "未说明")
-        after_hint = scenario.get("after_hint", "未说明")
-        evidence = scenario.get("evidence", "基于 README 描述")
-
-        prompt = f"""你是一个在一线写代码的工程师，现在要写一篇公众号文章。**这不是项目介绍文，而是"我用这个仓库解决了什么具体问题"的实战复盘。**
-
-写作约束（很重要，违反任何一条都会让文章变成 AI 味很重的介绍文）：
-1. **禁止**写"XX 是一个开源的……它支持……它有以下亮点"这种介绍体。
-2. 全文围绕**一个场景**展开：{role} 遇到「{pain}」，用这个仓库把「{scene}」这件事跑通。
-3. 结构必须按下面 6 段来，每段用 ## 二级标题：
-   - ## 痛点：一个具体的麻烦（复述 {pain}，写出具体动作和耗时）
-   - ## 之前我们是怎么做的（{before}，3-5 步，写出笨拙感）
-   - ## 为什么最后选了这个项目（对比 2 个替代方案，说清楚取舍）
-   - ## 关键步骤（3-5 步，每步说清楚"做什么、为什么这么做"，不用贴完整代码，用伪代码或命令名即可）
-   - ## 跑完之后（写结果，但**只写 README 能支撑的部分**；README 没说的效果不要编数字，用"按项目文档描述，可以……"这种句式）
-   - ## 适合谁 / 不适合谁（明确边界，别当广告）
-4. 全文 1200—1800 字，中文，语气像在技术群里跟同事讲，不要用"赋能""闭环""抓手"这类词。
-5. **诚实优先**：你没有实际跑过这个项目，所以凡是"实测数字"都不能编。要么用"README 里写的是……"，要么用"按文档描述……"。文章结尾加一行小字：`> 本文基于 {full_name} 的 README 与公开信息整理，未做完整实测，关键步骤仅供参考。`
-6. 标题要极度精简，**绝对不能超过 20 个字**！不要包含"推荐""盘点""必看"这类词，格式参考：
-   - `用 {full_name} 把 {pain} 从 X 小时压到 Y 分钟`
-   - `{role} 不想再 {pain}，于是用了 {full_name}`
-   - 如果变量太长，请自己总结缩写，比如只取 `{role}` 的核心职业词和 `{full_name}` 拼成 15 字内的短句。
-
-仓库信息（供你核对事实，不要把这段原样抄进文章）：
-- 仓库：{full_name}
-- 描述：{description}
-- Star：{stars}
-- 语言：{language}
-- Topics：{topics}
-- 场景依据：{evidence}
-- README 声称效果：{after_hint}
-- 链接：{html_url}
-
-README 节选（事实来源，只引用能支撑文章的部分）：
-{readme}
-
-现在直接输出文章。**第一行必须是 `# 标题`**（Markdown H1，标题里不要有"推荐""盘点""必看"这类词，也不要用"痛点/简介/前言/背景/概述"作为标题），从第二行开始是正文。正文的 6 个小节用 `##` 二级标题。"""
-
-        article = self._llm_generate(prompt, temperature=0.7, max_tokens=3500)
-
-        if article:
-            article = re.sub(r"^```(?:markdown|md)?\s*\n", "", article)
-            article = re.sub(r"\n```\s*$", "", article)
-            article = article.strip()
-            article = self._ensure_h1(article, repo_info, scenario)
-            return article
-
-        logger.warning("⚠️ 所有 LLM 均失败，使用基础模板")
-        return self._generate_intro_article(repo_info)
+        title = self._generate_title(repo_info, scenario)
+        prompt = f"""你是一个在一线写代码的工程师，写一篇公众号文章。不是项目介绍文，而是"我用这个仓库解决了什么具体问题"的实战复盘。
+标题已定，第一行必须原样输出：# {title}
+第二行输出一句话摘要：> 摘要：用 40-70 字说清这项目解决什么、适合谁。
+结构必须按下面 6 节，每节用 ## 二级标题，一节都不能少：
+## 痛点：{scenario.get('role','')} 遇到「{scenario.get('pain','')}」，写出具体动作和耗时
+## 之前我们是怎么做的：{scenario.get('before','未说明')}，3-5 步，写出笨拙感
+## 为什么最后选了这个项目：对比 2 个替代方案，说清取舍，这也是它的亮点所在
+## 怎么上手（关键步骤）：3-5 步，每步说清做什么、为什么；命令只写 README 里有的
+## 跑完之后：只写 README 能支撑的效果，没说的用"按项目文档描述，可以……"，不编数字
+## 适合谁 / 不适合谁：明确边界，别当广告
+最后单独一行仓库链接：{repo_info.get('html_url','')}
+再加一行：> 本文基于 {full_name} 的 README 与公开信息整理，未做完整实测，关键步骤仅供参考。
+要求：全文 1600-2200 字，中文，语气像技术群里跟同事讲；禁止"赋能/闭环/抓手"；禁止编造实测数字；必须写完整、结尾是完整句号，不许中途停笔。
+仓库：{full_name}，Star {repo_info.get('stars',0)}，语言 {repo_info.get('language','')}，Topics {", ".join(repo_info.get('topics', []))}
+描述：{repo_info.get('description','')}
+场景依据：{scenario.get('evidence','基于 README 描述')}；README 声称效果：{scenario.get('after_hint','未说明')}
+README 节选（事实来源）：
+{self._readme_excerpt(repo_info)}"""
+        article = self._llm_generate(prompt, temperature=0.7, max_tokens=5000)
+        if not article:
+            logger.warning("⚠️ 正文生成失败，回退介绍文模式")
+            return self._generate_intro_article(repo_info)
+        article = re.sub(r"^```(?:markdown|md)?\s*\n", "", article.strip())
+        article = re.sub(r"\n```\s*$", "", article)
+        # 强制使用已选标题
+        lines = article.splitlines()
+        if lines and lines[0].startswith("# "):
+            lines[0] = f"# {title}"
+            article = "\n".join(lines)
+        else:
+            article = f"# {title}\n\n{article}"
+        return self._repair_article(article, repo_info, scenario)
 
     def _generate_intro_article(self, repo_info: Dict[str, Any]) -> str:
         full_name = repo_info.get("full_name", "未知仓库")
-        description = repo_info.get("description", "")
-        stars = repo_info.get("stars", 0)
-        language = repo_info.get("language", "")
-        topics = ", ".join(repo_info.get("topics", []))
-        readme = (repo_info.get("readme") or "")[:4000]
-        html_url = repo_info.get("html_url", "")
-
-        prompt = f"""你是一个技术博主，请根据以下 GitHub 仓库信息，写一篇介绍文章。
-要求：
-1. 标题吸引人，**绝对不能超过 20 个字**，**第一行必须输出 `# 标题`**（Markdown H1），不要用"推荐/盘点/必看/简介/前言"作为标题。
-2. 介绍仓库的主要功能、用途、亮点。
-3. 语言通俗易懂，适合公众号读者。
-4. 可以包含使用场景、技术栈等。
-5. 文章长度 800-1200 字。
-6. 输出 Markdown 格式，正文用 ## 二级标题分节。
-7. 只输出文章正文，不要任何前言/解释/代码块围栏。
-
-仓库名称：{full_name}
-仓库描述：{description}
-Star 数：{stars}
-主要语言：{language}
-标签：{topics}
-
-README 内容（节选）：
-{readme}
-
-请开始写文章（第一行 `# 标题`）："""
-
-        article = self._llm_generate(prompt, temperature=0.7, max_tokens=2048)
-        if article:
-            article = re.sub(r"^```(?:markdown|md)?\s*\n", "", article)
-            article = re.sub(r"\n```\s*$", "", article)
-            article = article.strip()
-            article = self._ensure_h1(article, repo_info, {})
-            return article
-
-        return (
-            f"# {full_name}\n\n"
-            f"{description}\n\n"
-            f"- Star: {stars}\n"
-            f"- 语言: {language}\n"
-            f"- 标签: {topics}\n\n"
-            f"更多详情请访问：{html_url}\n"
-        )
+        title = self._generate_title(repo_info, {})
+        prompt = f"""你是一个技术博主，写一篇 GitHub 开源项目公众号文章，结构完整、不许中途停笔。
+标题已定，第一行原样输出：# {title}
+第二行：> 摘要：40-70 字说清解决什么、适合谁。
+正文 6 节（## 标题，一节不能少）：
+## 这是什么，解决什么问题
+## 为什么值得看（亮点）：和同类比区别在哪
+## 怎么上手：安装/运行步骤，只写 README 里有的命令
+## 实际能怎么用：2-3 个具体场景
+## 适合谁 / 不适合谁
+## 链接与提醒
+最后单独一行：{repo_info.get('html_url','')}
+再加：> 本文基于 {full_name} 的 README 与公开信息整理，未做完整实测，关键步骤仅供参考。
+全文 1500-2000 字，通俗易懂，不编造数字和功能，结尾完整句号。
+仓库：{full_name}，Star {repo_info.get('stars',0)}，语言 {repo_info.get('language','')}，标签 {", ".join(repo_info.get('topics', []))}
+描述：{repo_info.get('description','')}
+README 节选：
+{self._readme_excerpt(repo_info)}"""
+        article = self._llm_generate(prompt, temperature=0.7, max_tokens=5000)
+        if not article:
+            logger.error("❌ 介绍文生成也失败，返回空（上层换仓库/报错，绝不发布残稿）")
+            return ""
+        article = re.sub(r"^```(?:markdown|md)?\s*\n", "", article.strip())
+        article = re.sub(r"\n```\s*$", "", article)
+        lines = article.splitlines()
+        if lines and lines[0].startswith("# "):
+            lines[0] = f"# {title}"
+            article = "\n".join(lines)
+        else:
+            article = f"# {title}\n\n{article}"
+        return self._repair_article(article, repo_info, {})
 
     # ---------- 插图 prompt 提炼 ----------
     def _generate_illustration_prompts(
@@ -937,6 +1066,11 @@ JSON array:"""
         work_dir: Optional[Path] = None,
         theme: Optional[str] = None,
     ) -> bool:
+        if repo_info:
+            issues = self._validate_article(article_md, repo_info)
+            if issues:
+                logger.error(f"❌ 发布前质量门拦截：{issues}")
+                return False
         try:
             from skills.wechat_formatter import WechatFormatter
 
@@ -1023,7 +1157,7 @@ JSON array:"""
                 return {"status": "error", "error": "未获取到任何仓库"}
 
             history = self._load_history()
-            max_retry = int(self.config.get("max_title_retry", 1))
+            max_retry = int(self.config.get("max_title_retry", 1)) + int(self.config.get("quality_retry_repos", 2))
 
             tried: set = set()
             repo: Optional[Dict[str, str]] = None
@@ -1065,6 +1199,13 @@ JSON array:"""
                     logger.warning("⚠️ 文章生成失败，换仓库重试")
                     continue
 
+                # 质量门：不完整绝不发布，换仓库重试
+                issues = self._validate_article(article, details)
+                if issues:
+                    logger.error(f"❌ 文章质量不合格，换仓库重试：{issues}")
+                    article = ""
+                    continue
+
                 # 标题级重复检测
                 title = article.split("\n", 1)[0].replace("# ", "").strip()
                 old_titles = history.get(full_name, {}).get("titles", [])
@@ -1079,7 +1220,7 @@ JSON array:"""
                 break  # 成功
 
             if not article or not details.get("full_name"):
-                return {"status": "error", "error": "所有候选都未能生成不重复的文章"}
+                return {"status": "error", "error": "所有候选都未能生成完整合格的文章（已拦截残稿，未发布）"}
 
             work_dir = Path(self.config["output_dir"]) / "tmp" / datetime.now().strftime("%Y%m%d_%H%M%S")
             assets_dir = work_dir / "assets"
@@ -1139,7 +1280,7 @@ JSON array:"""
                 posts_dir = blog_repo / "source" / "_posts"
                 post_image_dir = blog_repo / "source" / "images" / repo_name
 
-                if blog_repo.exists() and posts_dir.exists():
+                if self.config.get('wechat_publish', True) and blog_repo.exists() and posts_dir.exists():
                     safe_filename = re.sub(r'[^a-zA-Z0-9_-]', '', repo_name) + ".md"
                     hexo_post_path = posts_dir / safe_filename
 
