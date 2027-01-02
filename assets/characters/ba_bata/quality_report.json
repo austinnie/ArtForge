@@ -1,0 +1,164 @@
+{
+  "name": "ba_bata",
+  "trigger": "ba_bata",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\ba_bata\\input",
+  "kept": [
+    {
+      "file": "08_closeup_portrait.png",
+      "as": "ba_bata_01",
+      "size": [
+        864,
+        1152
+      ],
+      "sharpness": 957.0,
+      "caption": "ba_bata, portrait photo, 特写，肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "04_autumn_park.png",
+      "as": "ba_bata_02",
+      "size": [
+        864,
+        1152
+      ],
+      "sharpness": 1416.0,
+      "caption": "ba_bata, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "09_rain_umbrella.png",
+      "as": "ba_bata_03",
+      "size": [
+        864,
+        1152
+      ],
+      "sharpness": 1350.3,
+      "caption": "ba_bata, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "02_cafe.png",
+      "as": "ba_bata_04",
+      "size": [
+        864,
+        1152
+      ],
+      "sharpness": 1125.0,
+      "caption": "ba_bata, portrait photo, 咖啡馆，肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "06_library.png",
+      "as": "ba_bata_05",
+      "size": [
+        864,
+        1152
+      ],
+      "sharpness": 1031.4,
+      "caption": "ba_bata, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "01_base.png",
+      "as": "ba_bata_06",
+      "size": [
+        576,
+        688
+      ],
+      "sharpness": 830.0,
+      "caption": "ba_bata, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "07_window_dusk.png",
+      "as": "ba_bata_07",
+      "size": [
+        864,
+        1152
+      ],
+      "sharpness": 825.3,
+      "caption": "ba_bata, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "03_office_night.png",
+      "as": "ba_bata_08",
+      "size": [
+        864,
+        1152
+      ],
+      "sharpness": 804.2,
+      "caption": "ba_bata, portrait photo, 办公室，肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "05_futuristic_street.png",
+      "as": "ba_bata_09",
+      "size": [
+        864,
+        1152
+      ],
+      "sharpness": 767.2,
+      "caption": "ba_bata, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "04_autumn_park.png": "filename",
+    "09_rain_umbrella.png": "filename",
+    "02_cafe.png": "filename",
+    "06_library.png": "filename",
+    "08_closeup_portrait.png": "filename",
+    "01_base.png": "filename",
+    "07_window_dusk.png": "filename",
+    "03_office_night.png": "filename",
+    "05_futuristic_street.png": "filename"
+  },
+  "references_selection": [
+    {
+      "file": "08_closeup_portrait.png",
+      "score": 40.0,
+      "reasons": [
+        "脸部/半身近景(特写,肖像,portrait)",
+        "清晰度百分位50"
+      ]
+    },
+    {
+      "file": "04_autumn_park.png",
+      "score": 32.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位100"
+      ]
+    },
+    {
+      "file": "09_rain_umbrella.png",
+      "score": 29.5,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位87"
+      ]
+    },
+    {
+      "file": "02_cafe.png",
+      "score": 27.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位75"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}
