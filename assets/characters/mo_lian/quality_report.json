@@ -1,0 +1,227 @@
+{
+  "name": "mo_lian",
+  "trigger": "mo_lian",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\mo_lian\\input",
+  "kept": [
+    {
+      "file": "06_autumn_park.png",
+      "as": "mo_lian_01",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 1627.4,
+      "caption": "mo_lian, portrait photo, 肖像照",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "08_city_night.png",
+      "as": "mo_lian_02",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 1522.7,
+      "caption": "mo_lian, portrait photo, 肖像照",
+      "caption_source": "existing",
+      "reference_protected": true
+    },
+    {
+      "file": "03_champagne_dress.png",
+      "as": "mo_lian_03",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 1667.1,
+      "caption": "mo_lian, portrait photo, 肖像照",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "04_wool_dress.png",
+      "as": "mo_lian_04",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 1526.6,
+      "caption": "mo_lian, portrait photo, 肖像照",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "07_library.png",
+      "as": "mo_lian_05",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 1518.8,
+      "caption": "mo_lian, portrait photo, 肖像照",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "02_sweater.png",
+      "as": "mo_lian_06",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 1404.1,
+      "caption": "mo_lian, portrait photo, 肖像照",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "01_modest_bluouse.png",
+      "as": "mo_lian_07",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 1354.7,
+      "caption": "mo_lian, portrait photo, 肖像照",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "13_library_smile.png",
+      "as": "mo_lian_08",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 588.5,
+      "caption": "mo_lian, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "05_cafe.png",
+      "as": "mo_lian_09",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 547.1,
+      "caption": "mo_lian, portrait photo, 咖啡馆，肖像照",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "09_dusk_window.png",
+      "as": "mo_lian_10",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 341.0,
+      "caption": "mo_lian, portrait photo, 肖像照",
+      "caption_source": "existing",
+      "reference_protected": false
+    },
+    {
+      "file": "12_silhouette.png",
+      "as": "mo_lian_11",
+      "size": [
+        1024,
+        1024
+      ],
+      "sharpness": 301.6,
+      "caption": "mo_lian, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [
+    {
+      "file": "10_cafe_smile.png",
+      "reason": "近重复(同一画面)"
+    },
+    {
+      "file": "11_autumn_street.png",
+      "reason": "完全重复"
+    }
+  ],
+  "max_images": 30,
+  "references_protected": [
+    "06_autumn_park.png",
+    "08_city_night.png"
+  ],
+  "caption_sources": {
+    "06_autumn_park.png": "existing",
+    "08_city_night.png": "existing",
+    "03_champagne_dress.png": "existing",
+    "04_wool_dress.png": "existing",
+    "07_library.png": "existing",
+    "02_sweater.png": "existing",
+    "01_modest_bluouse.png": "existing",
+    "05_cafe.png": "existing",
+    "09_dusk_window.png": "existing",
+    "13_library_smile.png": "filename",
+    "12_silhouette.png": "filename"
+  },
+  "references_selection": [
+    {
+      "file": "06_autumn_park.png",
+      "score": 930.0,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(肖像)",
+        "清晰度百分位90"
+      ]
+    },
+    {
+      "file": "08_city_night.png",
+      "score": 726.0,
+      "reasons": [
+        "已有profile references优先保留",
+        "脸部/半身近景(肖像)",
+        "清晰度百分位70"
+      ]
+    },
+    {
+      "file": "03_champagne_dress.png",
+      "score": 32.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位100"
+      ]
+    },
+    {
+      "file": "04_wool_dress.png",
+      "score": 28.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位80"
+      ]
+    }
+  ],
+  "cleaned_stale": [
+    "dataset/10_mo_lian/mo_lian_01.jpg",
+    "dataset/10_mo_lian/mo_lian_01.txt",
+    "dataset/10_mo_lian/mo_lian_02.jpg",
+    "dataset/10_mo_lian/mo_lian_02.txt",
+    "dataset/10_mo_lian/mo_lian_03.jpg",
+    "dataset/10_mo_lian/mo_lian_03.txt",
+    "dataset/10_mo_lian/mo_lian_04.jpg",
+    "dataset/10_mo_lian/mo_lian_04.txt",
+    "dataset/10_mo_lian/mo_lian_05.jpg",
+    "dataset/10_mo_lian/mo_lian_05.txt",
+    "dataset/10_mo_lian/mo_lian_06.jpg",
+    "dataset/10_mo_lian/mo_lian_06.txt",
+    "dataset/10_mo_lian/mo_lian_07.jpg",
+    "dataset/10_mo_lian/mo_lian_07.txt",
+    "dataset/10_mo_lian/mo_lian_08.jpg",
+    "dataset/10_mo_lian/mo_lian_08.txt",
+    "dataset/10_mo_lian/mo_lian_09.jpg",
+    "dataset/10_mo_lian/mo_lian_09.txt",
+    "references/mo_lian_01.png",
+    "references/mo_lian_02.png",
+    "references/mo_lian_03.png",
+    "references/mo_lian_04.png"
+  ]
+}
