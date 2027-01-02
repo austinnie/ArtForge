@@ -1,0 +1,138 @@
+{
+  "name": "rou_tan",
+  "trigger": "rou_tan",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\rou_tan\\input",
+  "kept": [
+    {
+      "file": "026.jpg",
+      "as": "rou_tan_01",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 380.6,
+      "caption": "rou_tan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "032.jpg",
+      "as": "rou_tan_02",
+      "size": [
+        900,
+        1200
+      ],
+      "sharpness": 251.2,
+      "caption": "rou_tan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "030.jpg",
+      "as": "rou_tan_03",
+      "size": [
+        1200,
+        1050
+      ],
+      "sharpness": 237.7,
+      "caption": "rou_tan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "031.jpg",
+      "as": "rou_tan_04",
+      "size": [
+        1050,
+        1200
+      ],
+      "sharpness": 226.6,
+      "caption": "rou_tan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "028.jpg",
+      "as": "rou_tan_05",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 158.6,
+      "caption": "rou_tan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "029.jpg",
+      "as": "rou_tan_06",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 153.1,
+      "caption": "rou_tan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "027.jpg",
+      "as": "rou_tan_07",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 107.9,
+      "caption": "rou_tan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "026.jpg": "filename",
+    "032.jpg": "filename",
+    "030.jpg": "filename",
+    "031.jpg": "filename",
+    "028.jpg": "filename",
+    "029.jpg": "filename",
+    "027.jpg": "filename"
+  },
+  "references_selection": [
+    {
+      "file": "026.jpg",
+      "score": 32.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位100"
+      ]
+    },
+    {
+      "file": "032.jpg",
+      "score": 28.7,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位83"
+      ]
+    },
+    {
+      "file": "030.jpg",
+      "score": 25.3,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位66"
+      ]
+    },
+    {
+      "file": "031.jpg",
+      "score": 22.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位50"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}

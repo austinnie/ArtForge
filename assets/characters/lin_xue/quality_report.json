@@ -1,0 +1,134 @@
+{
+  "name": "lin_xue",
+  "trigger": "lin_xue",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\lin_xue\\input",
+  "kept": [
+    {
+      "file": "019.jpg",
+      "as": "lin_xue_01",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 643.3,
+      "caption": "lin_xue, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "024.jpg",
+      "as": "lin_xue_02",
+      "size": [
+        700,
+        800
+      ],
+      "sharpness": 602.7,
+      "caption": "lin_xue, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "022.jpg",
+      "as": "lin_xue_03",
+      "size": [
+        1050,
+        1200
+      ],
+      "sharpness": 597.4,
+      "caption": "lin_xue, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "023.jpg",
+      "as": "lin_xue_04",
+      "size": [
+        700,
+        800
+      ],
+      "sharpness": 588.9,
+      "caption": "lin_xue, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "018.jpg",
+      "as": "lin_xue_05",
+      "size": [
+        1050,
+        1200
+      ],
+      "sharpness": 526.3,
+      "caption": "lin_xue, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "020.jpg",
+      "as": "lin_xue_06",
+      "size": [
+        700,
+        800
+      ],
+      "sharpness": 492.2,
+      "caption": "lin_xue, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [
+    {
+      "file": "021.jpg",
+      "reason": "近重复(同一画面)"
+    },
+    {
+      "file": "025.jpg",
+      "reason": "近重复(同一画面)"
+    }
+  ],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "019.jpg": "filename",
+    "024.jpg": "filename",
+    "022.jpg": "filename",
+    "023.jpg": "filename",
+    "018.jpg": "filename",
+    "020.jpg": "filename"
+  },
+  "references_selection": [
+    {
+      "file": "019.jpg",
+      "score": 32.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位100"
+      ]
+    },
+    {
+      "file": "024.jpg",
+      "score": 28.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位80"
+      ]
+    },
+    {
+      "file": "022.jpg",
+      "score": 24.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位60"
+      ]
+    },
+    {
+      "file": "023.jpg",
+      "score": 20.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位40"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}

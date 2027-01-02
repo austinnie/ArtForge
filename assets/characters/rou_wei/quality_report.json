@@ -1,0 +1,138 @@
+{
+  "name": "rou_wei",
+  "trigger": "rou_wei",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\rou_wei\\input",
+  "kept": [
+    {
+      "file": "033.jpg",
+      "as": "rou_wei_01",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 741.8,
+      "caption": "rou_wei, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "035.jpg",
+      "as": "rou_wei_02",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 608.9,
+      "caption": "rou_wei, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "037.jpg",
+      "as": "rou_wei_03",
+      "size": [
+        900,
+        1200
+      ],
+      "sharpness": 542.3,
+      "caption": "rou_wei, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "034.jpg",
+      "as": "rou_wei_04",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 380.0,
+      "caption": "rou_wei, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "036.jpg",
+      "as": "rou_wei_05",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 361.7,
+      "caption": "rou_wei, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "039.jpg",
+      "as": "rou_wei_06",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 316.9,
+      "caption": "rou_wei, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "038.jpg",
+      "as": "rou_wei_07",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 254.5,
+      "caption": "rou_wei, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "033.jpg": "filename",
+    "035.jpg": "filename",
+    "037.jpg": "filename",
+    "034.jpg": "filename",
+    "036.jpg": "filename",
+    "039.jpg": "filename",
+    "038.jpg": "filename"
+  },
+  "references_selection": [
+    {
+      "file": "033.jpg",
+      "score": 32.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位100"
+      ]
+    },
+    {
+      "file": "035.jpg",
+      "score": 28.7,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位83"
+      ]
+    },
+    {
+      "file": "037.jpg",
+      "score": 25.3,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位66"
+      ]
+    },
+    {
+      "file": "034.jpg",
+      "score": 22.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位50"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}

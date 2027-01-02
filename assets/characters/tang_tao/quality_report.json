@@ -1,0 +1,208 @@
+{
+  "name": "tang_tao",
+  "trigger": "tang_tao",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\tang_tao\\input",
+  "kept": [
+    {
+      "file": "068.jpg",
+      "as": "tang_tao_01",
+      "size": [
+        800,
+        700
+      ],
+      "sharpness": 1324.1,
+      "caption": "tang_tao, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "065.jpg",
+      "as": "tang_tao_02",
+      "size": [
+        700,
+        800
+      ],
+      "sharpness": 1270.5,
+      "caption": "tang_tao, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "071.jpg",
+      "as": "tang_tao_03",
+      "size": [
+        700,
+        800
+      ],
+      "sharpness": 1267.4,
+      "caption": "tang_tao, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "060.jpg",
+      "as": "tang_tao_04",
+      "size": [
+        800,
+        750
+      ],
+      "sharpness": 1226.8,
+      "caption": "tang_tao, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "066.jpg",
+      "as": "tang_tao_05",
+      "size": [
+        800,
+        750
+      ],
+      "sharpness": 1202.8,
+      "caption": "tang_tao, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "070.jpg",
+      "as": "tang_tao_06",
+      "size": [
+        1200,
+        1125
+      ],
+      "sharpness": 1176.2,
+      "caption": "tang_tao, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "067.jpg",
+      "as": "tang_tao_07",
+      "size": [
+        800,
+        750
+      ],
+      "sharpness": 1170.8,
+      "caption": "tang_tao, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "061.jpg",
+      "as": "tang_tao_08",
+      "size": [
+        800,
+        750
+      ],
+      "sharpness": 1170.1,
+      "caption": "tang_tao, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "072.jpg",
+      "as": "tang_tao_09",
+      "size": [
+        1200,
+        900
+      ],
+      "sharpness": 1158.9,
+      "caption": "tang_tao, horizontal photo, person in scene, 横幅场景照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "063.jpg",
+      "as": "tang_tao_10",
+      "size": [
+        700,
+        800
+      ],
+      "sharpness": 1156.0,
+      "caption": "tang_tao, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "064.jpg",
+      "as": "tang_tao_11",
+      "size": [
+        900,
+        1200
+      ],
+      "sharpness": 1155.2,
+      "caption": "tang_tao, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "062.jpg",
+      "as": "tang_tao_12",
+      "size": [
+        700,
+        800
+      ],
+      "sharpness": 891.3,
+      "caption": "tang_tao, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [
+    {
+      "file": "069.jpg",
+      "reason": "近重复(同一画面)"
+    }
+  ],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "068.jpg": "filename",
+    "065.jpg": "filename",
+    "071.jpg": "filename",
+    "060.jpg": "filename",
+    "066.jpg": "filename",
+    "070.jpg": "filename",
+    "067.jpg": "filename",
+    "061.jpg": "filename",
+    "072.jpg": "filename",
+    "063.jpg": "filename",
+    "064.jpg": "filename",
+    "062.jpg": "filename"
+  },
+  "references_selection": [
+    {
+      "file": "068.jpg",
+      "score": 32.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位100"
+      ]
+    },
+    {
+      "file": "065.jpg",
+      "score": 30.2,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位90"
+      ]
+    },
+    {
+      "file": "071.jpg",
+      "score": 28.4,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位81"
+      ]
+    },
+    {
+      "file": "060.jpg",
+      "score": 26.5,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位72"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}

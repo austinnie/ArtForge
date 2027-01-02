@@ -1,0 +1,176 @@
+{
+  "name": "su_yan",
+  "trigger": "su_yan",
+  "input": "E:\\SD_OpenVINO\\ArtForge\\assets\\characters\\su_yan\\input",
+  "kept": [
+    {
+      "file": "052.jpg",
+      "as": "su_yan_01",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 685.2,
+      "caption": "su_yan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "048.jpg",
+      "as": "su_yan_02",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 658.3,
+      "caption": "su_yan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "047.jpg",
+      "as": "su_yan_03",
+      "size": [
+        900,
+        1200
+      ],
+      "sharpness": 650.8,
+      "caption": "su_yan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "051.jpg",
+      "as": "su_yan_04",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 620.6,
+      "caption": "su_yan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "046.jpg",
+      "as": "su_yan_05",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 594.6,
+      "caption": "su_yan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "059.jpg",
+      "as": "su_yan_06",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 501.4,
+      "caption": "su_yan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "049.jpg",
+      "as": "su_yan_07",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 396.3,
+      "caption": "su_yan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    },
+    {
+      "file": "053.jpg",
+      "as": "su_yan_08",
+      "size": [
+        600,
+        800
+      ],
+      "sharpness": 361.4,
+      "caption": "su_yan, portrait photo, 肖像照",
+      "caption_source": "filename",
+      "reference_protected": false
+    }
+  ],
+  "rejected": [
+    {
+      "file": "050.jpg",
+      "reason": "近重复(同一画面)"
+    },
+    {
+      "file": "054.jpg",
+      "reason": "近重复(同一画面)"
+    },
+    {
+      "file": "055.jpg",
+      "reason": "近重复(同一画面)"
+    },
+    {
+      "file": "056.jpg",
+      "reason": "近重复(同一画面)"
+    },
+    {
+      "file": "057.jpg",
+      "reason": "近重复(同一画面)"
+    },
+    {
+      "file": "058.jpg",
+      "reason": "近重复(同一画面)"
+    }
+  ],
+  "max_images": 30,
+  "references_protected": [],
+  "caption_sources": {
+    "052.jpg": "filename",
+    "048.jpg": "filename",
+    "047.jpg": "filename",
+    "051.jpg": "filename",
+    "046.jpg": "filename",
+    "059.jpg": "filename",
+    "049.jpg": "filename",
+    "053.jpg": "filename"
+  },
+  "references_selection": [
+    {
+      "file": "052.jpg",
+      "score": 32.0,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位100"
+      ]
+    },
+    {
+      "file": "048.jpg",
+      "score": 29.1,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位85"
+      ]
+    },
+    {
+      "file": "047.jpg",
+      "score": 26.3,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位71"
+      ]
+    },
+    {
+      "file": "051.jpg",
+      "score": 23.4,
+      "reasons": [
+        "脸部/半身近景(肖像)",
+        "清晰度百分位57"
+      ]
+    }
+  ],
+  "cleaned_stale": []
+}
