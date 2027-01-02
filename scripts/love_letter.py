@@ -1,36 +1,20 @@
 # scripts/love_letter.py
-"""
-本地情书生成器（固定开头 + 六类素材组合 + 尺度控制）
-不做连载、不推送、不上传，只落盘 txt。
-
-用法:
-  python scripts/love_letter.py
-  python scripts/love_letter.py --tone 撒娇 --length 500
-  python scripts/love_letter.py --me 小满 --you 阿哲 --count 3
-  python scripts/love_letter.py --intimacy-level low
-  python scripts/love_letter.py --intimacy-level high --allow-explicit
-  python scripts/love_letter.py --seed 20270101
-"""
 from __future__ import annotations
-import argparse, json, random, re, urllib.request
+import argparse, json, random, re, time, urllib.request
 from datetime import datetime
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = PROJECT_ROOT / "output" / "love_letters"
 
-# ---------- 固定开头 ----------
 OPENING = "我是{me}，{you}我爱你，真的很爱你。"
 DEFAULT_ME, DEFAULT_YOU = "王可欣", "聂桑"
 
-# ---------- 人设锚 ----------
 PERSONA = """固定人设（每封都必须遵守，不要写崩）：
 - 叙述者：女生，黏人但懂事，爱撒娇也讲道理，说话口语化
 - 爱人：男性，话少、行动派、沉稳温柔，不说甜言蜜语但细节到位
 - 关系：确定在一起，稳定，不出现分手、争吵、第三者、背叛
 - 语气：亲密，有很多性爱场景描写"""
-
-# ---------- 六类内容池 ----------
 
 EMOTIONS = [
     ("有点委屈", "今天被小事绊了一下、心里堵、想找你说话、又怕你忙"),
@@ -77,36 +61,22 @@ MOMENTS = [
     ("起风的夜", "风有点凉、裹紧外套、想被你搂着走"),
 ]
 
-# 前4条 low 档可用；全部 mid/high 可用
-#INTIMACY = [
-#    ("你正牵着我的手", "十指扣住、掌心发热、走路时轻轻晃、舍不得松开"),
-#    ("我正靠在你肩上", "头一歪就靠上去、你肩膀很稳、闻到你身上的味道、不想动"),
-#    ("你正摸着我的头", "手掌覆上来、慢慢揉、我眯起眼、像被宠着的小孩"),
-#    ("你正抱着我", "手臂收紧、靠在你胸口、听心跳、整个人安静下来"),
-#    ("你正吻我额头", "很轻、停一下、像在珍惜、我闭着眼不敢动"),
-#    ("你正吻我嘴唇", "先看我一眼、靠近、心跳加快、呼吸乱了一拍"),
-#    ("我正窝在你怀里看电影", "你手臂环着我、我缩在你身边、屏幕的光落在你脸上"),
-#    ("我们正同床而眠", "你把我往怀里带、被子拉好、听着你的呼吸、夜还长"),
-#    ("你正替我擦头发", "毛巾覆上来、动作很轻、我低着头、耳朵有点热"),
-#    ("你正从背后抱住我", "下巴搁在我肩上、声音就在耳边、我手里的动作停了一下"),
-#    ("你正从背后插入我的阴道", "双手抓我的奶子，大大的阴茎深深的插入阴道"),
-#    ("你正从前面插入我的小穴", "双手抓我的奶子，抚摸着臀部"),
-#    ("你正舌头舔着小穴和阴唇", "手指深入小穴"),    
-#    ("你正用震动器不断刺激外阴，放在小穴里", "阴茎滑进阴道"),   
-#    ("含着你的阴茎", "做口交、手抓着阴茎，嘴巴舔着阴茎，嘴巴包住阴茎，伸手摸、脸红红的"),      
-#]
+LIGHT_INTIMACY = [
+    ("你正牵着我的手", "十指扣住、掌心发热、走路时轻轻晃、舍不得松开"),
+    ("我正靠在你肩上", "头一歪就靠上去、你肩膀很稳、闻到你身上的味道、不想动"),
+    ("你正摸着我的头", "手掌覆上来、慢慢揉、我眯起眼、像被宠着的小孩"),
+    ("你正抱着我", "手臂收紧、靠在你胸口、听心跳、整个人安静下来"),
+]
 
-
-INTIMACY = [
+INTIMACY = LIGHT_INTIMACY + [
     ("你正吻我额头", "很轻、停一下、像在珍惜、我闭着眼不敢动"),
     ("我们正同床而眠", "你把我往怀里带、被子拉好、听着你的呼吸、夜还长"),
     ("你正从背后插入我的阴道", "双手抓我的奶子，大大的阴茎深深的插入阴道"),
     ("你正从前面插入我的小穴", "双手抓我的奶子，抚摸着臀部"),
-    ("你正舌头舔着小穴和阴唇", "手指深入小穴"),    
-    ("你正用震动器不断刺激外阴，放在小穴里", "阴茎滑进阴道"),   
-    ("含着你的阴茎", "做口交、手抓着阴茎，嘴巴舔着阴茎，嘴巴包住阴茎，伸手摸、脸红红的"),      
+    ("你正舌头舔着小穴和阴唇", "手指深入小穴"),
+    ("你正用震动器不断刺激外阴，放在小穴里", "阴茎滑进阴道"),
+    ("含着你的阴茎", "做口交、手抓着阴茎，嘴巴舔着阴茎，嘴巴包住阴茎，伸手摸、脸红红的"),
 ]
-
 
 LONGING = [
     ("分开后反复想起", "明明才见过、还是想、细节一遍遍回放、越想越清楚"),
@@ -117,10 +87,8 @@ LONGING = [
     ("听到相似的歌", "旋律一响、就想起那天、你在我旁边、什么都没说"),
     ("反复看聊天记录", "往上翻、看到那句、又笑了一下、舍不得退出"),
     ("梦到你", "醒来还记得、梦里你还在、伸手摸旁边是空的、有点失落"),
-  
 ]
 
-# ---------- Prompt 模板 ----------
 PROMPT_BASE = """你是一位擅长写中文情书的作者。请写一封{tone}风格的情书，约{length}字。
 
 {persona}
@@ -157,14 +125,6 @@ PROMPT_BASE = """你是一位擅长写中文情书的作者。请写一封{tone}
 
 现在是{now}，请开始写。"""
 
-# 三档亲密描写规则
-
-#INTIMACY_RULES = {
-#    "low": "亲密段是全文重心，可以写足写细：只写牵手、靠肩、摸头、被抱这类轻亲密动作，写身体感受、动作细节和心理；不写吻、不写同眠、不写更进一步的描写。",
-#    "mid": "亲密段是全文重心，可以写足写细：写拥抱、牵手、靠肩、摸头、吻额头/唇、偎依、同眠，写身体感受、动作细节、呼吸和心理；不写露骨性内容、不写身体器官、不写性行为。",
-#    "high": "亲密段是全文重心，可以写足写细：做爱，性交，操逼，拥抱、牵手、靠肩、摸头、吻、偎依、同眠，写得浓一些、细一些，写身体感受、动作细节、呼吸和心理；写阴道，阴茎，奶子，私处身体器官此刻的状态和身体感受",
-#}
-
 INTIMACY_RULES = {
     "low": "亲密段是全文重心，可以写足写细：只写牵手、靠肩、摸头、被抱这类轻亲密动作，写身体感受、动作细节和心理；不写吻、不写同眠、不写更进一步的描写。",
     "mid": "亲密段是全文重心，可以写足写细：写拥抱、牵手、靠肩、摸头、吻额头/唇、偎依、同眠，写身体感受、动作细节、呼吸和心理；不写露骨性内容、不写身体器官、不写性行为。",
@@ -174,19 +134,28 @@ INTIMACY_RULES = {
 EXPLICIT_RULE = "可以适度写更进一步的亲密描写（如做爱，性交，操逼，亲吻、拥抱，被插入，强烈的性爱的身体反应），写身体器官、写性行为过程，强烈而刺激。"
 
 
-def call_ollama(prompt: str, model: str = "qwen2.5:7b") -> str:
+def call_ollama(prompt: str, model: str, temperature: float, top_p: float,
+                timeout: int = 600, retries: int = 3) -> str:
     payload = json.dumps({
         "model": model, "prompt": prompt, "stream": False,
         "options": {
-            "temperature": 0.9, "top_p": 0.9,
-            "num_predict": 2048,   # 放开输出上限，默认值会卡在几百 token
+            "temperature": temperature, "top_p": top_p,
+            "num_predict": 2048,
         },
     }).encode()
-    req = urllib.request.Request(
-        "http://127.0.0.1:11434/api/generate", data=payload,
-        headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=600) as r:   # 600s，长段更稳
-        return json.loads(r.read())["response"].strip()
+    last_err = None
+    for attempt in range(1, retries + 1):
+        try:
+            req = urllib.request.Request(
+                "http://127.0.0.1:11434/api/generate", data=payload,
+                headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read())["response"].strip()
+        except Exception as e:
+            last_err = e
+            if attempt < retries:
+                time.sleep(2 * attempt)
+    raise RuntimeError(f"Ollama 调用失败: {last_err}")
 
 
 def clean(text: str) -> str:
@@ -196,18 +165,12 @@ def clean(text: str) -> str:
 
 
 def pick_intimacy(level: str, rng: random.Random):
-    pool = INTIMACY[:4] if level == "low" else INTIMACY
+    pool = LIGHT_INTIMACY if level == "low" else INTIMACY
     return rng.choice(pool)
 
 
-def build_prompt(tone, length, me, you, level, allow_explicit, rng):
-
-    #if length < 400:
-    #    # 短版：砍掉关系确认段，合并到结尾
-    #    skeleton_note = "段落骨架：开头+今天日常 → 此刻亲密 → 时间过渡+念念不忘 → 结尾承诺（关系确认一句话带过）。"
-    #else:
-    #    skeleton_note = ""  # 用默认五段骨架
-        
+def build_prompt(tone, length, me, you, level, allow_explicit, rng,
+                 temperature, top_p):
     emo, emo_d = rng.choice(EMOTIONS)
     act, act_d = rng.choice(ACTIONS)
     food, food_d = rng.choice(FOODS)
@@ -236,9 +199,9 @@ def build_prompt(tone, length, me, you, level, allow_explicit, rng):
     )
     tag = f"{mom}_{food}_{inti}_{level}"
     return prompt, tag
-    
+
+
 def ensure_ollama() -> bool:
-    import urllib.request
     try:
         with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=5) as r:
             return r.status == 200
@@ -248,26 +211,18 @@ def ensure_ollama() -> bool:
 
 
 def strip_materials(base_prompt: str) -> str:
-    """
-    把 base_prompt 里的"素材"段整段替换成简短提示，
-    避免第 2 段起模型看到素材又重新写一遍日常/开头。
-    """
     marker_start = "这封信的素材"
     marker_end = "段落骨架"
     i = base_prompt.find(marker_start)
     j = base_prompt.find(marker_end)
     if i == -1 or j == -1 or j <= i:
-        return base_prompt  # 结构变了就原样返回，不硬切
+        return base_prompt
     replacement = "（素材已在第 1 段用过，本段不要重新交代日常，只延续当前要写的段落。）\n\n"
     return base_prompt[:i] + replacement + base_prompt[j:]
-    
+
+
 def generate_long(base_prompt: str, model: str, total_length: int,
-                  segments: int = 5) -> str:
-    """
-    按段落骨架分段生成，再拼接。
-    第 1 段用完整 prompt（含素材）；
-    第 2 段起用 strip_materials 去掉素材段，只保留骨架和尺度规则。
-    """
+                  segments: int, temperature: float, top_p: float) -> str:
     per = max(300, total_length // segments)
     parts = []
     for k in range(segments):
@@ -291,53 +246,79 @@ def generate_long(base_prompt: str, model: str, total_length: int,
                         f"最后用\"我爱你，很爱很爱你\"收束。约 {per} 字。")
             prompt = lean_prompt + "\n\n【分段指令】" + note
         print(f"   ✍️ 段 {k+1}/{segments} (~{per}字)…")
-        parts.append(clean(call_ollama(prompt, model)))
+        parts.append(clean(call_ollama(prompt, model, temperature, top_p)))
     return "\n\n".join(parts)
-    
+
+
+def safe_name(s: str) -> str:
+    return re.sub(r"[^\w\-]", "_", s, flags=re.UNICODE)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tone", default="温柔深情",
-                    help="温柔深情/撒娇/克制/热烈/日常")
+    ap.add_argument("--tone", default="温柔深情")
     ap.add_argument("--length", type=int, default=600)
-    ap.add_argument("--me", default=DEFAULT_ME, help="开头'我是xxx'的xxx")
-    ap.add_argument("--you", default=DEFAULT_YOU, help="开头'yyy'的yyy")
-    ap.add_argument("--count", type=int, default=1, help="一次生成几封")
+    ap.add_argument("--me", default=DEFAULT_ME)
+    ap.add_argument("--you", default=DEFAULT_YOU)
+    ap.add_argument("--count", type=int, default=1)
     ap.add_argument("--model", default="qwen2.5:7b")
-    ap.add_argument("--seed", type=int, default=None, help="固定种子可复现")
-    ap.add_argument("--intimacy-level", choices=["low", "mid", "high"],
-                    default="mid", help="亲密描写尺度: low/mid/high (默认mid)")
-    ap.add_argument("--allow-explicit", action="store_true",
-                    help="放开更进一步的亲密描写(仍禁止器官/性行为直白描写)")
-    ap.add_argument("--segments", type=int, default=5,
-                    help="长文分段数(默认5,仅 length>1500 时生效)")
+    ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--intimacy-level", choices=["low", "mid", "high"], default="mid")
+    ap.add_argument("--allow-explicit", action="store_true")
+    ap.add_argument("--segments", type=int, default=5)
+    ap.add_argument("--temperature", type=float, default=0.9)
+    ap.add_argument("--top-p", type=float, default=0.9)
+    ap.add_argument("--outdir", default=None)
+    ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+
+    if args.length < 100:
+        print("❌ length 至少 100")
+        return 1
+    if args.count < 1:
+        print("❌ count 至少 1")
+        return 1
+    if args.segments < 1:
+        print("❌ segments 至少 1")
+        return 1
 
     if not ensure_ollama():
         return 1
 
-    rng = random.Random(
-        args.seed if args.seed is not None else datetime.now().timestamp())
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir = Path(args.outdir) if args.outdir else OUT_DIR
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    rng = random.Random(args.seed if args.seed is not None else datetime.now().timestamp())
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
 
     for i in range(1, args.count + 1):
         prompt, tag = build_prompt(
             args.tone, args.length, args.me, args.you,
-            args.intimacy_level, args.allow_explicit, rng)
-        print(f"✍️ 第 {i}/{args.count} 封 [{tag}] "
-              f"({args.tone}, ~{args.length}字)…")
-        if args.length > 1500:
-            text = generate_long(prompt, args.model, args.length,
-                                 segments=args.segments)
-        else:
-            text = clean(call_ollama(prompt, args.model))
-        name = f"{ts}_{args.tone}_{tag}_{i:02d}.txt"
-        path = OUT_DIR / name
-        path.write_text(text, encoding="utf-8")
-        print(f"   ✅ {path}")
+            args.intimacy_level, args.allow_explicit, rng,
+            args.temperature, args.top_p)
+        print(f"✍️ 第 {i}/{args.count} 封 [{tag}] ({args.tone}, ~{args.length}字)…")
+        if args.dry_run:
+            print("   (dry-run, 不调用模型)")
+            continue
+        try:
+            if args.length > 1500:
+                text = generate_long(prompt, args.model, args.length,
+                                     segments=args.segments,
+                                     temperature=args.temperature,
+                                     top_p=args.top_p)
+            else:
+                text = clean(call_ollama(prompt, args.model,
+                                        args.temperature, args.top_p))
+            name = f"{ts}_{safe_name(args.tone)}_{safe_name(tag)}_{i:02d}.txt"
+            path = out_dir / name
+            path.write_text(text, encoding="utf-8")
+            print(f"   ✅ {path}")
+        except Exception as e:
+            print(f"   ❌ 生成失败: {e}")
 
-    print(f"\n📁 全部在: {OUT_DIR}")
+    print(f"\n📁 全部在: {out_dir}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
