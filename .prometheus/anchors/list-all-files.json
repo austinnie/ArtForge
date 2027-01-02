@@ -1,0 +1,11 @@
+{
+  "label": "list all files",
+  "safe_name": "list-all-files",
+  "created_at": "2027-01-02T01:33:48.031529+00:00",
+  "description": "auto-checkpoint before agent turn",
+  "auto": true,
+  "messages": [],
+  "todos": [],
+  "permission_mode": "default",
+  "read_history": []
+}
